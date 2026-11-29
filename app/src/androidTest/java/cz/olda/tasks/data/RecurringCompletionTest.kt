@@ -299,4 +299,68 @@ class RecurringCompletionTest {
 
         assertNotNull("another task's undo must not delete it", repo.getTask(created))
     }
+
+    // Phase 4. Sync replays a completion and runs in another process, and both of those break
+    // Phase 3's in-memory link between a completion and the occurrence it created.
+
+    /**
+     * Review Focus 1. Every sync re-reads the last minute on purpose, so a completion made in
+     * Gmail arrives again on the very next run. `markDone` is a no-op once the task is done, but
+     * `completeAndCreateNext` used to insert the successor unconditionally.
+     */
+    @Test
+    fun tickingARepeatTwiceCreatesOneOccurrence() = runBlocking {
+        val id = add("Běh", due = mon, repeat = "FREQ=DAILY")
+
+        val first = repo.setDone(id, true)
+        val second = repo.setDone(id, true)
+
+        assertNotNull("the first tick must create the next occurrence", first)
+        assertNull("a replayed completion must create nothing", second)
+        assertEquals(
+            "exactly one open Běh",
+            1,
+            repo.observeInList(inbox).first().count { it.task.title == "Běh" },
+        )
+    }
+
+    /**
+     * Phase 3 found the occurrence to take back through a field held in memory on
+     * `TaskRepository`, because only the on-screen undo needed it. `SyncWorker` is another process
+     * and has no such field, so un-ticking in Gmail would have left two open copies of the same
+     * repeating task. A fresh repository here stands in for that other process — and this also
+     * covers a tick, the app being killed, and an untick on screen, which is broken today.
+     */
+    @Test
+    fun untickingARepeatTakesBackItsOccurrenceWithoutTheInMemoryLink() = runBlocking {
+        val id = add("Běh", due = mon, repeat = "FREQ=DAILY")
+        repo.setDone(id, true)
+
+        val anotherProcess = TaskRepository(db.taskDao(), clock)
+        anotherProcess.setDone(id, false)
+
+        assertEquals(
+            "the occurrence must be taken back whatever process unticks it",
+            1,
+            anotherProcess.observeInList(inbox).first().count { it.task.title == "Běh" },
+        )
+    }
+
+    /** The link is a column now, so it says which completion the occurrence came from. */
+    @Test
+    fun theOccurrenceRecordsTheCompletionThatCreatedIt() = runBlocking {
+        val id = add("Běh", due = mon, repeat = "FREQ=DAILY")
+        val created = repo.setDone(id, true)!!
+
+        assertEquals(id, repo.getTask(created)!!.rolledFromTaskId)
+        assertEquals(created, db.taskDao().occurrenceRolledFrom(id))
+    }
+
+    /** A task Olda made himself was rolled from nothing, so an untick must not hunt for one. */
+    @Test
+    fun anOrdinaryTaskWasRolledFromNothing() = runBlocking {
+        val id = add("Zavolat zubaři")
+        assertNull(repo.getTask(id)!!.rolledFromTaskId)
+        assertNull(db.taskDao().occurrenceRolledFrom(id))
+    }
 }

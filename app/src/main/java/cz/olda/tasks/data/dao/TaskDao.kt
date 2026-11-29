@@ -230,12 +230,24 @@ abstract class TaskDao {
     @Transaction
     open suspend fun softDelete(id: Long, now: Long) = stampDeleted(id, now)
 
-    /** Undoes [softDelete]: clears the task and every subtask carrying the same stamp (see [softDelete]). */
+    /**
+     * Undoes [softDelete]: clears the task and every subtask carrying the same stamp (see
+     * [softDelete]), and **forgets the Google identity of all of them** — see [clearSyncIdentity].
+     *
+     * One transaction, so a crash cannot leave a restored task still claiming to be a Google task
+     * that has been deleted.
+     */
     @Transaction
     open suspend fun restore(id: Long, now: Long) {
         val stamp = deletedAtOf(id) ?: return
         clearDeleted(id, stamp, now)
+        clearSyncIdentity(id)
+        subtaskIdsOf(id).forEach { clearSyncIdentity(it) }
     }
+
+    /** The live subtasks of a task; [restore] clears each one's Google identity too. */
+    @Query("SELECT id FROM tasks WHERE parentTaskId = :parentId AND deletedAt IS NULL")
+    abstract suspend fun subtaskIdsOf(parentId: Long): List<Long>
 
     /** Completing also completes open subtasks; reopening touches only the task itself. */
     @Transaction
@@ -267,6 +279,39 @@ abstract class TaskDao {
     abstract suspend fun copyTags(fromId: Long, toId: Long)
 
     /**
+     * The open occurrence that [completedTaskId]'s completion created, if it is still there.
+     *
+     * Phase 3 held this link in memory, because only the on-screen undo needed it. Phase 4 needs it
+     * from the sync process too, so it is a column — and that closes two ways to end up with the
+     * same repeating task twice: a completion replayed by the pull overlap finds its occurrence
+     * already here, and an untick arriving from Google can find the occurrence to take back.
+     */
+    @Query(
+        "SELECT id FROM tasks WHERE rolledFromTaskId = :completedTaskId AND done = 0 " +
+            "AND deletedAt IS NULL LIMIT 1",
+    )
+    abstract suspend fun occurrenceRolledFrom(completedTaskId: Long): Long?
+
+    /**
+     * Records what this row and Google have agreed on.
+     *
+     * **It deliberately does not touch `updatedAt`**: agreeing with Google is not a change Olda
+     * made, and a row that looked edited by its own sync would be pushed again on the next run.
+     */
+    @Query("UPDATE tasks SET googleId = :googleId, syncShadow = :shadow WHERE id = :id")
+    abstract suspend fun setSyncState(id: Long, googleId: String?, shadow: String?)
+
+    /**
+     * Forgets which Google task this row is, so the next push inserts it afresh.
+     *
+     * A soft delete here is a real delete in Google, so once that delete has been pushed the stored
+     * id points at a task Google considers gone. Restoring therefore clears both, rather than
+     * leaving a row whose every patch would fail.
+     */
+    @Query("UPDATE tasks SET googleId = NULL, syncShadow = NULL WHERE id = :id")
+    abstract suspend fun clearSyncIdentity(id: Long)
+
+    /**
      * Removes a row outright, which nothing else in this app does - every other delete is a soft
      * one. It exists for undoing a completion that created the next occurrence of a repeat: from
      * Olda's point of view that row never existed, and a soft-deleted sibling would sit in the way
@@ -294,6 +339,13 @@ abstract class TaskDao {
     @Transaction
     open suspend fun completeAndCreateNext(id: Long, nextDueDate: Long, now: Long): Long {
         val task = getTask(id) ?: return 0
+        // Review Focus 1. Every sync re-reads the last minute on purpose, so a completion made in
+        // Gmail arrives again on the next run. setDone is already a no-op on a task that is done,
+        // but this insert is not, so without the guard the replay would add a second occurrence.
+        if (occurrenceRolledFrom(id) != null) {
+            setDone(id, true, now)
+            return 0
+        }
         setDone(id, true, now)
         val newId = insert(
             task.copy(
@@ -303,6 +355,8 @@ abstract class TaskDao {
                 completedAt = null,
                 snoozedUntil = null,
                 googleId = null,
+                syncShadow = null,
+                rolledFromTaskId = id,
                 position = nextPosition(task.listId, task.headingId, task.parentTaskId),
                 updatedAt = now,
             ),

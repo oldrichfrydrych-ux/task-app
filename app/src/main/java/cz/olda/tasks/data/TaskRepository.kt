@@ -213,14 +213,6 @@ class TaskRepository(
     )
 
     /**
-     * The id of the occurrence the last completion created, against the task that was completed.
-     * Held in memory rather than in the database because the only thing that needs it is the undo
-     * offered by the snackbar on screen, which does not outlive the process either. A completion
-     * from the notification's Done button offers no undo and so needs nothing remembered.
-     */
-    private var lastRoll: Pair<Long, Long>? = null
-
-    /**
      * Completing also completes open subtasks; reopening touches only the task itself.
      *
      * **A repeating task creates its next occurrence here**, which is why every screen and the
@@ -245,8 +237,7 @@ class TaskRepository(
             taskDao.setDone(id, true, now())
             return null
         }
-        return taskDao.completeAndCreateNext(id, next.toEpochDay(), now())
-            .also { lastRoll = id to it }
+        return taskDao.completeAndCreateNext(id, next.toEpochDay(), now()).takeIf { it != 0L }
     }
 
     /**
@@ -263,15 +254,19 @@ class TaskRepository(
     }
 
     /**
-     * Removes the occurrence [id]'s last completion created, if that is still what [lastRoll]
-     * holds. A hard delete, and guarded on `done = 0` in the DAO: from Olda's point of view that
-     * row never existed, and a soft-deleted sibling would sit in the way of `nextPosition`.
+     * Removes the occurrence [id]'s completion created, if it is still open.
+     *
+     * A hard delete, and guarded on `done = 0` in the DAO: from Olda's point of view that row never
+     * existed, and a soft-deleted sibling would sit in the way of `nextPosition`.
+     *
+     * **Found through `tasks.rolledFromTaskId` and not a field in memory.** Phase 3 held the link
+     * on this object, because the only thing that needed it was the undo snackbar on screen. Phase
+     * 4's sync runs in another process, so an untick arriving from Gmail would have found nothing
+     * and left two open copies of the same repeating task — and a tick, the app being killed, and
+     * an untick on screen had the same bug.
      */
     private suspend fun dropRolledOccurrence(id: Long) {
-        lastRoll?.takeIf { it.first == id }?.let { (_, created) ->
-            taskDao.deleteHard(created)
-            lastRoll = null
-        }
+        taskDao.occurrenceRolledFrom(id)?.let { taskDao.deleteHard(it) }
     }
 
     /** Also deletes the live subtasks; [restore] brings back exactly those. */

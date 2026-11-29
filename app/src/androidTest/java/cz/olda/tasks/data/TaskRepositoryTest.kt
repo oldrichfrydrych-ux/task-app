@@ -432,4 +432,43 @@ class TaskRepositoryTest {
         assertTrue(day.anytime.isEmpty())
         assertEquals(2, day.hiddenRepeats.size)
     }
+
+    // Phase 4. A soft delete is a real delete in Google, so a restore has to forget the id of a
+    // task Google no longer has.
+
+    @Test fun restoringATaskGooglesAlreadyDeletedForgetsItsGoogleIdentity() = runBlocking {
+        val id = add("Zavolat zubaři")
+        db.taskDao().setSyncState(id, googleId = "g1", shadow = "{}")
+
+        repo.softDelete(id)
+        repo.restore(id)
+
+        val task = repo.getTask(id)!!
+        assertNull("a restored task must not patch a task Google has deleted", task.googleId)
+        assertNull("and must look unsynced, so the next push inserts it afresh", task.syncShadow)
+        assertNull("while still being restored", task.deletedAt)
+    }
+
+    @Test fun writingTheSyncStateIsNotAnEditOfTheTask() = runBlocking {
+        val id = add("Zavolat zubaři")
+        val before = repo.getTask(id)!!.updatedAt
+
+        db.taskDao().setSyncState(id, googleId = "g1", shadow = "{}")
+
+        val after = repo.getTask(id)!!
+        assertEquals("agreeing with Google is not a change Olda made", before, after.updatedAt)
+        assertEquals("g1", after.googleId)
+        assertEquals("{}", after.syncShadow)
+    }
+
+    @Test fun restoringATaskThatNeverWentToGoogleIsUnchangedBehaviour() = runBlocking {
+        val id = add("Koupit zimní kabát")
+        repo.softDelete(id)
+        repo.restore(id)
+
+        val task = repo.getTask(id)!!
+        assertNull(task.deletedAt)
+        assertNull(task.googleId)
+        assertEquals("Koupit zimní kabát", task.title)
+    }
 }

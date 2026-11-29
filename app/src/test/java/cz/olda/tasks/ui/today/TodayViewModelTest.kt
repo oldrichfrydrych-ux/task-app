@@ -96,6 +96,14 @@ internal class FakeTaskDao(
     override suspend fun setSnooze(id: Long, until: Long?, now: Long): Unit = TODO()
     override suspend fun copyTags(fromId: Long, toId: Long): Unit = TODO()
     override suspend fun deleteHard(id: Long): Unit = TODO()
+
+    // Phase 4's sync columns. The day screens never read them, so these stay unimplemented like
+    // their neighbours - they are here because TaskDao is an abstract class and this must satisfy
+    // it, which is the one chore that buys the JVM tests a database-free DAO.
+    override suspend fun occurrenceRolledFrom(completedTaskId: Long): Long? = TODO()
+    override suspend fun setSyncState(id: Long, googleId: String?, shadow: String?): Unit = TODO()
+    override suspend fun clearSyncIdentity(id: Long): Unit = TODO()
+    override suspend fun subtaskIdsOf(parentId: Long): List<Long> = TODO()
 }
 
 /**
