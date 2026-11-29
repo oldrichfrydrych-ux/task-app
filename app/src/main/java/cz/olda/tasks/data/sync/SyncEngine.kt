@@ -38,12 +38,19 @@ class SyncEngine(
      * keeps its shadows, so the next run resumes rather than starting over.
      */
     suspend fun runOnce(): SyncOutcome = try {
-        val created = lists.run()
+        // The order matters in one place: list deletions come last. Deleting a Google task list
+        // takes its tasks with it, and deleting a list here re-homes its tasks in the Inbox, so the
+        // push has to move them in Google before the list goes.
+        val created = lists.reconcile()
         val pull = tasks.pull()
+        val push = tasks.push()
+        lists.pushDeletions()
         SyncOutcome(
             listsCreated = created,
             pulled = pull.pulled,
             deletedHere = pull.deletedHere,
+            pushed = push.pushed,
+            deletedThere = push.deletedThere,
         )
     } catch (_: NotSignedInException) {
         SyncOutcome.NOTHING

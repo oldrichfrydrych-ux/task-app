@@ -20,9 +20,13 @@ class ListSync(
     private val clock: Clock,
 ) {
 
-    /** Lists created locally from Google's side, which [SyncOutcome.listsCreated] reports. */
-    suspend fun run(): Int {
-        pushDeletions()
+    /**
+     * Creates, adopts and renames. Lists created locally from Google's side, which
+     * [SyncOutcome.listsCreated] reports.
+     *
+     * Deletions are **not** here: see [pushDeletions], which the engine runs last.
+     */
+    suspend fun reconcile(): Int {
         // The Inbox adopts @default **before** Google's lists are read, not after. Reading first
         // and adopting second leaves the adopted list out of that snapshot, and reconcileTitles
         // then sees the Inbox pointing at a list it cannot find and treats it as vanished - undoing
@@ -36,10 +40,13 @@ class ListSync(
 
     /**
      * A list Olda deleted here is deleted in Google, then forgotten, so the deletion is not retried
-     * on every run. Its tasks were already moved to the Inbox by `deleteAndMoveTasksToInbox`; the
-     * push pass is what moves them in Google.
+     * on every run.
+     *
+     * **The engine runs this last, after the tasks have been pushed.** Deleting a Google task list
+     * takes its tasks with it, and deleting a list here re-homes its tasks in the Inbox — so the
+     * tasks have to be moved in Google first or they would be destroyed on the way out.
      */
-    private suspend fun pushDeletions() {
+    suspend fun pushDeletions() {
         listDao.deletedWithGoogleId().forEach { list ->
             val googleListId = list.googleListId ?: return@forEach
             api.deleteTaskList(googleListId)
@@ -71,7 +78,10 @@ class ListSync(
         var created = 0
         remote.forEach { list ->
             val id = list.id ?: return@forEach
-            if (listDao.withGoogleListId(id) != null) return@forEach
+            // anyClaims and not withGoogleListId: a list Olda deleted a moment ago still carries
+            // its googleListId until the deletion is pushed at the end of this very run, and
+            // treating it as unknown would recreate the list he had just deleted.
+            if (listDao.anyClaims(id)) return@forEach
             val newId = listDao.create(list.title.orEmpty(), null, null, clock.millis())
             listDao.setSyncState(newId, googleListId = id, shadow = list.title.orEmpty())
             created++

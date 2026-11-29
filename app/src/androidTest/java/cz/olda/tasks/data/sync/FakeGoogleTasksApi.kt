@@ -17,8 +17,14 @@ class FakeGoogleTasksApi : GoogleTasksApi {
     val tasks = linkedMapOf<String, MutableList<GoogleTask>>()
     val log = mutableListOf<String>()
 
-    /** Thrown by the next call, then cleared. For the partial-failure tests in Task 11. */
+    /** Thrown by the next call, then cleared. */
     var failNextWith: Exception? = null
+
+    /**
+     * Fails once this many writes have gone through, standing in for the phone's network dropping
+     * mid-run. Null disables it; it fires once and then disables itself, so the next run proceeds.
+     */
+    var failAfterWrites: Int? = null
 
     /** Stands in for Google's clock; every write stamps `updated` with this and then advances it. */
     var now: Long = 1_700_000_000_000
@@ -30,6 +36,14 @@ class FakeGoogleTasksApi : GoogleTasksApi {
 
     private fun checkFailure() {
         failNextWith?.let { failNextWith = null; throw it }
+    }
+
+    /** Called by every write BEFORE it happens, so the count is of writes that actually completed. */
+    private fun checkWriteBudget() {
+        val budget = failAfterWrites ?: return
+        if (writes.size < budget) return
+        failAfterWrites = null
+        throw SyncHttpException(503, "the network went away")
     }
 
     private fun stamp(): String {
@@ -112,6 +126,7 @@ class FakeGoogleTasksApi : GoogleTasksApi {
 
     override suspend fun insertTask(taskListId: String, task: GoogleTask): GoogleTask {
         checkFailure()
+        checkWriteBudget()
         log += "insertTask($taskListId,${task.title})"
         // parent and position are output-only in Google: an insert cannot set them, which is why
         // making a subtask takes an insert and then a move.
@@ -122,6 +137,7 @@ class FakeGoogleTasksApi : GoogleTasksApi {
 
     override suspend fun patchTask(taskListId: String, taskId: String, task: GoogleTask): GoogleTask {
         checkFailure()
+        checkWriteBudget()
         log += "patchTask($taskListId,$taskId)"
         val list = tasks.getOrPut(taskListId) { mutableListOf() }
         val index = list.indexOfFirst { it.id == taskId }
@@ -161,6 +177,7 @@ class FakeGoogleTasksApi : GoogleTasksApi {
 
     override suspend fun deleteTask(taskListId: String, taskId: String) {
         checkFailure()
+        checkWriteBudget()
         log += "deleteTask($taskListId,$taskId)"
         tasks[taskListId]?.removeAll { it.id == taskId }
     }

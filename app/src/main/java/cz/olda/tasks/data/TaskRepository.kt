@@ -266,7 +266,18 @@ class TaskRepository(
      * an untick on screen had the same bug.
      */
     private suspend fun dropRolledOccurrence(id: Long) {
-        taskDao.occurrenceRolledFrom(id)?.let { taskDao.deleteHard(it) }
+        val created = taskDao.occurrenceRolledFrom(id) ?: return
+        if (taskDao.getTask(created)?.googleId == null) {
+            // Never been to Google, so nobody else knows it existed: remove it outright.
+            taskDao.deleteHard(created)
+            return
+        }
+        // It **has** been to Google, which a tick from Gmail arranges inside a single sync run: the
+        // pull rolls the repeat and the push sends the new occurrence up. A hard delete here would
+        // leave that task in Google with nothing pointing at it, and the very next pull would bring
+        // it back as a task Olda never created — two open copies of the same repeat. A soft delete
+        // instead, so the push pass tells Google about it.
+        taskDao.softDelete(created, now())
     }
 
     /** Also deletes the live subtasks; [restore] brings back exactly those. */

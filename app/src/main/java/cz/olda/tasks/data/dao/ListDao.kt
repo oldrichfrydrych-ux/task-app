@@ -61,6 +61,16 @@ abstract class ListDao {
     @Query("SELECT * FROM lists WHERE googleListId = :googleListId AND deletedAt IS NULL LIMIT 1")
     abstract suspend fun withGoogleListId(googleListId: String): ListEntity?
 
+    /**
+     * Whether any row claims this Google list, **soft-deleted ones included**.
+     *
+     * A list Olda has just deleted still carries its `googleListId` until the deletion has been
+     * pushed. Without this, the same run would see that Google list as one it has never heard of
+     * and create the list again, locally, under the name he had just deleted.
+     */
+    @Query("SELECT COUNT(*) > 0 FROM lists WHERE googleListId = :googleListId")
+    abstract suspend fun anyClaims(googleListId: String): Boolean
+
     @Query("SELECT * FROM lists WHERE id = :id")
     abstract suspend fun getList(id: Long): ListEntity?
 

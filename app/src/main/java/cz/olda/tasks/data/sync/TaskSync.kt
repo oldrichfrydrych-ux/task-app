@@ -26,6 +26,8 @@ class TaskSync(
 
     private var pulled = 0
     private var deletedHere = 0
+    private var pushed = 0
+    private var deletedThere = 0
 
     /** Pulls every synced list, then reports what it did. */
     suspend fun pull(): PullResult {
@@ -38,6 +40,91 @@ class TaskSync(
     }
 
     data class PullResult(val pulled: Int, val deletedHere: Int)
+
+    data class PushResult(val pushed: Int, val deletedThere: Int)
+
+    /**
+     * Sends what changed here: deletions first, then inserts and patches, parents before children.
+     *
+     * **Each row is its own unit of work and its shadow is written only after the call it describes
+     * has returned.** That is the whole of Review Focus 3: a run that dies partway leaves the rows
+     * it finished recorded as agreed and the rest untouched, so the next run sends exactly the
+     * remainder rather than starting over or sending anything twice. Nothing is batched, and no
+     * shadow ever claims an agreement that did not happen.
+     */
+    suspend fun push(): PushResult {
+        pushed = 0
+        deletedThere = 0
+        pushDeletions()
+        listDao.allLive().forEach { list ->
+            list.googleListId?.let { pushList(list, it) }
+        }
+        return PushResult(pushed = pushed, deletedThere = deletedThere)
+    }
+
+    /**
+     * A task Olda deleted here is deleted in Google, then forgotten so the deletion is not retried.
+     *
+     * A task Google never saw — soft-deleted before it was ever pushed — is not here at all, by the
+     * `googleId IS NOT NULL` in the query: there is nothing to tell Google about.
+     */
+    private suspend fun pushDeletions() {
+        taskDao.deletedWithGoogleId().forEach { task ->
+            val googleId = task.googleId ?: return@forEach
+            val googleListId = shadowListId(task.syncShadow)
+                ?: listDao.getList(task.listId)?.googleListId
+                ?: return@forEach
+            api.deleteTask(googleListId, googleId)
+            taskDao.setSyncState(task.id, googleId = null, shadow = null)
+            deletedThere++
+        }
+    }
+
+    private suspend fun pushList(list: ListEntity, googleListId: String) {
+        // Parents before children: a subtask is an insert and then a move, and the move needs its
+        // parent to have an id already.
+        val rows = taskDao.liveIn(list.id)
+        val (parents, children) = rows.partition { it.parentTaskId == null }
+        (parents + children).forEach { pushTask(it, list, googleListId) }
+    }
+
+    private suspend fun pushTask(task: TaskEntity, list: ListEntity, googleListId: String) {
+        val parentGoogleId = task.parentTaskId?.let { taskDao.getTask(it)?.googleId }
+        val fields = syncedFieldsOf(task, parentGoogleId)
+        if (task.googleId == null) {
+            insertIntoGoogle(task, fields, googleListId, parentGoogleId)
+            return
+        }
+        val shadow = decodeShadow(task.syncShadow)
+        val movedList = shadowListId(task.syncShadow) != googleListId
+        if (shadow == fields && !movedList) return
+        if (movedList) {
+            // Google's own move, so the task keeps its id and therefore its tags, priority and
+            // heading here. Never a delete and a reinsert, which would mint a new id and open a
+            // window in which a crash leaves two copies.
+            val from = shadowListId(task.syncShadow) ?: googleListId
+            api.moveTask(from, task.googleId, parent = parentGoogleId, destinationTaskListId = googleListId)
+        }
+        if (shadow != fields) api.patchTask(googleListId, task.googleId, toGoogleTask(fields))
+        taskDao.setSyncState(task.id, task.googleId, encodeShadow(fields, googleListId))
+        pushed++
+    }
+
+    private suspend fun insertIntoGoogle(
+        task: TaskEntity,
+        fields: SyncedFields,
+        googleListId: String,
+        parentGoogleId: String?,
+    ) {
+        val created = api.insertTask(googleListId, toGoogleTask(fields))
+        val googleId = created.id ?: return
+        // `parent` is output-only, so an insert cannot place a subtask: that takes a second call.
+        if (parentGoogleId != null) {
+            api.moveTask(googleListId, googleId, parent = parentGoogleId, destinationTaskListId = null)
+        }
+        taskDao.setSyncState(task.id, googleId, encodeShadow(fields, googleListId))
+        pushed++
+    }
 
     private suspend fun pullList(list: ListEntity, googleListId: String) {
         val mark = settings.getString(SettingsRepository.syncMarkKey(googleListId))
@@ -105,7 +192,7 @@ class TaskSync(
                 completedAt = if (fields.done) clock.millis() else null,
                 position = taskDao.nextPosition(list.id, null, parentTaskId),
                 googleId = googleId,
-                syncShadow = encodeShadow(fields),
+                syncShadow = encodeShadow(fields, list.googleListId),
                 updatedAt = clock.millis(),
             ),
         )
@@ -126,13 +213,24 @@ class TaskSync(
 
     private suspend fun resolve(local: TaskEntity, remote: GoogleTask, googleId: String, list: ListEntity) {
         // Which list a task is in is **not** one of the five synced fields, so a task dragged to
-        // another list in Gmail looks identical to the merge below and would never move. It is
-        // reconciled here, on its own: the task came in from this list's pull, so this list is
-        // where Google now keeps it. Because Google's own move keeps the task's id, the row is the
-        // same row and its tags, priority and heading are untouched.
+        // another list in Gmail looks identical to the merge below and would never move on its own.
+        //
+        // It cannot simply follow the list it arrived in, either: "locally in Práce, in Google's
+        // Inbox list" is what a drag in Gmail looks like *and* what moving it on the phone looks
+        // like, and following Google would silently undo Olda's own move on every run. The shadow
+        // settles it exactly as it settles a field — it names the list both sides last agreed on.
         if (local.listId != list.id) {
-            taskDao.moveToList(local.id, list.id, clock.millis())
-            pulled++
+            val agreed = shadowListId(local.syncShadow)
+            val movedHere = agreed != null && listDao.getList(local.listId)?.googleListId != agreed
+            if (!movedHere) {
+                // Google moved it, or there is no agreement to reason from: follow Google. The row
+                // keeps its id, so its tags, priority and heading are untouched.
+                taskDao.moveToList(local.id, list.id, clock.millis())
+                pulled++
+            } else {
+                // The phone moved it. Leave it alone; the push pass tells Google.
+                return
+            }
         }
         val parentGoogleId = local.parentTaskId?.let { taskDao.getTask(it)?.googleId }
         val localFields = syncedFieldsOf(local, parentGoogleId)
@@ -142,7 +240,11 @@ class TaskSync(
         if (localFields == remoteFields) {
             // Already level. Record the agreement if it was not recorded, so the push pass does not
             // mistake a missing shadow for a local change and rewrite a task that is already right.
-            if (shadow != localFields) taskDao.setSyncState(local.id, googleId, encodeShadow(localFields))
+            // The list is part of that record: after a drag in Gmail the shadow still names the old
+            // list, and the push pass would then try to move the task out of a list it has left.
+            if (shadow != localFields || shadowListId(local.syncShadow) != list.googleListId) {
+                taskDao.setSyncState(local.id, googleId, encodeShadow(localFields, list.googleListId))
+            }
             return
         }
 
@@ -158,7 +260,9 @@ class TaskSync(
         pulled++
         // The shadow records an agreement only when there is one. If the phone won a field, Google
         // still holds the old value and the push pass is what settles it — and sets the shadow then.
-        if (merged == remoteFields) taskDao.setSyncState(local.id, googleId, encodeShadow(merged))
+        if (merged == remoteFields) {
+            taskDao.setSyncState(local.id, googleId, encodeShadow(merged, list.googleListId))
+        }
     }
 
     private suspend fun writeLocally(local: TaskEntity, merged: SyncedFields, list: ListEntity) {

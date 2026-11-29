@@ -17,20 +17,45 @@ private data class ShadowJson(
     val due: String? = null,
     val done: Boolean,
     val parent: String? = null,
+    /**
+     * Which Google task list held this task at the last agreement.
+     *
+     * Not part of [SyncedFields], because it is not something the merge resolves — a task is in one
+     * list and that is that. It is here because the push pass has to know which list to move a task
+     * **from** when Olda moves it on the phone, and nothing else records that.
+     */
+    val listId: String? = null,
 )
 
 private val json = Json { ignoreUnknownKeys = true }
 
-/** [fields] as the text that goes in `tasks.syncShadow`. */
-fun encodeShadow(fields: SyncedFields): String = json.encodeToString(
+/**
+ * [fields] as the text that goes in `tasks.syncShadow`, with the Google list that held it.
+ *
+ * [googleListId] defaults to null so a caller that only cares about the five fields — the tests,
+ * and the list shadow — need not supply one.
+ */
+fun encodeShadow(fields: SyncedFields, googleListId: String? = null): String = json.encodeToString(
     ShadowJson(
         title = fields.title,
         notes = fields.notes,
         due = fields.due?.toString(),
         done = fields.done,
         parent = fields.parentGoogleId,
+        listId = googleListId,
     ),
 )
+
+/**
+ * The Google task list this task was in at the last agreement, or null when there is no shadow.
+ *
+ * The push pass moves a task **from** here to wherever the phone now keeps it. Reading it from the
+ * shadow rather than a column of its own keeps the migration to three columns.
+ */
+fun shadowListId(shadow: String?): String? {
+    val text = shadow?.takeIf { it.isNotBlank() } ?: return null
+    return runCatching { json.decodeFromString<ShadowJson>(text) }.getOrNull()?.listId
+}
 
 /**
  * The shadow back out, or **null when there is not one to read**.
