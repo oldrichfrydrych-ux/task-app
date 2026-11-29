@@ -15,6 +15,11 @@ import cz.olda.tasks.platform.Notifications
 import cz.olda.tasks.platform.SyncScheduling
 import cz.olda.tasks.ui.AppShell
 import cz.olda.tasks.ui.theme.AppTheme
+import cz.olda.tasks.ui.theme.PriorityColors
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
@@ -30,6 +35,15 @@ class MainActivity : ComponentActivity() {
     private val settings: SettingsRepository
         get() = (application as TasksApplication).container.settingsRepository
 
+    /** The three priority colours Olda has chosen, each falling back to its preset. */
+    private val priorityColorsFlow: Flow<PriorityColors> by lazy {
+        combine(
+            settings.observePriorityColour(1, PriorityColors.Default.p1),
+            settings.observePriorityColour(2, PriorityColors.Default.p2),
+            settings.observePriorityColour(3, PriorityColors.Default.p3),
+        ) { p1, p2, p3 -> PriorityColors(p1, p2, p3) }
+    }
+
     /** Whatever the answer, the question has been put; see [askAboutNotificationsOnce]. */
     private val askForNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { rememberWeAsked() }
@@ -44,7 +58,10 @@ class MainActivity : ComponentActivity() {
         SyncScheduling.ensurePeriodic(this)
         enableEdgeToEdge()
         setContent {
-            AppTheme {
+            // Collected here rather than inside the theme: the theme says what colours mean, and
+            // the settings table says which ones Olda chose.
+            val priorityColors by priorityColorsFlow.collectAsStateWithLifecycle(PriorityColors.Default)
+            AppTheme(priorityColors = priorityColors) {
                 AppShell(
                     openTaskId = openTask.value,
                     onTaskOpened = { openTask.value = null },

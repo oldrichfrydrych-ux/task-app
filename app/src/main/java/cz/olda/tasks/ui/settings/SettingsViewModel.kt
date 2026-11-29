@@ -9,6 +9,7 @@ import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.data.sync.SyncReset
 import cz.olda.tasks.platform.AuthResult
 import cz.olda.tasks.platform.GoogleAuth
+import cz.olda.tasks.ui.theme.PriorityColors
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,6 +38,7 @@ data class SettingsState(
     val lastSyncError: String? = null,
     val taskCount: Int = 0,
     val listCount: Int = 0,
+    val priorityColors: PriorityColors = PriorityColors.Default,
 ) {
     val remindersBlocked: Boolean get() = asked && !notificationsEnabled
 
@@ -72,13 +74,25 @@ class SettingsViewModel(
     /** How much there is to sync, which is the cheapest reassurance that it is working. */
     private val counts = tasks.observeOpenCounts().map { perList -> perList.values.sum() }
 
-    val state: StateFlow<SettingsState> = combine(
+    /** The three priority colours, each falling back to its preset until he changes it. */
+    private val priorityColors = combine(
+        settings.observePriorityColour(1, PriorityColors.Default.p1),
+        settings.observePriorityColour(2, PriorityColors.Default.p2),
+        settings.observePriorityColour(3, PriorityColors.Default.p3),
+    ) { p1, p2, p3 -> PriorityColors(p1, p2, p3) }
+
+    private val notifications = combine(
         settings.observeBoolean(SettingsRepository.NOTIFICATIONS_ASKED, default = false),
         enabled,
+    ) { asked, isEnabled -> asked to isEnabled }
+
+    val state: StateFlow<SettingsState> = combine(
+        notifications,
         google,
         counts,
         lists.observeLists(),
-    ) { asked, isEnabled, (account, lastRun, error), taskCount, allLists ->
+        priorityColors,
+    ) { (asked, isEnabled), (account, lastRun, error), taskCount, allLists, colours ->
         SettingsState(
             asked = asked,
             notificationsEnabled = isEnabled,
@@ -90,8 +104,14 @@ class SettingsViewModel(
             lastSyncError = error,
             taskCount = taskCount,
             listCount = allLists.size,
+            priorityColors = colours,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
+
+    /** Remembers the colour Olda picked for a priority; every task row follows at once. */
+    fun setPriorityColour(priority: Int, hex: String) {
+        viewModelScope.launch { settings.setPriorityColour(priority, hex) }
+    }
 
     /** Remembers that the question has been put, whatever the answer was. */
     fun markAsked() {

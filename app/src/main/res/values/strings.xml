@@ -77,6 +77,7 @@
 
     <!-- Colour picker and settings -->
     <string name="settings_colours">Colours</string>
+    <string name="priority_number">Priority %1$d</string>
     <string name="color_picker_custom">Custom colour</string>
     <string name="color_picker_hex_hint">#RRGGBB</string>
     <string name="color_picker_hex_error">Enter a colour like #3D6BE0</string>

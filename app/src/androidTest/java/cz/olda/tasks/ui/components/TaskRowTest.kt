@@ -13,6 +13,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
 import cz.olda.tasks.ui.theme.ListPalette
+import cz.olda.tasks.ui.theme.PriorityColors
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import cz.olda.tasks.ui.theme.contrastRatio
@@ -364,9 +365,13 @@ class TaskRowTest {
         rule.onNodeWithTag("task-time-7").assertDoesNotExist()
     }
 
-    private fun barColour(priority: Int, darkTheme: Boolean): Color? {
+    private fun barColour(
+        priority: Int,
+        darkTheme: Boolean,
+        colours: PriorityColors = PriorityColors.Default,
+    ): Color? {
         val row = sample.copy(task = sample.task.copy(priority = priority))
-        rule.setContent { AppTheme(darkTheme = darkTheme) { TaskRow(row, {}, {}) } }
+        rule.setContent { AppTheme(darkTheme = darkTheme, priorityColors = colours) { TaskRow(row, {}, {}) } }
         val bar = rule.onAllNodesWithTag("task-priority-bar-7")
         if (bar.fetchSemanticsNodes().isEmpty()) return null
         val pixels = bar.onFirst().captureToImage().toPixelMap()
@@ -376,6 +381,25 @@ class TaskRowTest {
     @Test
     fun priorityOneIsRed() {
         assertEquals(ListPalette.first { it.name == "Red" }.light, barColour(1, darkTheme = false))
+    }
+
+    /**
+     * And it is Red only because that is the default: `docs/design.md` says each priority's colour
+     * can be changed in Settings → Colours, so the bar follows what it is given.
+     */
+    @Test
+    fun priorityOneTakesTheColourItIsGiven() {
+        val chosen = PriorityColors.Default.with(1, "#123456")
+        assertEquals(Color(0xFF123456), barColour(1, darkTheme = false, colours = chosen))
+    }
+
+    @Test
+    fun aChosenColourDoesNotChangeTheOtherPriorities() {
+        val chosen = PriorityColors.Default.with(1, "#123456")
+        assertEquals(
+            ListPalette.first { it.name == "Orange" }.light,
+            barColour(2, darkTheme = false, colours = chosen),
+        )
     }
 
     @Test

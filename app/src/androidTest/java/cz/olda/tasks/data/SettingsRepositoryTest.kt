@@ -98,6 +98,20 @@ class SettingsRepositoryTest {
         assertTrue(repo.observeBoolean(SettingsRepository.HIDE_REPEATS, default = false).first())
     }
 
+    /** The priority colours Settings → Colours sets; they used to be saved nowhere at all. */
+    @Test
+    fun aPriorityColourIsRememberedPerPriority() = runBlocking {
+        repo.setPriorityColour(1, "#123456")
+
+        assertEquals("#123456", repo.observePriorityColour(1, "#FFFFFF").first())
+        assertEquals("the others keep theirs", "#FFFFFF", repo.observePriorityColour(2, "#FFFFFF").first())
+    }
+
+    @Test
+    fun anUnsetPriorityColourReadsAsItsPreset() = runBlocking {
+        assertEquals("#D43D3D", repo.observePriorityColour(1, "#D43D3D").first())
+    }
+
     @Test
     fun aMarkKeyIsPerList() {
         assertNotEquals(SettingsRepository.syncMarkKey("a"), SettingsRepository.syncMarkKey("b"))

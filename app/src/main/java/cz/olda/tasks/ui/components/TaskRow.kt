@@ -40,7 +40,9 @@ import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.ui.AppIcons
 import cz.olda.tasks.ui.theme.ListPalette
+import cz.olda.tasks.ui.theme.LocalPriorityColors
 import cz.olda.tasks.ui.theme.parseHex
+import cz.olda.tasks.ui.theme.priorityShade
 import cz.olda.tasks.ui.theme.textShade
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -338,16 +340,17 @@ internal fun rowTime(task: TaskEntity, showDate: Boolean): RowTime = RowTime(
     clock = task.dueMinute?.let { formatMinuteOfDay(it) },
 )
 
-/** Priority 1 to 3 are Red, Orange and Blue (docs/design.md, Colours); 4 has no colour. */
+/**
+ * Priority 1 to 3 take their colour from [LocalPriorityColors]; 4 has no colour.
+ *
+ * Read from the composition rather than hard-coded, because `docs/design.md` says each of them can
+ * be changed in Settings → Colours. The default is the spec's Red, Orange and Blue, so a screen
+ * that provides nothing looks exactly as it always has.
+ */
+@Composable
 private fun priorityBarColor(priority: Int, darkTheme: Boolean): Color? {
-    val name = when (priority) {
-        1 -> "Red"
-        2 -> "Orange"
-        3 -> "Blue"
-        else -> return null
-    }
-    val preset = ListPalette.first { it.name == name }
-    return if (darkTheme) preset.dark else preset.light
+    val hex = LocalPriorityColors.current.hexFor(priority) ?: return null
+    return parseHex(hex)?.let { priorityShade(it, darkTheme) }
 }
 
 /**

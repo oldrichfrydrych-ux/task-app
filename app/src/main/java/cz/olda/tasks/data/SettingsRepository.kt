@@ -44,6 +44,18 @@ class SettingsRepository(private val settingDao: SettingDao) {
     /** Drops every list's high-water mark, so the next run reads each list in full. */
     suspend fun removeSyncMarks() = settingDao.removeByPrefix(SYNC_MARK_PREFIX)
 
+    /**
+     * The colour of the priority bar for p1, p2 and p3, as `docs/design.md` says Olda can set them.
+     *
+     * A key that has never been written reads as the preset, so a fresh install looks like the
+     * spec without anything having to seed it.
+     */
+    fun observePriorityColour(priority: Int, default: String): Flow<String> =
+        settingDao.observe(priorityColourKey(priority)).map { it ?: default }
+
+    suspend fun setPriorityColour(priority: Int, hex: String) =
+        setString(priorityColourKey(priority), hex)
+
     companion object {
         /** Whether Today and Upcoming hide repeating tasks; one choice, shared by both screens. */
         const val HIDE_REPEATS = "hideRepeats"
@@ -75,6 +87,9 @@ class SettingsRepository(private val settingDao: SettingDao) {
         const val SYNC_DEFAULT_LIST = "sync.defaultList"
 
         private const val SYNC_MARK_PREFIX = "sync.mark."
+
+        /** Where the colour for one priority lives. Mirrors `PriorityColors.keyFor`. */
+        fun priorityColourKey(priority: Int) = "colour.priority.$priority"
 
         /**
          * The high-water mark for one Google task list: the latest `updated` this app has seen in

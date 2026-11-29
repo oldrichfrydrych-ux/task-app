@@ -3,8 +3,13 @@ package cz.olda.tasks.ui.settings
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cz.olda.tasks.ui.theme.AppTheme
+import cz.olda.tasks.ui.theme.ListPalette
+import cz.olda.tasks.ui.theme.PriorityColors
+import cz.olda.tasks.ui.theme.toHex
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -55,12 +60,86 @@ class SettingsScreenTest {
         compose.onNodeWithTag("settings-reminders-blocked").assertIsDisplayed()
     }
 
+    /**
+     * The colour section used to be one picker wired to a local variable: pick a colour, leave the
+     * screen, it was gone. `docs/design.md` says each priority's colour can be changed here, so
+     * there is a row per priority and picking one reports it.
+     */
     @Test
-    fun theColourSectionIsStillThere() {
-        screen(asked = true, enabled = true)
+    fun thereIsARowPerPriority() {
+        google(SettingsState())
 
         compose.onNodeWithTag("screen-Settings").assertIsDisplayed()
-        // Phase 1's colour picker, by the hex field it has always had.
+        (1..3).forEach { compose.onNodeWithTag("priority-colour-row-$it").assertIsDisplayed() }
+        compose.onNodeWithTag("priority-colour-row-4").assertDoesNotExist()
+    }
+
+    @Test
+    fun eachRowShowsTheColourItHasNow() {
+        google(SettingsState())
+
+        // assertExists and not assertIsDisplayed: the Google section sits above these, so on a
+        // short screen they begin below the fold, and where they sit is not what this is about.
+        // A swatch is only drawn when its colour parses, so its presence is the behaviour — and
+        // `TaskRowTest` is where the colour itself is checked, pixel by pixel.
+        // useUnmergedTree: the row is clickable, so it merges its children's semantics and the
+        // swatch is not a node of its own in the merged tree.
+        (1..3).forEach {
+            compose.onNodeWithTag("priority-swatch-$it", useUnmergedTree = true).assertExists()
+        }
+    }
+
+    /** One picker at a time, or the screen would be three stacked pickers long. */
+    @Test
+    fun aPickerOpensOnlyForTheRowThatWasTapped() {
+        google(SettingsState())
+        compose.onNodeWithTag("priority-picker-1").assertDoesNotExist()
+
+        compose.onNodeWithTag("priority-colour-row-1").performClick()
+
+        compose.onNodeWithTag("priority-picker-1").assertIsDisplayed()
+        compose.onNodeWithTag("priority-picker-2").assertDoesNotExist()
+    }
+
+    @Test
+    fun tappingTheSameRowAgainClosesIt() {
+        google(SettingsState())
+
+        compose.onNodeWithTag("priority-colour-row-2").performClick()
+        compose.onNodeWithTag("priority-picker-2").assertIsDisplayed()
+        compose.onNodeWithTag("priority-colour-row-2").performClick()
+
+        compose.onNodeWithTag("priority-picker-2").assertDoesNotExist()
+    }
+
+    @Test
+    fun pickingAColourReportsThePriorityAndTheHex() {
+        var picked: Pair<Int, String>? = null
+        compose.setContent {
+            AppTheme {
+                SettingsContent(
+                    state = SettingsState(),
+                    onOpenSystemSettings = {},
+                    onPickPriorityColour = { priority, hex -> picked = priority to hex },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("priority-colour-row-3").performClick()
+        // The first preset swatch in Phase 1's picker.
+        compose.onNodeWithTag("swatch-${ListPalette.first().light.toHex()}").performClick()
+
+        assertEquals(3, picked?.first)
+        assertEquals(ListPalette.first().light.toHex(), picked?.second)
+    }
+
+    @Test
+    fun theSectionShowsTheColoursItIsGiven() {
+        google(SettingsState(priorityColors = PriorityColors.Default.with(1, "#123456")))
+
+        compose.onNodeWithTag("priority-colour-row-1").performClick()
+
+        // Phase 1's picker shows the colour it was handed in its hex field.
         compose.onNodeWithTag("hex-field").assertIsDisplayed()
     }
 

@@ -52,11 +52,15 @@ internal val DarkColorScheme = darkColorScheme(
 fun AppTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     animationsEnabled: Boolean = systemAnimationsEnabled(),
+    // Defaulted to the spec's Red, Orange and Blue, so every test and preview that does not care
+    // about them gets the presets without being told. MainActivity passes Olda's own choices.
+    priorityColors: PriorityColors = PriorityColors.Default,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
         LocalBottomBarColors provides if (darkTheme) DarkBottomBarColors else LightBottomBarColors,
         LocalAnimationsEnabled provides animationsEnabled,
+        LocalPriorityColors provides priorityColors,
     ) {
         MaterialTheme(
             colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,

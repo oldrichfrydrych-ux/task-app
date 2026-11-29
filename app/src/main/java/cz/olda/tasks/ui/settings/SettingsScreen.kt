@@ -3,7 +3,14 @@ package cz.olda.tasks.ui.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -21,7 +28,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -34,8 +43,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.olda.tasks.R
 import cz.olda.tasks.platform.openNotificationSettings
 import cz.olda.tasks.ui.components.ColorPicker
-import cz.olda.tasks.ui.theme.ListPalette
-import cz.olda.tasks.ui.theme.toHex
+import cz.olda.tasks.ui.theme.parseHex
+import cz.olda.tasks.ui.theme.priorityShade
 
 /**
  * Settings: the colour section Phase 1 left here, plus — only when it is true — a line saying
@@ -61,6 +70,7 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
             }
         },
         onSignOut = viewModel::signOut,
+        onPickPriorityColour = viewModel::setPriorityColour,
         modifier = modifier,
     )
 }
@@ -71,9 +81,12 @@ internal fun SettingsContent(
     onOpenSystemSettings: () -> Unit,
     onSignIn: () -> Unit = {},
     onSignOut: () -> Unit = {},
+    onPickPriorityColour: (Int, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
 ) {
-    var colour by rememberSaveable { mutableStateOf(ListPalette.first().light.toHex()) }
+    // Which priority's colour is open for editing, or null when none is. One at a time, because
+    // three pickers stacked would be a very long screen.
+    var editing by rememberSaveable { mutableStateOf<Int?>(null) }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -87,7 +100,65 @@ internal fun SettingsContent(
         GoogleSection(state = state, onSignIn = onSignIn, onSignOut = onSignOut)
 
         Text(stringResource(R.string.settings_colours), style = MaterialTheme.typography.titleMedium)
-        ColorPicker(selected = colour, onPick = { colour = it })
+        (1..3).forEach { priority ->
+            PriorityColourRow(
+                priority = priority,
+                hex = state.priorityColors.hexFor(priority).orEmpty(),
+                expanded = editing == priority,
+                onToggle = { editing = if (editing == priority) null else priority },
+                onPick = { onPickPriorityColour(priority, it) },
+            )
+        }
+    }
+}
+
+/**
+ * One priority's colour: its name, a swatch of the colour it has now, and — when tapped — the
+ * picker Phase 1 already built.
+ *
+ * The swatch is drawn in the same shade the bar on a task row uses, so what he sees here is what
+ * he will see there.
+ */
+@Composable
+private fun PriorityColourRow(
+    priority: Int,
+    hex: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    onPick: (String) -> Unit,
+) {
+    val swatch = parseHex(hex)?.let { priorityShade(it, isSystemInDarkTheme()) }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggle)
+                .testTag("priority-colour-row-$priority")
+                .padding(vertical = 8.dp),
+        ) {
+            if (swatch != null) {
+                Box(
+                    Modifier
+                        .size(20.dp)
+                        .clip(CircleShape)
+                        .background(swatch)
+                        .testTag("priority-swatch-$priority"),
+                )
+            }
+            Text(
+                text = stringResource(R.string.priority_number, priority),
+                style = MaterialTheme.typography.bodyLarge,
+            )
+        }
+        if (expanded) {
+            ColorPicker(
+                selected = hex,
+                onPick = onPick,
+                modifier = Modifier.testTag("priority-picker-$priority"),
+            )
+        }
     }
 }
 
