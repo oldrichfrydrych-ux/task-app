@@ -78,8 +78,9 @@ internal class FakeTaskDao(
     override suspend fun updateEditable(
         id: Long, title: String, titleNormalised: String, notes: String, notesNormalised: String,
         listId: Long, headingId: Long?, dueDate: Long?, dueMinute: Int?, priority: Int,
-        recurrence: String?, now: Long,
+        recurrence: String?, durationMinutes: Int?, now: Long,
     ): Unit = TODO()
+    override fun observeDayIncludingDone(epochDay: Long): Flow<List<TaskWithList>> = TODO()
     override suspend fun followParent(parentId: Long, now: Long): Unit = TODO()
     override suspend fun markDone(id: Long, done: Boolean, completedAt: Long?, now: Long): Unit = TODO()
     override suspend fun completedAtOf(id: Long): Long? = TODO()

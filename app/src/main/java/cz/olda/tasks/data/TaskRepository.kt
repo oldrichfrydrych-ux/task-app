@@ -176,6 +176,7 @@ class TaskRepository(
         parentTaskId: Long? = null,
         headingId: Long? = null,
         recurrence: String? = null,
+        durationMinutes: Int? = null,
     ): Long = taskDao.insert(
         TaskEntity(
             title = title,
@@ -188,6 +189,7 @@ class TaskRepository(
             dueMinute = dueMinute,
             priority = priority,
             recurrence = recurrence,
+            durationMinutes = durationMinutes,
             position = taskDao.nextPosition(listId, headingId, parentTaskId),
             updatedAt = now(),
         ),
@@ -209,6 +211,7 @@ class TaskRepository(
         dueMinute = task.dueMinute,
         priority = task.priority,
         recurrence = task.recurrence,
+        durationMinutes = task.durationMinutes,
         now = now(),
     )
 

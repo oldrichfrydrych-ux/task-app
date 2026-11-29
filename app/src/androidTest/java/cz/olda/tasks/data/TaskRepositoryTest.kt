@@ -471,6 +471,49 @@ class TaskRepositoryTest {
         assertEquals("{}", after.syncShadow)
     }
 
+    // Task lengths. The column has been on `tasks` since version 1 and nothing has ever written
+    // it; the Day view's blocks are sized by it and its free time is computed from it.
+
+    @Test fun aLengthIsStoredAndComesBack() = runBlocking {
+        val id = repo.add("Zavolat zubaři", inbox, null, null, 4, durationMinutes = 45)
+        assertEquals(45, repo.getTask(id)!!.durationMinutes)
+    }
+
+    @Test fun aTaskWithNoLengthHasNone() = runBlocking {
+        assertNull(repo.getTask(add("Zavolat zubaři"))!!.durationMinutes)
+    }
+
+    /** The Phase 3 repeat row had exactly this bug: None has to write null, not leave the old one. */
+    @Test fun aLengthCanBeChangedAndCleared() = runBlocking {
+        val id = repo.add("Zavolat zubaři", inbox, null, null, 4, durationMinutes = 45)
+
+        repo.update(repo.getTask(id)!!.copy(durationMinutes = 90))
+        assertEquals(90, repo.getTask(id)!!.durationMinutes)
+
+        repo.update(repo.getTask(id)!!.copy(durationMinutes = null))
+        assertNull("None must write null, not leave the old value", repo.getTask(id)!!.durationMinutes)
+    }
+
+    @Test fun editingATaskDoesNotDisturbItsLength() = runBlocking {
+        val id = repo.add("Zavolat zubaři", inbox, null, null, 4, durationMinutes = 45)
+
+        repo.update(repo.getTask(id)!!.copy(title = "Zavolat zubaři dnes"))
+
+        assertEquals(45, repo.getTask(id)!!.durationMinutes)
+    }
+
+    /** The grid shows done tasks quietly, and their time still counts as taken. */
+    @Test fun theDayCanBeReadWithItsDoneTasks() = runBlocking {
+        val open = repo.add("Otevřený", inbox, today, 600, 4)
+        val done = repo.add("Hotový", inbox, today, 540, 4)
+        repo.setDone(done, true)
+
+        val all = db.taskDao().observeDayIncludingDone(today.toEpochDay()).first().map { it.task.id }
+
+        assertTrue("the open one", all.contains(open))
+        assertTrue("and the done one, which observeDueBetween hides", all.contains(done))
+    }
+
     @Test fun restoringATaskThatNeverWentToGoogleIsUnchangedBehaviour() = runBlocking {
         val id = add("Koupit zimní kabát")
         repo.softDelete(id)

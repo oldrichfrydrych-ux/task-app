@@ -127,6 +127,7 @@ abstract class TaskDao {
         "UPDATE tasks SET title = :title, titleNormalised = :titleNormalised, notes = :notes, " +
             "notesNormalised = :notesNormalised, listId = :listId, headingId = :headingId, dueDate = :dueDate, " +
             "dueMinute = :dueMinute, priority = :priority, recurrence = :recurrence, " +
+            "durationMinutes = :durationMinutes, " +
             "updatedAt = :now WHERE id = :id AND deletedAt IS NULL",
     )
     abstract suspend fun updateEditable(
@@ -141,6 +142,7 @@ abstract class TaskDao {
         dueMinute: Int?,
         priority: Int,
         recurrence: String?,
+        durationMinutes: Int?,
         now: Long,
     )
 
@@ -172,11 +174,12 @@ abstract class TaskDao {
         dueMinute: Int?,
         priority: Int,
         recurrence: String?,
+        durationMinutes: Int?,
         now: Long,
     ) {
         updateEditable(
             id, title, titleNormalised, notes, notesNormalised, listId, headingId,
-            dueDate, dueMinute, priority, recurrence, now,
+            dueDate, dueMinute, priority, recurrence, durationMinutes, now,
         )
         followParent(id, now)
     }
@@ -313,6 +316,20 @@ abstract class TaskDao {
      */
     @Query("SELECT * FROM tasks WHERE googleId = :googleId LIMIT 1")
     abstract suspend fun withGoogleId(googleId: String): TaskEntity?
+
+    /**
+     * Every task on one day, **done ones included** — which every other day query filters out.
+     *
+     * The Day view draws a finished task quietly rather than erasing it, and the time it took is
+     * still time that is gone: a day with its done work removed is not a picture of the day.
+     */
+    @Query(
+        "SELECT tasks.*, lists.name AS listName, lists.colorHex AS listColorHex FROM tasks " +
+            "JOIN lists ON lists.id = tasks.listId " +
+            "WHERE tasks.deletedAt IS NULL AND tasks.dueDate = :epochDay " +
+            "ORDER BY tasks.dueMinute IS NULL, tasks.dueMinute, tasks.position, tasks.id",
+    )
+    abstract fun observeDayIncludingDone(epochDay: Long): Flow<List<TaskWithList>>
 
     /**
      * The latest local change to any task, so something can notice the table was written to.
