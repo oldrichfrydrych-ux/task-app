@@ -15,6 +15,9 @@
     <string name="quick_add_choose_priority">Choose a priority</string>
     <!-- The repeat chip echoes the words that were typed, so %1$s is the person's own wording. -->
     <string name="chip_repeat_value">↺ %1$s</string>
+    <!-- The length chip. %1$s is a length like "45 min" or "1 h 30". -->
+    <string name="chip_length_value">⏱ %1$s</string>
+    <string name="length_chip_empty">⏱ No length</string>
 
     <!-- Task rows and sections -->
     <string name="complete_task">Complete task</string>

@@ -43,6 +43,8 @@ data class QuickAddState(
     val recurrence: String?,
     /** The repeat in Olda's own words, for the chip; the rule cannot reconstruct his spelling. */
     val recurrenceText: String?,
+    /** How long the task takes, in minutes, or null for no length. */
+    val durationMinutes: Int?,
     val tagNames: List<String>,
     val lists: List<ListEntity>,
     val canSave: Boolean,
@@ -73,8 +75,31 @@ private const val UNPINNED = ""
 /** He picked "Does not repeat"; no rule, and the parser no longer gets a say. */
 private const val NO_REPEAT = "none"
 
+/**
+ * A length the picker set, stored in one key for the same reason [RepeatPin] is: "" means Olda has
+ * not touched the chip and the parser still decides, NO_LENGTH means he picked "No length", and
+ * anything else is the minutes.
+ */
+private data class LengthPin(val pinned: Boolean, val minutes: Int?) {
+    companion object {
+        fun of(stored: String): LengthPin = when (stored) {
+            UNPINNED -> LengthPin(pinned = false, minutes = null)
+            NO_LENGTH -> LengthPin(pinned = true, minutes = null)
+            else -> LengthPin(pinned = true, minutes = stored.toIntOrNull())
+        }
+    }
+}
+
+/** He picked "No length"; no minutes, and the parser no longer gets a say. */
+private const val NO_LENGTH = "none"
+
 /** The fields Olda has taken over from the parser, carried through the flow together. */
-private data class Pins(val list: Long, val priority: Int, val repeat: RepeatPin)
+private data class Pins(
+    val list: Long,
+    val priority: Int,
+    val repeat: RepeatPin,
+    val length: LengthPin,
+)
 
 private const val NO_LIST = -1L
 private const val NO_DATE = Long.MIN_VALUE
@@ -108,7 +133,10 @@ class QuickAddViewModel(
             savedState.getStateFlow(LIST, NO_LIST),
             savedState.getStateFlow(PRIORITY, 0),
             savedState.getStateFlow(REPEAT, UNPINNED),
-        ) { list, priority, repeat -> Pins(list, priority, RepeatPin.of(repeat)) },
+            savedState.getStateFlow(LENGTH, UNPINNED),
+        ) { list, priority, repeat, length ->
+            Pins(list, priority, RepeatPin.of(repeat), LengthPin.of(length))
+        },
         listRepository.observeLists(),
     ) { input, epochDay, minute, pins, lists ->
         build(input, epochDay, minute, pins, lists)
@@ -142,6 +170,15 @@ class QuickAddViewModel(
         savedState[REPEAT] = rule ?: NO_REPEAT
     }
 
+    /**
+     * Sets the length from the picker, or clears it with null, and pins it either way - a chip Olda
+     * touched is his. Emptying the field unpins it, which is what makes a cleared length reachable
+     * again, the lesson the repeat chip taught in Phase 3.
+     */
+    fun setLength(minutes: Int?) {
+        savedState[LENGTH] = minutes?.toString() ?: NO_LENGTH
+    }
+
     /** The line as stored, for the field to start from after a restart. */
     val draftInput: String get() = savedState[INPUT] ?: ""
 
@@ -151,6 +188,7 @@ class QuickAddViewModel(
         savedState[LIST] = NO_LIST
         savedState[PRIORITY] = 0
         savedState[REPEAT] = UNPINNED
+        savedState[LENGTH] = UNPINNED
     }
 
     /** Throws the draft away; [save] calls it after the task is written. */
@@ -163,7 +201,9 @@ class QuickAddViewModel(
     private val saveLock = Mutex()
 
     private fun empty() =
-        QuickAddState("", "", null, null, 0L, DEFAULT_PRIORITY, null, null, emptyList(), emptyList(), false)
+        QuickAddState(
+            "", "", null, null, 0L, DEFAULT_PRIORITY, null, null, null, emptyList(), emptyList(), false,
+        )
 
     private fun build(
         input: String,
@@ -197,6 +237,7 @@ class QuickAddViewModel(
             } else {
                 parsed.tokens.firstOrNull { it.kind == TokenKind.RECURRENCE }?.text
             },
+            durationMinutes = if (pins.length.pinned) pins.length.minutes else parsed.durationMinutes,
             tagNames = parsed.tagNames,
             lists = lists,
             canSave = parsed.title.isNotBlank() && listId != 0L,
@@ -221,6 +262,7 @@ class QuickAddViewModel(
                     savedState[LIST] ?: NO_LIST,
                     savedState[PRIORITY] ?: 0,
                     RepeatPin.of(savedState[REPEAT] ?: UNPINNED),
+                    LengthPin.of(savedState[LENGTH] ?: UNPINNED),
                 ),
                 lists,
             )
@@ -234,6 +276,7 @@ class QuickAddViewModel(
                     dueMinute = current.dueMinute,
                     priority = current.priority,
                     recurrence = current.recurrence,
+                    durationMinutes = current.durationMinutes,
                 )
                 tagRepository.attach(id, current.tagNames)
             } catch (e: CancellationException) {
@@ -257,5 +300,6 @@ class QuickAddViewModel(
         const val LIST = "list"
         const val PRIORITY = "priority"
         const val REPEAT = "repeat"
+        const val LENGTH = "length"
     }
 }

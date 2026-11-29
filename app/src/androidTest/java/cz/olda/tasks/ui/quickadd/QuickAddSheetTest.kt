@@ -432,6 +432,100 @@ class QuickAddSheetTest {
         waitForTag("repeat-picker")
     }
 
+    /** Always there, for the same reason the repeat chip is: it is how a length is set. */
+    @Test fun theLengthChipIsThereBeforeAnyLengthIsTyped() {
+        show()
+        type("zavolat")
+        waitForTag("chip-length")
+        rule.onNodeWithTag("chip-length").assertTextContains("No length", substring = true)
+    }
+
+    @Test fun typingALengthShowsItOnTheChip() {
+        show()
+        type("psat na hodinu a pul")
+        waitForTag("chip-length")
+        rule.waitUntil(timeoutMillis = 30_000) {
+            rule.onAllNodes(hasTestTag("chip-length") and hasText("1 h 30", substring = true))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test fun tappingTheChipOpensThePicker() {
+        show()
+        type("psat")
+        waitForTag("chip-length")
+
+        rule.onNodeWithTag("chip-length").performClick()
+
+        waitForTag("length-picker")
+    }
+
+    @Test fun pickingALengthShowsItOnTheChip() {
+        show()
+        type("psat")
+        waitForTag("chip-length")
+        rule.onNodeWithTag("chip-length").performClick()
+        waitForTag("length-picker")
+
+        rule.onNodeWithTag("length-45").performClick()
+
+        rule.waitUntil(timeoutMillis = 30_000) {
+            rule.onAllNodes(hasTestTag("chip-length") and hasText("45 min", substring = true))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** The wart the repeat chip already taught us: clearing must not take the chip with it. */
+    @Test fun clearingTheLengthLeavesTheChipThereToSetItAgain() {
+        show()
+        type("psat na 45 minut")
+        waitForTag("chip-length")
+        rule.onNodeWithTag("chip-length").performClick()
+        waitForTag("length-picker")
+        rule.onNodeWithTag("length-none").performClick()
+
+        waitForTag("chip-length")
+        rule.onNodeWithTag("chip-length").performClick()
+
+        waitForTag("length-picker")
+    }
+
+    @Test fun aSavedTaskCarriesItsLength() {
+        show()
+        type("psat na 45 minut")
+        waitForTag("chip-length")
+
+        rule.onNodeWithTag("quick-add-save").performClick()
+
+        rule.waitUntil(timeoutMillis = 30_000) { allTasks().isNotEmpty() }
+        assertEquals(45, allTasks().single().durationMinutes)
+    }
+
+    /** A pinned length belongs to the line it was set on, not to the next one. */
+    @Test fun theLengthDoesNotComeBackInTheNextQuickAdd() {
+        show()
+        type("psat")
+        waitForTag("chip-length")
+        rule.onNodeWithTag("chip-length").performClick()
+        waitForTag("length-picker")
+        rule.onNodeWithTag("length-45").performClick()
+        rule.onNodeWithTag("quick-add-save").performClick()
+        rule.waitUntil(timeoutMillis = 30_000) { dismissed }
+        // Control: the length really was pinned and really was saved.
+        assertEquals(45, allTasks().single().durationMinutes)
+
+        reopen()
+        type("zavolat")
+
+        rule.waitUntil(timeoutMillis = 30_000) {
+            rule.onAllNodes(hasTestTag("chip-length") and hasText("No length", substring = true))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("quick-add-save").performClick()
+        rule.waitUntil(timeoutMillis = 30_000) { allTasks().size == 2 }
+        assertNull(allTasks().single { it.title == "zavolat" }.durationMinutes)
+    }
+
     @Test fun aTagChipAppearsPerTag() {
         show()
         type("zavolat @telefon @rychle")

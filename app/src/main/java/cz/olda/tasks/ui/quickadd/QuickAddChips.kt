@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
+import cz.olda.tasks.ui.task.formatLength
 import cz.olda.tasks.ui.task.labelOf
 import cz.olda.tasks.ui.components.formatMinuteOfDay
 import cz.olda.tasks.ui.theme.AppMotion
@@ -62,6 +63,7 @@ fun QuickAddChips(
     onPickList: () -> Unit,
     onPickPriority: () -> Unit,
     onPickRepeat: () -> Unit,
+    onPickLength: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val list = state.lists.firstOrNull { it.id == state.listId }
@@ -106,6 +108,13 @@ fun QuickAddChips(
             }
             PoppingChip(value = repeatText, tag = "chip-repeat", onClick = onPickRepeat) {
                 Text(repeatText)
+            }
+            // Always here too, and for the same reason: it is how a length is set as well as read.
+            val lengthText = state.durationMinutes
+                ?.let { stringResource(R.string.chip_length_value, formatLength(it)) }
+                ?: stringResource(R.string.length_chip_empty)
+            PoppingChip(value = lengthText, tag = "chip-length", onClick = onPickLength) {
+                Text(lengthText)
             }
             state.tagNames.forEach { tag ->
                 PoppingChip(value = tag, tag = "chip-tag-$tag", onClick = {}) { Text("@$tag") }
