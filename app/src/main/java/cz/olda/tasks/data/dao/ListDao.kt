@@ -47,6 +47,30 @@ abstract class ListDao {
     @Query("UPDATE lists SET deletedAt = :now, updatedAt = :now WHERE id = :id AND isInbox = 0 AND deletedAt IS NULL")
     abstract suspend fun markDeleted(id: Long, now: Long)
 
+    // Phase 4. Sync reads lists once per run rather than collecting a flow, and needs to see the
+    // soft-deleted ones so it can tell Google about a deletion.
+
+    /** Every live list, in the order [observeAll] gives, read once. */
+    @Query("SELECT * FROM lists WHERE deletedAt IS NULL ORDER BY isInbox DESC, position, id")
+    abstract suspend fun allLive(): List<ListEntity>
+
+    /** Lists deleted here that Google still has, so the deletion can be pushed and then forgotten. */
+    @Query("SELECT * FROM lists WHERE deletedAt IS NOT NULL AND googleListId IS NOT NULL")
+    abstract suspend fun deletedWithGoogleId(): List<ListEntity>
+
+    @Query("SELECT * FROM lists WHERE googleListId = :googleListId AND deletedAt IS NULL LIMIT 1")
+    abstract suspend fun withGoogleListId(googleListId: String): ListEntity?
+
+    @Query("SELECT * FROM lists WHERE id = :id")
+    abstract suspend fun getList(id: Long): ListEntity?
+
+    /**
+     * Records what this list and Google have agreed on. Leaves `updatedAt` alone: agreeing with
+     * Google is not a change Olda made, and a row that looked edited would be pushed again.
+     */
+    @Query("UPDATE lists SET googleListId = :googleListId, syncShadow = :shadow WHERE id = :id")
+    abstract suspend fun setSyncState(id: Long, googleListId: String?, shadow: String?)
+
     /** A null [colorHex] takes the next preset, chosen by position; a non-null one is stored as given. */
     @Transaction
     open suspend fun create(name: String, colorHex: String?, groupId: Long?, now: Long): Long {

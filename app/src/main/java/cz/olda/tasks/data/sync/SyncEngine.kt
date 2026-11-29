@@ -1,0 +1,51 @@
+package cz.olda.tasks.data.sync
+
+import cz.olda.tasks.data.SettingsRepository
+import cz.olda.tasks.data.TaskRepository
+import cz.olda.tasks.data.dao.ListDao
+import cz.olda.tasks.data.dao.TaskDao
+import java.time.Clock
+
+/**
+ * One sync run: line up the lists, pull what changed in Google, push what changed here.
+ *
+ * It takes both DAOs **and** [TaskRepository], which looks like one dependency too many and is not:
+ * the DAOs are for the sync columns, and the repository is there because a completion arriving from
+ * Google must go through `TaskRepository.setDone` — the one door every completion in this app goes
+ * through, and therefore the only way a repeat ticked in Gmail creates its next occurrence on the
+ * phone.
+ *
+ * Nothing here touches Android or the network: [api] is an interface and the engine is tested
+ * against an in-memory implementation of it.
+ */
+class SyncEngine(
+    private val api: GoogleTasksApi,
+    private val taskDao: TaskDao,
+    private val listDao: ListDao,
+    private val taskRepository: TaskRepository,
+    private val settings: SettingsRepository,
+    private val clock: Clock,
+) {
+    private val lists = ListSync(api, listDao, clock)
+
+    /**
+     * Runs once and reports what happened. **It does not throw.**
+     *
+     * Being signed out is [SyncOutcome.NOTHING], not a failure: a signed-out app syncing nothing is
+     * correct. Anything else becomes [SyncOutcome.error], which Settings shows and which tells
+     * `SyncWorker` to ask WorkManager for a retry — and whatever the run finished before it failed
+     * keeps its shadows, so the next run resumes rather than starting over.
+     */
+    suspend fun runOnce(): SyncOutcome = try {
+        val created = lists.run()
+        SyncOutcome(listsCreated = created)
+    } catch (_: NotSignedInException) {
+        SyncOutcome.NOTHING
+    } catch (failure: SyncHttpException) {
+        // The status is named, because "HTTP 503" and "HTTP 401" mean quite different things to
+        // whoever reads the line in Settings, and the message alone does not carry it.
+        SyncOutcome(error = "HTTP ${failure.status}: ${failure.message}")
+    } catch (failure: Exception) {
+        SyncOutcome(error = failure.message ?: failure.javaClass.simpleName)
+    }
+}
