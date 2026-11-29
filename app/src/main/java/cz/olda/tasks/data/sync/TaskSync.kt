@@ -74,9 +74,14 @@ class TaskSync(
             val googleListId = shadowListId(task.syncShadow)
                 ?: listDao.getList(task.listId)?.googleListId
                 ?: return@forEach
-            api.deleteTask(googleListId, googleId)
-            taskDao.setSyncState(task.id, googleId = null, shadow = null)
-            deletedThere++
+            // A delete that 404s has already happened — Google deletes a parent's subtasks with it,
+            // and these rows come back in no particular order — so forgetIfGone clears the id and
+            // the run carries on rather than stopping on work that is already done.
+            forgetIfGone(task) {
+                api.deleteTask(googleListId, googleId)
+                taskDao.setSyncState(task.id, googleId = null, shadow = null)
+                deletedThere++
+            }
         }
     }
 
@@ -85,7 +90,27 @@ class TaskSync(
         // parent to have an id already.
         val rows = taskDao.liveIn(list.id)
         val (parents, children) = rows.partition { it.parentTaskId == null }
-        (parents + children).forEach { pushTask(it, list, googleListId) }
+        (parents + children).forEach { task ->
+            forgetIfGone(task) { pushTask(task, list, googleListId) }
+        }
+    }
+
+    /**
+     * Runs [write], and treats "Google does not have that any more" as **done rather than fatal**.
+     *
+     * Without this, one stale id stopped that list and every list after it, and the list deletions
+     * never ran at all — so a single task Google had lost could stop all syncing indefinitely, on
+     * every run, with no way out but reinstalling. A 404 or a 410 means the thing this row points
+     * at is gone, so the row forgets it and the next run inserts it afresh: self-healing instead of
+     * terminal. Any other failure still stops the run, because it may well be worth retrying.
+     */
+    private suspend fun forgetIfGone(task: TaskEntity, write: suspend () -> Unit) {
+        try {
+            write()
+        } catch (failure: SyncHttpException) {
+            if (failure.status != 404 && failure.status != 410) throw failure
+            taskDao.setSyncState(task.id, googleId = null, shadow = null)
+        }
     }
 
     private suspend fun pushTask(task: TaskEntity, list: ListEntity, googleListId: String) {
@@ -96,14 +121,28 @@ class TaskSync(
             return
         }
         val shadow = decodeShadow(task.syncShadow)
-        val movedList = shadowListId(task.syncShadow) != googleListId
+        val agreedListId = shadowListId(task.syncShadow)
+        val movedList = agreedListId != googleListId
+        val movedParent = shadow != null && shadow.parentGoogleId != fields.parentGoogleId
         if (shadow == fields && !movedList) return
-        if (movedList) {
+
+        if (movedList || movedParent) {
             // Google's own move, so the task keeps its id and therefore its tags, priority and
             // heading here. Never a delete and a reinsert, which would mint a new id and open a
-            // window in which a crash leaves two copies.
-            val from = shadowListId(task.syncShadow) ?: googleListId
-            api.moveTask(from, task.googleId, parent = parentGoogleId, destinationTaskListId = googleListId)
+            // window in which a crash leaves two copies. A parent change goes through here too,
+            // because `parent` is output-only and a patch body cannot carry it — sending the patch
+            // alone would record an agreement on a field that was never sent.
+            api.moveTask(
+                taskListId = agreedListId ?: googleListId,
+                taskId = task.googleId,
+                parent = fields.parentGoogleId,
+                destinationTaskListId = googleListId,
+            )
+            // Recorded **before** the patch. The move and the patch are two calls, and a patch that
+            // failed after a move that landed used to leave the shadow naming the old list — so the
+            // next run moved the task out of a list it had already left, got a 404, and aborted
+            // every run from then on.
+            taskDao.setSyncState(task.id, task.googleId, encodeShadow(shadow ?: fields, googleListId))
         }
         if (shadow != fields) api.patchTask(googleListId, task.googleId, toGoogleTask(fields))
         taskDao.setSyncState(task.id, task.googleId, encodeShadow(fields, googleListId))
@@ -117,7 +156,18 @@ class TaskSync(
         parentGoogleId: String?,
     ) {
         val created = api.insertTask(googleListId, toGoogleTask(fields))
-        val googleId = created.id ?: return
+        val googleId = created.id
+        if (googleId == null) {
+            // Google took it and would not say what it is called. Nothing can be done with it, and
+            // pretending otherwise would be worse than saying so.
+            throw SyncHttpException(500, "Google accepted a task without returning its id")
+        }
+        // **The id is recorded before anything else happens**, with no shadow yet. Google has had
+        // this task since the call above returned, and a failure before this write left the row
+        // with no id at all: the next run pulled the Google task down as a new local task and
+        // pushed the local row up as a new Google task — two copies on each side, forever. A null
+        // shadow beside a live id means "known task, no agreement yet", which resolves correctly.
+        taskDao.setSyncState(task.id, googleId, shadow = null)
         // `parent` is output-only, so an insert cannot place a subtask: that takes a second call.
         if (parentGoogleId != null) {
             api.moveTask(googleListId, googleId, parent = parentGoogleId, destinationTaskListId = null)
@@ -226,6 +276,14 @@ class TaskSync(
                 // Google moved it, or there is no agreement to reason from: follow Google. The row
                 // keeps its id, so its tags, priority and heading are untouched.
                 taskDao.moveToList(local.id, list.id, clock.millis())
+                // The shadow's list is repaired **here**, not left to the field resolution below:
+                // if the phone also wins a field in this run, that path returns without touching
+                // the shadow, which would leave it naming the list Google has moved the task out
+                // of — and the push would then move it from a list it has left, 404, and abort
+                // every run from then on.
+                decodeShadow(local.syncShadow)?.let { agreedFields ->
+                    taskDao.setSyncState(local.id, googleId, encodeShadow(agreedFields, list.googleListId))
+                }
                 pulled++
             } else {
                 // The phone moved it. Leave it alone; the push pass tells Google.

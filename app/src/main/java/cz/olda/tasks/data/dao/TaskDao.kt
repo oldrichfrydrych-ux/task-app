@@ -231,18 +231,21 @@ abstract class TaskDao {
     open suspend fun softDelete(id: Long, now: Long) = stampDeleted(id, now)
 
     /**
-     * Undoes [softDelete]: clears the task and every subtask carrying the same stamp (see
-     * [softDelete]), and **forgets the Google identity of all of them** — see [clearSyncIdentity].
+     * Undoes [softDelete]: clears the task and every subtask carrying the same stamp.
      *
-     * One transaction, so a crash cannot leave a restored task still claiming to be a Google task
-     * that has been deleted.
+     * It deliberately **keeps** the Google identity. A soft-deleted row that still has a `googleId`
+     * is one whose deletion has not been pushed yet — `TaskSync.pushDeletions` clears both the
+     * moment it tells Google — so Google still has that task and forgetting it here would orphan it
+     * there while the next push inserted a second copy. Once the deletion *has* been pushed there
+     * is no id left to keep, and the push inserts the restored task afresh, which is right.
+     *
+     * The design doc describes this the other way round; it was written before `pushDeletions`
+     * cleared the ids, and the whole-branch review caught the discrepancy.
      */
     @Transaction
     open suspend fun restore(id: Long, now: Long) {
         val stamp = deletedAtOf(id) ?: return
         clearDeleted(id, stamp, now)
-        clearSyncIdentity(id)
-        subtaskIdsOf(id).forEach { clearSyncIdentity(it) }
     }
 
     /** The live subtasks of a task; [restore] clears each one's Google identity too. */
@@ -388,6 +391,13 @@ abstract class TaskDao {
      */
     @Query("UPDATE tasks SET googleId = NULL, syncShadow = NULL")
     abstract suspend fun clearAllSyncState()
+
+    /**
+     * The same for one list's tasks, for when the Google task list they lived in has vanished:
+     * deleting a Google task list deletes its tasks, so their ids point at nothing.
+     */
+    @Query("UPDATE tasks SET googleId = NULL, syncShadow = NULL WHERE listId = :listId")
+    abstract suspend fun forgetSyncStateIn(listId: Long)
 
     /**
      * Removes a row outright, which nothing else in this app does - every other delete is a soft

@@ -95,11 +95,15 @@ class KtorGoogleTasksApi(
         } while (pageToken != null)
     }
 
+    // Both write calls send writeBodyOf(task) rather than the object itself, so a cleared due date
+    // goes up as an explicit null. Serialised straight, `explicitNulls = false` would leave the key
+    // out and Google's patch semantics would keep the date Olda had just deleted.
+
     override suspend fun insertTask(taskListId: String, task: GoogleTask): GoogleTask = request {
         client.post("$BASE/lists/$taskListId/tasks") {
             bearer()
             contentType(ContentType.Application.Json)
-            setBody(task)
+            setBody(writeBodyOf(task))
         }
     }
 
@@ -107,7 +111,7 @@ class KtorGoogleTasksApi(
         client.patch("$BASE/lists/$taskListId/tasks/$taskId") {
             bearer()
             contentType(ContentType.Application.Json)
-            setBody(task)
+            setBody(writeBodyOf(task))
         }
     }
 
@@ -151,6 +155,10 @@ class KtorGoogleTasksApi(
 
     private suspend fun HttpResponse.failIfNotOk() {
         if (status.isSuccess()) return
+        // A 401 means the token this app was holding is no longer good. Dropping it here is what
+        // makes the next call fetch a fresh one; without it the same stale token is handed to
+        // every call for the rest of its cached life and one 401 becomes an hour of failures.
+        if (status.value == 401) tokenSource.invalidate()
         throw SyncHttpException(status.value, "${status.value}: ${runCatching { bodyAsText() }.getOrDefault("")}")
     }
 

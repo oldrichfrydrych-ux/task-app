@@ -12,7 +12,7 @@ package cz.olda.tasks.data.sync
  * Phase 8 writes a second implementation for Windows, which signs in through the browser;
  * `docs/design.md` already says so. Nothing above this interface changes when it does.
  */
-fun interface TokenSource {
+interface TokenSource {
     /**
      * A bearer token, or **null when nobody is signed in** — or when Google would need to show
      * Olda the consent screen, which a background sync must never try to do.
@@ -20,4 +20,13 @@ fun interface TokenSource {
      * Null is an ordinary answer and not a failure: a run that gets one does nothing, quietly.
      */
     suspend fun bearer(): String?
+
+    /**
+     * Throws away any cached token, so the next [bearer] fetches a fresh one.
+     *
+     * Called when Google answers 401: the token looked valid here and did not to Google, and
+     * Google is right. Without it a stale token is handed to every call for the rest of its cached
+     * life, so one 401 turns into an hour of failing syncs.
+     */
+    suspend fun invalidate() {}
 }

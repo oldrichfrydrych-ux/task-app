@@ -339,6 +339,129 @@ class SyncEnginePushTest {
         assertTrue("the status belongs in the line Settings shows", outcome.error!!.contains("503"))
     }
 
+    // --- findings from the whole-branch review ---
+
+    /**
+     * Critical. A PATCH body serialised with `explicitNulls = false` leaves a null `due` out
+     * entirely, and Google's patch semantics then keep the old date. The shadow would record
+     * "no date", the next pull would see Google's date as a remote change, and the date Olda
+     * deleted would be back on Today with its reminder — every time, silently.
+     */
+    @Test
+    fun clearingADueDateIsPushedAndDoesNotComeBack() = runBlocking {
+        val id = repo.add("Zavolat zubaři", inbox, mon, null, 4)
+        sync()
+        val googleId = googleIdOf(id)!!
+        assertNotNull("the date went up in the first place", remote(googleId)!!.due)
+
+        repo.update(repo.getTask(id)!!.copy(dueDate = null))
+        sync()
+        assertNull("Google must be told the date is gone", remote(googleId)!!.due)
+
+        sync()
+        assertNull("and it must not come back on the next pull", repo.getTask(id)!!.dueDate)
+    }
+
+    /**
+     * Critical. Google has the task the moment the insert returns, but the local row only learns
+     * its id after the move. A failure in between left the row with no id at all: the next run
+     * pulled the Google task down as a new local task *and* pushed the local row up as a new
+     * Google task. Two copies on each side, both syncing forever.
+     */
+    @Test
+    fun aFailureBetweenInsertingASubtaskAndMovingItDoesNotDuplicateIt() = runBlocking {
+        val parent = repo.add("Koupit kolo", inbox, null, null, 4)
+        val child = repo.add("Zjistit cenu", inbox, null, null, 4, parentTaskId = parent)
+
+        api.failNextMoveWith = SyncHttpException(503, "the network went away")
+        engine.runOnce()
+
+        assertNotNull(
+            "the row must remember the task Google already has",
+            repo.getTask(child)!!.googleId,
+        )
+
+        api.log.clear()
+        sync()
+
+        assertEquals("one Zjistit cenu here", 1, db.taskDao().liveIn(inbox).count { it.title == "Zjistit cenu" })
+        assertEquals(
+            "and one in Google",
+            1,
+            api.tasksIn(inboxGoogleId).count { it.title == "Zjistit cenu" },
+        )
+        assertEquals("no second insert", 0, api.log.count { it.startsWith("insertTask") })
+    }
+
+    /**
+     * Critical. After the pull follows a drag made in Gmail, the shadow still names the old list.
+     * If the phone also won a field in that same run, the shadow was never repaired, so the push
+     * then moved the task *from* a list Google no longer keeps it in — a 404 that aborts the whole
+     * run, and repeats identically on every run afterwards. Sync would never progress again.
+     */
+    @Test
+    fun aDragInGmailPlusALocalEditDoesNotBrickEveryLaterRun() = runBlocking {
+        val work = lists.createList("Práce")
+        val id = repo.add("Zavolat zubaři", inbox, null, null, 4)
+        sync()
+        val googleId = googleIdOf(id)!!
+        val workGoogleId = db.listDao().getList(work)!!.googleListId!!
+
+        // He drags it to Práce in Gmail and retitles it on the phone before the next sync.
+        api.moveTask(inboxGoogleId, googleId, parent = null, destinationTaskListId = workGoogleId)
+        repo.update(repo.getTask(id)!!.copy(title = "Zavolat zubaři dnes"))
+
+        sync()
+        sync()
+
+        val task = repo.getTask(id)!!
+        assertEquals("the drag must land", work, task.listId)
+        assertEquals("and his retitle must survive", "Zavolat zubaři dnes", task.title)
+        assertEquals("Zavolat zubaři dnes", remote(googleId)!!.title)
+    }
+
+    /**
+     * Important. The move and the patch are two calls with one shadow write after both, so a patch
+     * that failed left the shadow naming the old list and the next run 404'd on the move forever.
+     */
+    @Test
+    fun aMoveThatLandsAndAPatchThatFailsDoesNotBrickEveryLaterRun() = runBlocking {
+        val work = lists.createList("Práce")
+        val id = repo.add("Zavolat zubaři", inbox, null, null, 4)
+        sync()
+        db.taskDao().moveToList(id, work, clock.millis())
+        repo.update(repo.getTask(id)!!.copy(title = "Zavolat zubaři dnes"))
+
+        api.failNextPatchWith = SyncHttpException(503, "the network went away")
+        engine.runOnce()
+
+        val second = engine.runOnce()
+        assertFalse("the next run must not 404 on a move already made: ${second.error}", second.failed)
+        assertEquals("Zavolat zubaři dnes", remote(googleIdOf(id)!!)!!.title)
+    }
+
+    /**
+     * Important. One stale id stopped that list and every list after it, and the list deletions
+     * never ran — so a single task Google no longer has could stop all syncing indefinitely.
+     * Gone is gone: forget it and carry on.
+     */
+    @Test
+    fun aTaskGoogleNoLongerHasDoesNotStopTheRestOfTheRun() = runBlocking {
+        val gone = repo.add("Zmizelý", inbox, null, null, 4)
+        sync()
+        val goneGoogleId = googleIdOf(gone)!!
+
+        // Removed behind the app's back, then edited here, so the push tries to patch it.
+        api.tasks[inboxGoogleId]!!.removeAll { it.id == goneGoogleId }
+        repo.update(repo.getTask(gone)!!.copy(title = "Zmizelý, upravený"))
+        val fresh = repo.add("Nový", inbox, null, null, 4)
+
+        val outcome = engine.runOnce()
+
+        assertFalse("a task Google has lost must not stop the run: ${outcome.error}", outcome.failed)
+        assertNotNull("the rest of the work must still happen", googleIdOf(fresh))
+    }
+
     @Test
     fun beingSignedOutIsNotAnErrorAndWritesNothing() = runBlocking {
         repo.add("Zavolat zubaři", inbox, null, null, 4)

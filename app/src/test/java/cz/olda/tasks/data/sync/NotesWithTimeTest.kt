@@ -1,6 +1,7 @@
 package cz.olda.tasks.data.sync
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -63,6 +64,28 @@ class NotesWithTimeTest {
     @Test
     fun anUnparseableLineStaysInTheNotes() =
         assertEquals(NotesAndTime("⏰ 25:99\n\nabc", null), parseNotes("⏰ 25:99\n\nabc"))
+
+    /**
+     * The other half of that promise, and the half [anUnparseableLineStaysInTheNotes] cannot make:
+     * a null `dueMinute` is also what "no time line at all" returns, so the caller cannot tell a
+     * typo from a deliberate clearing without being told. It must be able to, or mistyping the
+     * line in Gmail deletes the reminder.
+     */
+    @Test
+    fun anUnreadableMarkIsReportedSoTheTimeCanBeLeftAlone() {
+        assertTrue(hasUnreadableTimeLine("⏰ 25:99\n\nabc"))
+        assertTrue(hasUnreadableTimeLine("⏰ tomorrow"))
+        assertTrue(hasUnreadableTimeLine("⏰"))
+    }
+
+    @Test
+    fun ordinaryNotesHaveNoUnreadableMark() {
+        assertFalse(hasUnreadableTimeLine("abc"))
+        assertFalse(hasUnreadableTimeLine(""))
+        assertFalse(hasUnreadableTimeLine(null))
+        assertFalse("a readable line is not an unreadable one", hasUnreadableTimeLine("⏰ 15:30\n\nabc"))
+        assertFalse("and one further down is just notes", hasUnreadableTimeLine("abc\n⏰ nope"))
+    }
 
     @Test
     fun anHourPastTwentyThreeIsNotATime() = assertEquals(NotesAndTime("⏰ 24:00", null), parseNotes("⏰ 24:00"))

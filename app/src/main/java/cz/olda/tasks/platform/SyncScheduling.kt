@@ -35,13 +35,22 @@ object SyncScheduling {
         .setRequiredNetworkType(NetworkType.CONNECTED)
         .build()
 
-    /** Right away: the app has been opened, or Olda pulled the list down. */
+    /**
+     * Right away: the app has been opened, or Olda pulled the list down.
+     *
+     * REPLACE and not KEEP. A failed run asks WorkManager to retry, which leaves this work
+     * ENQUEUED for the whole backoff — half a minute at first, hours later on — and KEEP meant
+     * that opening the app and pulling to refresh both did **nothing at all** for that entire
+     * period. The two triggers the spec calls load-bearing went dead after one network hiccup.
+     *
+     * Replacing a run that is genuinely in flight is safe here because the engine is resumable:
+     * each row's shadow is written only after the call it describes has returned, so a cancelled
+     * run leaves what it finished recorded and the next one picks up the remainder.
+     */
     fun enqueueNow(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(
             NOW,
-            // KEEP and not REPLACE: if a run is already going, let it finish rather than cancelling
-            // it halfway and starting again.
-            ExistingWorkPolicy.KEEP,
+            ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<SyncWorker>().setConstraints(onlyOnline).build(),
         )
     }

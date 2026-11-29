@@ -436,7 +436,17 @@ class TaskRepositoryTest {
     // Phase 4. A soft delete is a real delete in Google, so a restore has to forget the id of a
     // task Google no longer has.
 
-    @Test fun restoringATaskGooglesAlreadyDeletedForgetsItsGoogleIdentity() = runBlocking {
+    /**
+     * A soft-deleted row that **still has** a googleId is one whose deletion has not been pushed
+     * yet — the push clears both as soon as it tells Google. So restoring before the next sync must
+     * keep the id: Google still has that task, and forgetting it would orphan it there while the
+     * push inserted a second copy.
+     *
+     * Once the deletion has been pushed there is no id left to keep, so the push inserts it afresh
+     * and nothing special is needed. Corrected after the whole-branch review, which found the
+     * condition the other way round.
+     */
+    @Test fun restoringATaskBeforeItsDeleteIsPushedKeepsItsGoogleIdentity() = runBlocking {
         val id = add("Zavolat zubaři")
         db.taskDao().setSyncState(id, googleId = "g1", shadow = "{}")
 
@@ -444,8 +454,8 @@ class TaskRepositoryTest {
         repo.restore(id)
 
         val task = repo.getTask(id)!!
-        assertNull("a restored task must not patch a task Google has deleted", task.googleId)
-        assertNull("and must look unsynced, so the next push inserts it afresh", task.syncShadow)
+        assertEquals("Google still has this task; forgetting it would orphan it", "g1", task.googleId)
+        assertEquals("{}", task.syncShadow)
         assertNull("while still being restored", task.deletedAt)
     }
 

@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -190,6 +191,34 @@ class SyncEngineListsTest {
         val recreated = listById(id)!!.googleListId
         assertNotNull("the next run must put it back", recreated)
         assertEquals("Práce", api.taskLists[recreated]!!.title)
+    }
+
+    /**
+     * Critical. A vanished Google list takes its tasks with it, so the tasks' stored ids and the
+     * list named in their shadows are both dead. Left in place, the next run recreates the list and
+     * then tries to move each task **out of the list that no longer exists** — a 404 that aborts
+     * every run from then on. Their tasks must come back with the recreated list instead.
+     */
+    @Test
+    fun theTasksOfAVanishedListAreSentUpAgainWithIt() = runBlocking {
+        val id = lists.createList("Práce")
+        val repo = TaskRepository(db.taskDao(), clock)
+        repo.add("Zavolat zubaři", id, null, null, 4)
+        engine.runOnce()
+        val oldGoogleId = listById(id)!!.googleListId!!
+
+        // A deleted Google list takes its tasks with it, which is what deleteTaskList does.
+        api.taskLists.remove(oldGoogleId)
+        api.tasks.remove(oldGoogleId)
+        engine.runOnce()
+
+        val second = engine.runOnce()
+
+        assertFalse("a vanished list must not brick sync: ${second.error}", second.failed)
+        val newGoogleId = listById(id)!!.googleListId!!
+        assertEquals("the task must come back with its list", 1, api.tasksIn(newGoogleId).size)
+        assertEquals("Zavolat zubaři", api.tasksIn(newGoogleId).single().title)
+        assertEquals("and still be one task here", 1, repo.observeInList(id).first().size)
     }
 
     @Test

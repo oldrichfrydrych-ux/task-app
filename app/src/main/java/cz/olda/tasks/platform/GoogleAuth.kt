@@ -66,6 +66,9 @@ class GoogleAuth(context: Context) : TokenSource {
         cachedUntil = 0
     }
 
+    /** [TokenSource.invalidate]: Google said 401, so the cached token is not good any more. */
+    override suspend fun invalidate() = forgetToken()
+
     /** The account Play services last named, or null if it never did. */
     fun signedInAddress(): String? = cachedAddress
 

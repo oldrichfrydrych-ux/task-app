@@ -55,6 +55,20 @@ fun parseNotes(googleNotes: String?): NotesAndTime {
     return NotesAndTime(rest, minute)
 }
 
+/**
+ * Whether the first line begins with the mark but is **not** a time this app can read.
+ *
+ * [parseNotes] cannot say this on its own: it returns a null `dueMinute` both for "there was no
+ * time line" and for "there was one and it was gibberish", and those two must be handled
+ * differently. Deleting the line is how Olda clears a due time from the computer; mistyping it is
+ * not, and a typo that silently deleted a reminder is exactly what the spec forbids.
+ */
+fun hasUnreadableTimeLine(googleNotes: String?): Boolean {
+    val text = googleNotes ?: return false
+    val firstLine = text.substringBefore('\n')
+    return firstLine.startsWith(TIME_MARK) && minuteOf(firstLine) == null
+}
+
 /** The minute of the day this line names, or null when it is not one of our time lines. */
 private fun minuteOf(line: String): Int? {
     val match = TIME_LINE.matchEntire(line) ?: return null

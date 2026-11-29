@@ -104,6 +104,7 @@ internal class FakeTaskDao(
     override suspend fun setSyncState(id: Long, googleId: String?, shadow: String?): Unit = TODO()
     override suspend fun clearSyncIdentity(id: Long): Unit = TODO()
     override suspend fun clearAllSyncState(): Unit = TODO()
+    override suspend fun forgetSyncStateIn(listId: Long): Unit = TODO()
     override suspend fun subtaskIdsOf(parentId: Long): List<Long> = TODO()
     override suspend fun withGoogleId(googleId: String): TaskEntity? = TODO()
     override suspend fun moveToList(id: Long, listId: Long, now: Long): Unit = TODO()

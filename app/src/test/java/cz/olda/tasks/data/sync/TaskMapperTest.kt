@@ -68,6 +68,28 @@ class TaskMapperTest {
         assertEquals("abc", applied.notes)
     }
 
+    /**
+     * A typo in a `⏰` line he edited in Gmail must not delete the reminder. The spec is explicit:
+     * an unparseable line stays in the notes and the time **is not touched**.
+     */
+    @Test
+    fun anUnreadableTimeLineLeavesTheTimeAlone() {
+        val applied = applyTo(
+            base.copy(dueMinute = 930),
+            syncedFieldsOf(GoogleTask(title = "t", notes = "⏰ 25:99\n\nabc")),
+            null,
+            now = 5,
+        )
+        assertEquals("the reminder must survive his typo", 930, applied.dueMinute)
+        assertEquals("⏰ 25:99\n\nabc", applied.notes)
+    }
+
+    /** A task with no time and a typo'd line is still a task with no time. */
+    @Test
+    fun anUnreadableTimeLineOnATaskWithNoTimeChangesNothing() =
+        assertNull(applyTo(base, syncedFieldsOf(GoogleTask(title = "t", notes = "⏰ nope")), null, now = 5).dueMinute)
+
+    /** Clearing the line deliberately still clears the time — that is the desktop's only way. */
     @Test
     fun applyingAClearedNotesLineClearsTheTime() {
         val applied = applyTo(base.copy(dueMinute = 930), syncedFieldsOf(GoogleTask(title = "t", notes = "")), null, now = 5)
@@ -167,6 +189,29 @@ class TaskMapperTest {
         val body = toGoogleTask(fields(parentGoogleId = "p1"))
         assertNull("parent is output-only; the move call sets it", body.parent)
         assertNull("position is output-only", body.position)
+    }
+
+    /**
+     * Critical: the client serialises with `explicitNulls = false`, so a null `due` would be left
+     * out of the body entirely and Google's patch semantics would keep the old date. Clearing a
+     * date has to be an explicit null on the wire, or the date comes back on the next pull.
+     */
+    @Test
+    fun clearingADateIsAnExplicitNullOnTheWireAndNotAnOmission() {
+        val body = patchBodyFor(fields(due = null))
+        assertTrue("the key must be present: $body", body.contains("\"due\""))
+        assertTrue("and explicitly null: $body", body.contains("\"due\":null"))
+    }
+
+    @Test
+    fun aDateThatIsSetIsSentAsItsDate() =
+        assertTrue(patchBodyFor(fields(due = LocalDate.of(2026, 12, 24))).contains("2026-12-24T00:00:00.000Z"))
+
+    @Test
+    fun aPatchBodyStillOmitsTheFieldsItMustNotSend() {
+        val body = patchBodyFor(fields(parentGoogleId = "p1"))
+        assertFalse("parent is output-only", body.contains("parent"))
+        assertFalse("position is output-only", body.contains("position"))
     }
 
     @Test

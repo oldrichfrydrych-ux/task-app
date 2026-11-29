@@ -1,6 +1,7 @@
 package cz.olda.tasks.data.sync
 
 import cz.olda.tasks.data.dao.ListDao
+import cz.olda.tasks.data.dao.TaskDao
 import cz.olda.tasks.data.entity.ListEntity
 import java.time.Clock
 
@@ -18,6 +19,7 @@ const val DEFAULT_TASK_LIST = "@default"
 class ListSync(
     private val api: GoogleTasksApi,
     private val listDao: ListDao,
+    private val taskDao: TaskDao,
     private val clock: Clock,
 ) {
 
@@ -119,6 +121,12 @@ class ListSync(
      */
     private suspend fun vanished(list: ListEntity) {
         listDao.setSyncState(list.id, googleListId = null, shadow = null)
+        // Its tasks went with it — deleting a Google task list deletes the tasks in it — so their
+        // stored ids and the list named in their shadows are both dead. Left alone, the next run
+        // would recreate the list and then try to move each task out of the list that no longer
+        // exists: a 404 that aborts every run from then on. Forgetting the ids instead means the
+        // tasks are simply sent up again with the recreated list.
+        taskDao.forgetSyncStateIn(list.id)
     }
 
     /** The same three-way merge as a task's, over the one field a list has. */

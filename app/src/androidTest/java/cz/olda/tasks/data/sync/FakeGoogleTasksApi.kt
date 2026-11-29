@@ -26,6 +26,16 @@ class FakeGoogleTasksApi : GoogleTasksApi {
      */
     var failAfterWrites: Int? = null
 
+    /**
+     * Thrown by the next `moveTask` or `patchTask`, **after** any insert before it has succeeded.
+     *
+     * The write budget can only fail a call before it happens, which is the safe half; these two
+     * are how a run is made to die in the dangerous half — after Google has accepted something and
+     * before the phone has recorded it.
+     */
+    var failNextMoveWith: Exception? = null
+    var failNextPatchWith: Exception? = null
+
     /** Stands in for Google's clock; every write stamps `updated` with this and then advances it. */
     var now: Long = 1_700_000_000_000
 
@@ -137,18 +147,21 @@ class FakeGoogleTasksApi : GoogleTasksApi {
 
     override suspend fun patchTask(taskListId: String, taskId: String, task: GoogleTask): GoogleTask {
         checkFailure()
+        failNextPatchWith?.let { failNextPatchWith = null; throw it }
         checkWriteBudget()
         log += "patchTask($taskListId,$taskId)"
         val list = tasks.getOrPut(taskListId) { mutableListOf() }
         val index = list.indexOfFirst { it.id == taskId }
         if (index == -1) throw SyncHttpException(404, taskId)
-        // Patch semantics: only the fields the body carries change.
+        // Patch semantics, modelling what this app actually sends: writeBodyOf always carries
+        // title, notes, status and due — `due` explicitly null when the task has no date — so all
+        // four are applied, and a cleared date really clears. Anything else keeps its value.
         val existing = list[index]
         val patched = existing.copy(
             title = task.title ?: existing.title,
             notes = task.notes ?: existing.notes,
             status = task.status ?: existing.status,
-            due = task.due ?: existing.due,
+            due = task.due,
             deleted = task.deleted ?: existing.deleted,
             updated = stamp(),
         )
@@ -163,6 +176,7 @@ class FakeGoogleTasksApi : GoogleTasksApi {
         destinationTaskListId: String?,
     ): GoogleTask {
         checkFailure()
+        failNextMoveWith?.let { failNextMoveWith = null; throw it }
         log += "moveTask($taskListId,$taskId,parent=$parent,to=$destinationTaskListId)"
         val from = tasks.getOrPut(taskListId) { mutableListOf() }
         val index = from.indexOfFirst { it.id == taskId }

@@ -5,6 +5,7 @@ import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.data.dao.ListDao
 import cz.olda.tasks.data.dao.TaskDao
 import java.time.Clock
+import kotlinx.coroutines.CancellationException
 
 /**
  * One sync run: line up the lists, pull what changed in Google, push what changed here.
@@ -26,7 +27,7 @@ class SyncEngine(
     private val settings: SettingsRepository,
     private val clock: Clock,
 ) {
-    private val lists = ListSync(api, listDao, clock)
+    private val lists = ListSync(api, listDao, taskDao, clock)
     private val reset = SyncReset(taskDao, listDao, settings)
     private val tasks = TaskSync(api, taskDao, listDao, taskRepository, settings, clock)
 
@@ -61,6 +62,11 @@ class SyncEngine(
         )
     } catch (_: NotSignedInException) {
         SyncOutcome.NOTHING
+    } catch (cancelled: CancellationException) {
+        // Not a sync failure: the worker was cancelled, which pull-to-refresh does routinely by
+        // replacing a run in flight. Reporting it as an error would put a line in Settings for
+        // something Olda just asked for, and swallowing it would break cancellation itself.
+        throw cancelled
     } catch (failure: SyncHttpException) {
         // The status is named, because "HTTP 503" and "HTTP 401" mean quite different things to
         // whoever reads the line in Settings, and the message alone does not carry it.

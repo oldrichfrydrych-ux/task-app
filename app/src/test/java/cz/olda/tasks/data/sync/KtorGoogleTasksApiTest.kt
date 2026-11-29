@@ -29,6 +29,11 @@ class KtorGoogleTasksApiTest {
 
     private val recorded = mutableListOf<HttpRequestData>()
 
+    /** A TokenSource that answers with [token]; `invalidate` keeps its default no-op. */
+    private fun tokenSourceOf(token: String?) = object : TokenSource {
+        override suspend fun bearer(): String? = token
+    }
+
     private fun api(
         token: String? = "tok",
         status: HttpStatusCode = HttpStatusCode.OK,
@@ -45,7 +50,7 @@ class KtorGoogleTasksApiTest {
         val client = HttpClient(engine) {
             install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; explicitNulls = false }) }
         }
-        return KtorGoogleTasksApi(client) { token }
+        return KtorGoogleTasksApi(client, tokenSourceOf(token))
     }
 
     /** Several canned replies in order, for the paging tests. */
@@ -62,7 +67,7 @@ class KtorGoogleTasksApiTest {
         val client = HttpClient(engine) {
             install(ContentNegotiation) { json(Json { ignoreUnknownKeys = true; explicitNulls = false }) }
         }
-        return KtorGoogleTasksApi(client) { "tok" }
+        return KtorGoogleTasksApi(client, tokenSourceOf("tok"))
     }
 
     private val last: HttpRequestData get() = recorded.last()
@@ -165,7 +170,25 @@ class KtorGoogleTasksApiTest {
         assertTrue("the field it means to change", body.contains("\"title\":\"new\""))
         assertFalse("parent is output-only and must never be sent", body.contains("parent"))
         assertFalse("position is output-only too", body.contains("position"))
-        assertFalse("a null must not reach Google as a null", body.contains("null"))
+        assertFalse("and nothing read-only", body.contains("updated"))
+    }
+
+    /**
+     * The one field that must be sent as a null rather than left out. Serialised straight,
+     * `explicitNulls = false` would omit it and Google's patch semantics would keep the date Olda
+     * had just deleted — and the next pull would read that surviving date as a remote change and
+     * put it back on his phone.
+     */
+    @Test
+    fun aClearedDueDateIsSentAsAnExplicitNull() = runBlocking {
+        api(body = """{"id":"t1"}""").patchTask("L1", "t1", GoogleTask(title = "new", due = null))
+        assertTrue("the date must be cleared, not left alone: ${bodyOf(last)}", bodyOf(last).contains("\"due\":null"))
+    }
+
+    @Test
+    fun aDueDateThatIsSetIsSentAsItsDate() = runBlocking {
+        api(body = """{"id":"t1"}""").patchTask("L1", "t1", GoogleTask(title = "t", due = "2026-12-24T00:00:00.000Z"))
+        assertTrue(bodyOf(last).contains("2026-12-24T00:00:00.000Z"))
     }
 
     @Test

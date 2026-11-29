@@ -3,6 +3,10 @@ package cz.olda.tasks.data.sync
 import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.data.normalise
 import java.time.LocalDate
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 
 /**
  * The five fields of a task that Google holds, and **the only five this phase ever writes on
@@ -57,6 +61,43 @@ fun toGoogleTask(fields: SyncedFields): GoogleTask = GoogleTask(
 )
 
 /**
+ * The JSON body for an insert or a patch, built by hand for one reason: **a cleared due date has
+ * to reach Google as an explicit null.**
+ *
+ * The client serialises with `explicitNulls = false`, which is load-bearing — it keeps `parent`,
+ * `position` and the rest out of a body that must not carry them. But it would also leave a null
+ * `due` out, and Google's patch semantics keep whatever it already holds. So deleting a date on
+ * the phone would never reach Google, the shadow would record "no date", and the next pull would
+ * read Google's surviving date as a remote change and put it back — on Today, with its reminder,
+ * every single time.
+ */
+fun patchBodyFor(fields: SyncedFields): String = writeBodyOf(toGoogleTask(fields))
+
+/**
+ * The four fields this app ever writes, as JSON, with `due` **always present** — null when the
+ * task has no date.
+ *
+ * This is what [cz.olda.tasks.data.sync.KtorGoogleTasksApi] sends for an insert and a patch, so
+ * the fake used by the engine tests can apply all four without having to guess which were omitted.
+ */
+fun writeBodyOf(task: GoogleTask): String = buildJsonObject {
+    put("title", task.title.orEmpty())
+    put("notes", task.notes.orEmpty())
+    put("status", task.status ?: STATUS_OPEN)
+    put("due", task.due?.let { JsonPrimitive(it) } ?: JsonNull)
+}.toString()
+
+/**
+ * The due time to keep, given what the notes now say.
+ *
+ * A line that cannot be read leaves the time **alone**: deleting the line is how Olda clears a due
+ * time from the computer, but mistyping it is not, and the spec is explicit that a typo in his
+ * notes must never silently move a reminder.
+ */
+private fun dueMinuteFrom(split: NotesAndTime, googleNotes: String, current: Int?): Int? =
+    if (split.dueMinute == null && hasUnreadableTimeLine(googleNotes)) current else split.dueMinute
+
+/**
  * [task] with [fields] applied, and **nothing else touched**.
  *
  * The normalised columns are rewritten from the incoming text, or search would stop finding a task
@@ -74,7 +115,7 @@ fun applyTo(task: TaskEntity, fields: SyncedFields, parentTaskId: Long?, now: Lo
         notes = split.notes,
         notesNormalised = normalise(split.notes),
         dueDate = fields.due?.toEpochDay(),
-        dueMinute = split.dueMinute,
+        dueMinute = dueMinuteFrom(split, fields.notes, task.dueMinute),
         done = fields.done,
         parentTaskId = parentTaskId,
         updatedAt = now,

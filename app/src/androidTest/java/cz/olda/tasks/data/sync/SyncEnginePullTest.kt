@@ -269,17 +269,42 @@ class SyncEnginePullTest {
         assertTrue(task.done)
     }
 
+    /**
+     * The spec's case: he deletes a task, the run pushes that deletion, and **then** he changes his
+     * mind. The deletion the app itself caused must not come back round and undo his restore.
+     *
+     * It cannot, because pushing a deletion clears the row's Google id, so there is nothing for the
+     * pull to match it against — and the restored task is inserted afresh. Rewritten after the
+     * whole-branch review: the old version simulated Google deleting a task that was live here,
+     * which is a different thing entirely and *should* be obeyed, and it only passed because
+     * `restore` used to throw the Google id away.
+     */
     @Test
-    fun aDeleteFromGoogleForATaskHeHasRestoredIsIgnored() = runBlocking {
+    fun aDeletionThisAppPushedDoesNotUndoHisRestore() = runBlocking {
         val id = seedSynced("Zavolat zubaři")
         repo.softDelete(id)
+        engine.runOnce()
+
+        assertNull("pushing the deletion forgets the Google task", db.taskDao().withGoogleId("g-Zavolat zubaři"))
+
         repo.restore(id)
+        engine.runOnce()
+
+        val task = repo.getTask(id)
+        assertNotNull("his restore is the later word", task)
+        assertNull(task!!.deletedAt)
+        assertNotNull("and it goes back up as a new Google task", task.googleId)
+    }
+
+    /** The other direction is still obeyed: Google deleting a live task deletes it here. */
+    @Test
+    fun aDeleteFromGoogleForALiveTaskIsObeyed() = runBlocking {
+        val id = seedSynced("Zavolat zubaři")
 
         replaceRemote("g-Zavolat zubaři") { it.copy(deleted = true) }
         engine.runOnce()
 
-        assertNotNull("the restore is the later word", repo.getTask(id))
-        assertNull(repo.getTask(id)!!.deletedAt)
+        assertNull(repo.getTask(id))
     }
 
     @Test

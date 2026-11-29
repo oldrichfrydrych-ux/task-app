@@ -51,7 +51,10 @@ fun rememberSyncInFlight(): Boolean {
     val inFlight = remember(context) {
         WorkManager.getInstance(context)
             .getWorkInfosForUniqueWorkFlow(SyncScheduling.NOW_WORK_NAME)
-            .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING || it.state == WorkInfo.State.ENQUEUED } }
+            // RUNNING only. A failed run returns retry(), which leaves the work ENQUEUED for the
+            // whole backoff — up to hours — and counting that as "refreshing" left a spinner
+            // turning on all four screens until it next ran.
+            .map { infos -> infos.any { it.state == WorkInfo.State.RUNNING } }
     }.collectAsStateWithLifecycle(initialValue = false)
     return inFlight.value
 }
