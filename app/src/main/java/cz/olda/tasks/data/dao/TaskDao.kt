@@ -353,6 +353,16 @@ abstract class TaskDao {
     )
 
     /**
+     * Moves a task to another list, which a drag in Gmail's panel can do.
+     *
+     * The heading is cleared, because a heading belongs to the list it was made in — the same thing
+     * `ListDao.moveTasks` does when a list is deleted. List membership is not one of the five
+     * synced fields, so this is its own write rather than part of [applyFromGoogle].
+     */
+    @Query("UPDATE tasks SET listId = :listId, headingId = NULL, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
+    abstract suspend fun moveToList(id: Long, listId: Long, now: Long)
+
+    /**
      * Forgets which Google task this row is, so the next push inserts it afresh.
      *
      * A soft delete here is a real delete in Google, so once that delete has been pushed the stored

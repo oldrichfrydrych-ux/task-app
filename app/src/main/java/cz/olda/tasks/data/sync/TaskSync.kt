@@ -125,6 +125,15 @@ class TaskSync(
     }
 
     private suspend fun resolve(local: TaskEntity, remote: GoogleTask, googleId: String, list: ListEntity) {
+        // Which list a task is in is **not** one of the five synced fields, so a task dragged to
+        // another list in Gmail looks identical to the merge below and would never move. It is
+        // reconciled here, on its own: the task came in from this list's pull, so this list is
+        // where Google now keeps it. Because Google's own move keeps the task's id, the row is the
+        // same row and its tags, priority and heading are untouched.
+        if (local.listId != list.id) {
+            taskDao.moveToList(local.id, list.id, clock.millis())
+            pulled++
+        }
         val parentGoogleId = local.parentTaskId?.let { taskDao.getTask(it)?.googleId }
         val localFields = syncedFieldsOf(local, parentGoogleId)
         val remoteFields = syncedFieldsOf(remote)
