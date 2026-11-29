@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.olda.tasks.R
 import cz.olda.tasks.data.TaskWithList
+import cz.olda.tasks.ui.components.SyncRefreshBox
 import cz.olda.tasks.ui.components.EmptyStateText
 import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.ui.components.TaskListSection
@@ -33,7 +34,9 @@ fun InboxScreen(
         onComplete = viewModel::complete,
         onUndo = viewModel::undoCompletion,
     )
-    InboxContent(tasks = tasks, onToggleDone = complete, onOpenTask = onOpenTask, modifier = modifier)
+    SyncRefreshBox {
+        InboxContent(tasks = tasks, onToggleDone = complete, onOpenTask = onOpenTask, modifier = modifier)
+    }
 }
 
 /** The stateless body of [InboxScreen]; [tasks] is null until the first load. */

@@ -23,6 +23,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import cz.olda.tasks.ui.components.SyncRefreshBox
 import cz.olda.tasks.ui.components.RepeatsChip
 import cz.olda.tasks.ui.components.FoldedRepeatsRow
 import cz.olda.tasks.R
@@ -61,15 +62,19 @@ fun TodayScreen(
         onComplete = viewModel::complete,
         onUndo = viewModel::undoCompletion,
     )
-    TodayContent(
-        state = state,
-        onToggleDone = complete,
-        onOpenTask = onOpenTask,
-        onPickDay = viewModel::showDay,
-        onBackToToday = viewModel::showToday,
-        onHideRepeats = viewModel::setHideRepeats,
-        modifier = modifier,
-    )
+    // Pull down to sync. Wrapped here and not inside TodayContent, so the stateless body stays
+    // free of WorkManager and its existing tests keep testing just the screen.
+    SyncRefreshBox {
+        TodayContent(
+            state = state,
+            onToggleDone = complete,
+            onOpenTask = onOpenTask,
+            onPickDay = viewModel::showDay,
+            onBackToToday = viewModel::showToday,
+            onHideRepeats = viewModel::setHideRepeats,
+            modifier = modifier,
+        )
+    }
 }
 
 /**

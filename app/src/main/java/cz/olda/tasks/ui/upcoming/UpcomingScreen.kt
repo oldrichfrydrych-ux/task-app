@@ -3,6 +3,7 @@ package cz.olda.tasks.ui.upcoming
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import cz.olda.tasks.ui.components.SyncRefreshBox
 import cz.olda.tasks.ui.components.FoldedRepeatsRow
 import cz.olda.tasks.ui.components.RepeatsChip
 import java.time.LocalDate
@@ -44,14 +45,16 @@ fun UpcomingScreen(
         onComplete = viewModel::complete,
         onUndo = viewModel::undoCompletion,
     )
-    UpcomingContent(
-        days = state.days,
-        hideRepeats = state.hideRepeats,
-        onHideRepeats = viewModel::setHideRepeats,
-        onToggleDone = complete,
-        onOpenTask = onOpenTask,
-        modifier = modifier,
-    )
+    SyncRefreshBox {
+        UpcomingContent(
+            days = state.days,
+            hideRepeats = state.hideRepeats,
+            onHideRepeats = viewModel::setHideRepeats,
+            onToggleDone = complete,
+            onOpenTask = onOpenTask,
+            modifier = modifier,
+        )
+    }
 }
 
 /** The stateless body of [UpcomingScreen]; [days] is null until the first load. */

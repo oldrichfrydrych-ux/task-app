@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.olda.tasks.R
+import cz.olda.tasks.ui.components.SyncRefreshBox
 import cz.olda.tasks.ui.components.EmptyStateText
 import cz.olda.tasks.ui.theme.AppMotion
 import cz.olda.tasks.ui.theme.LocalAnimationsEnabled
@@ -58,6 +59,8 @@ fun ListDetailScreen(
     var deletingHeadingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var renamingHeadingId by rememberSaveable { mutableStateOf<Long?>(null) }
 
+    // Pull down to sync, like the other three task screens. The dialogs below stay outside it.
+    SyncRefreshBox {
     Column(modifier = modifier.fillMaxSize().testTag("screen-ListDetail")) {
         val list = state.list
         ScreenHeader(
@@ -133,6 +136,7 @@ fun ListDetailScreen(
                 }
             }
         }
+    }
     }
 
     if (addingHeading) {
