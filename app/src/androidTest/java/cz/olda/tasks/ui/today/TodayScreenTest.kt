@@ -173,11 +173,17 @@ class TodayScreenTest {
         rule.onNodeWithText("for tomorrow").assertIsDisplayed()
     }
 
-    /** The switch is drawn so Today looks finished; Day is disabled until it has durations to draw. */
-    @Test fun theViewSwitchShowsListWithDayDisabled() {
+    /**
+     * The switch opens on List, which is what the app has always opened as. Phase 1's version of
+     * this test asserted Day was *disabled*, which it was until the grid arrived; `DayGridTest`
+     * now owns what tapping it does.
+     */
+    @Test fun theViewSwitchOpensOnListWithDayReachable() {
         show()
         rule.onNodeWithTag("view-switch").assertIsDisplayed()
-        rule.onNodeWithTag("view-day", useUnmergedTree = true).assertIsNotEnabled()
+        rule.onNodeWithTag("view-list").assertIsDisplayed()
+        rule.onNodeWithTag("view-day").assertIsDisplayed()
+        rule.onAllNodes(hasTestTag("day-grid")).assertCountEquals(0)
     }
 
     @Test fun theGlanceLineCountsTheDayAndFollowsACompletion() {

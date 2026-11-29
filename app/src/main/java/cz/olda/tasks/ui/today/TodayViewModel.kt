@@ -5,9 +5,14 @@ import androidx.lifecycle.viewModelScope
 import cz.olda.tasks.data.DaySections
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.day.busySpans
+import cz.olda.tasks.data.day.DayLayout
+import cz.olda.tasks.data.day.PlacedBlock
 import cz.olda.tasks.data.day.dayWindow
+import cz.olda.tasks.data.day.layOutDay
+import cz.olda.tasks.data.day.timedTasks
 import cz.olda.tasks.data.day.freeMinutes
 import cz.olda.tasks.data.TaskRepository
+import cz.olda.tasks.data.TaskWithList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +33,18 @@ import java.time.ZonedDateTime
 import java.time.temporal.TemporalAdjusters
 
 private data class Pick(val day: LocalDate, val madeOn: LocalDate)
+
+/**
+ * What the four flows outside the day's own data settle between them: the real date, the day being
+ * shown, and the two remembered choices. A named type rather than a tuple, because `combine` of
+ * four would otherwise have nowhere to put them.
+ */
+private data class Shown(
+    val today: LocalDate,
+    val day: LocalDate,
+    val hideRepeats: Boolean,
+    val dayShown: Boolean,
+)
 
 /** What the Today screen shows: one day, the week around it and the dots on that week. */
 data class TodayState(
@@ -65,7 +82,22 @@ data class TodayState(
      * by the phone: wanting repeats hidden is a mood, not a per-screen preference.
      */
     val hideRepeats: Boolean = false,
+    /**
+     * Whether the grid is showing rather than the list. Remembered by the phone, as [hideRepeats]
+     * is, and across days: Today opens the way he left it.
+     */
+    val dayShown: Boolean = false,
+    /** Where the day's blocks go, or null before the first emission. */
+    val dayLayout: DayLayout? = null,
+    /** Those blocks with the tasks to write on them, in time order. */
+    val dayRows: List<DayBlockRow> = emptyList(),
 )
+
+/**
+ * One block of the grid: where it goes, and what to write on it. The layout is pure and knows only
+ * ids, so this is where it meets the task's title, list and colour again.
+ */
+data class DayBlockRow(val block: PlacedBlock, val task: TaskWithList)
 
 /**
  * Owns which day Today shows. Unless the user has picked another day it follows the calendar:
@@ -80,6 +112,8 @@ class TodayViewModel(
 
     private val hideRepeats = settings.observeBoolean(SettingsRepository.HIDE_REPEATS, default = false)
 
+    private val dayShown = settings.observeBoolean(SettingsRepository.DAY_VIEW, default = false)
+
     /**
      * Null follows today. A pick remembers the date it was made on and only counts while that is
      * still today, so crossing midnight returns to today instead of stranding the user on a day
@@ -88,10 +122,11 @@ class TodayViewModel(
     private val picked = MutableStateFlow<Pick?>(null)
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    val state: StateFlow<TodayState> = combine(todayTicker(), picked, hideRepeats) { today, pick, hide ->
-        Triple(today, pick?.takeIf { it.madeOn == today }?.day ?: today, hide)
-    }
-        .flatMapLatest { (today, shown, hide) ->
+    val state: StateFlow<TodayState> =
+        combine(todayTicker(), picked, hideRepeats, dayShown) { today, pick, hide, day ->
+            Shown(today, pick?.takeIf { it.madeOn == today }?.day ?: today, hide, day)
+        }
+        .flatMapLatest { (today, shown, hide, day) ->
             val weekStart = shown.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
             combine(
                 repository.observeDay(shown, hideRepeats = hide),
@@ -99,13 +134,17 @@ class TodayViewModel(
                 // not by what is currently on screen.
                 repository.observeDots(weekStart, weekStart.plusDays(6)),
                 repository.observeDoneCount(shown),
-                // Free time is counted from the whole day, not from what is on screen.
+                // Free time and the grid are both the whole day, not what is on screen: a done
+                // task keeps its block, and a hidden repeat keeps its time.
                 repository.observeDayIncludingDone(shown),
             ) { sections, dots, doneCount, wholeDay ->
                 // The grid's window, stretched by anything outside the working hours, so a 06:00
-                // meeting is counted rather than ignored - and so half two's slots agree with it.
-                val spans = wholeDay.map { it.task }.busySpans()
-                val window = dayWindow(spans)
+                // meeting is counted rather than ignored - and so the slots agree with the number.
+                val tasks = wholeDay.map { it.task }
+                val timed = tasks.timedTasks()
+                val window = dayWindow(tasks.busySpans())
+                val layout = layOutDay(timed, window)
+                val byId = wholeDay.associateBy { it.task.id }
                 TodayState(
                     shownDay = shown,
                     isToday = shown == today,
@@ -113,8 +152,17 @@ class TodayViewModel(
                     dots = dots,
                     weekStart = weekStart,
                     doneCount = doneCount,
-                    freeMinutes = freeMinutes(spans, window.startMinute, window.endMinute),
+                    freeMinutes = freeMinutes(
+                        tasks.busySpans(),
+                        window.startMinute,
+                        window.endMinute,
+                    ),
                     hideRepeats = hide,
+                    dayShown = day,
+                    dayLayout = layout,
+                    dayRows = layout.blocks.mapNotNull { block ->
+                        byId[block.id]?.let { DayBlockRow(block, it) }
+                    },
                 )
             }
         }
@@ -132,6 +180,11 @@ class TodayViewModel(
     /** The chip. Written to the settings table, so Upcoming follows and the phone remembers it. */
     fun setHideRepeats(hide: Boolean) {
         viewModelScope.launch { settings.setBoolean(SettingsRepository.HIDE_REPEATS, hide) }
+    }
+
+    /** The List / Day switch. Written to settings, so the phone opens the way he left it. */
+    fun setDayShown(shown: Boolean) {
+        viewModelScope.launch { settings.setBoolean(SettingsRepository.DAY_VIEW, shown) }
     }
 
     /** Completes the task. Screens call it through rememberCompletionUndo, never directly. */

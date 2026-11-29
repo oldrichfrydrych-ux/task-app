@@ -1,6 +1,7 @@
 package cz.olda.tasks.ui.today
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -16,7 +17,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
@@ -27,19 +27,16 @@ private val SegmentHeight = 40.dp
 /**
  * The List / Day switch from the top right of the mockups.
  *
- * Day is drawn but disabled, and that is the whole point of it being here: the grid itself is the
- * second half of the Day view work (`docs/superpowers/specs/2026-11-29-day-view-design.md`). The
- * lengths it needs to draw arrived in the first half, so what is missing now is the grid and not
- * the data. Leaving the switch out would have hidden
- * what Today is going to be; leaving Day live would have been a button that does nothing. It says
- * so out loud instead - greyed, not clickable, and with a description a screen reader can read.
+ * **Shown on every day, not only today.** The Day view works on whichever day the week strip
+ * picks; on a day that is not today the grid simply has no now line. It used to be drawn only on
+ * today because that slot also held "Back to today" — the two have stopped sharing it, which is
+ * what lets the grid be reached from any day.
  *
- * There is nothing to switch to, so this takes no state and no callback. The day half arriving is
- * what turns it into a real control.
+ * The choice is remembered by the phone, as the hide-repeats choice is, so Today opens the way he
+ * left it.
  */
 @Composable
-fun ViewSwitch(modifier: Modifier = Modifier) {
-    val unavailable = stringResource(R.string.view_day_unavailable)
+fun ViewSwitch(dayShown: Boolean, onShowDay: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     val switchLabel = stringResource(R.string.view_switch)
     Row(
         modifier = modifier
@@ -52,28 +49,32 @@ fun ViewSwitch(modifier: Modifier = Modifier) {
     ) {
         Segment(
             label = stringResource(R.string.view_list),
-            selected = true,
+            selected = !dayShown,
+            onClick = { onShowDay(false) },
             modifier = Modifier.testTag("view-list"),
         )
         Segment(
             label = stringResource(R.string.view_day),
-            selected = false,
-            modifier = Modifier
-                .semantics {
-                    disabled()
-                    contentDescription = unavailable
-                }
-                .testTag("view-day"),
+            selected = dayShown,
+            onClick = { onShowDay(true) },
+            modifier = Modifier.testTag("view-day"),
         )
     }
 }
 
+/** The ripple is clipped by taking the click *after* the clip, which is why it lives in here. */
 @Composable
-private fun Segment(label: String, selected: Boolean, modifier: Modifier = Modifier) {
+private fun Segment(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Box(
         modifier = modifier
             .clip(CircleShape)
             .background(if (selected) MaterialTheme.colorScheme.onBackground else Color.Transparent)
+            .clickable(onClick = onClick)
             .heightIn(min = SegmentHeight)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,

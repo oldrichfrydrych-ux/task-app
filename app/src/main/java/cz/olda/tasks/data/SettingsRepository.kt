@@ -61,6 +61,13 @@ class SettingsRepository(private val settingDao: SettingDao) {
         const val HIDE_REPEATS = "hideRepeats"
 
         /**
+         * Whether Today shows the grid rather than the list. Remembered across days and across
+         * restarts, as the repeats choice is, so Today opens the way he left it. Default false:
+         * the list is what the app has always opened as.
+         */
+        const val DAY_VIEW = "dayView"
+
+        /**
          * Whether the app has already asked for permission to post notifications. Android stops
          * showing that dialog itself after two refusals, so "asked once" has to be our own memory.
          */

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -28,6 +30,10 @@ import cz.olda.tasks.ui.components.RepeatsChip
 import cz.olda.tasks.ui.components.FoldedRepeatsRow
 import cz.olda.tasks.R
 import cz.olda.tasks.data.TaskWithList
+import cz.olda.tasks.data.day.DAY_END_MINUTE
+import cz.olda.tasks.data.day.DAY_START_MINUTE
+import cz.olda.tasks.data.day.DayWindow
+import cz.olda.tasks.ui.today.day.DayGrid
 import cz.olda.tasks.ui.components.EmptyStateText
 import cz.olda.tasks.ui.components.RailCentre
 import cz.olda.tasks.ui.components.ScreenHeader
@@ -56,6 +62,9 @@ fun TodayScreen(
     viewModel: TodayViewModel,
     onOpenTask: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    // Threaded through so a test can fix the clock: the grid draws a now line only while the time
+    // is inside the day, so a test that took the real time would pass by day and fail by night.
+    now: LocalTime = LocalTime.now(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val complete = rememberCompletionUndo(
@@ -72,6 +81,8 @@ fun TodayScreen(
             onPickDay = viewModel::showDay,
             onBackToToday = viewModel::showToday,
             onHideRepeats = viewModel::setHideRepeats,
+            onShowDay = viewModel::setDayShown,
+            now = now,
             modifier = modifier,
         )
     }
@@ -91,6 +102,7 @@ fun TodayContent(
     onPickDay: (LocalDate) -> Unit,
     onBackToToday: () -> Unit,
     onHideRepeats: (Boolean) -> Unit = {},
+    onShowDay: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
     now: LocalTime = LocalTime.now(),
 ) {
@@ -129,14 +141,17 @@ fun TodayContent(
             // it is; on any other day the title is already the full date.
             subtitle = if (state.isToday) formatDueDay(state.shownDay.toEpochDay()) else null,
             titleModifier = Modifier.testTag("today-header"),
+            // The switch is on every day now, so it has stopped sharing this slot with
+            // "Back to today" and the two sit side by side on a day that is not today.
             trailing = {
-                if (state.isToday) {
-                    ViewSwitch()
-                } else {
-                    TextButton(
-                        onClick = onBackToToday,
-                        modifier = Modifier.testTag("back-to-today"),
-                    ) { Text(stringResource(R.string.back_to_today)) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!state.isToday) {
+                        TextButton(
+                            onClick = onBackToToday,
+                            modifier = Modifier.testTag("back-to-today"),
+                        ) { Text(stringResource(R.string.back_to_today)) }
+                    }
+                    ViewSwitch(dayShown = state.dayShown, onShowDay = onShowDay)
                 }
             },
         )
@@ -163,28 +178,42 @@ fun TodayContent(
             RepeatsChip(hidden = state.hideRepeats, onToggle = onHideRepeats)
         }
 
-        Box(modifier = Modifier.padding(horizontal = SideMargin).padding(top = 10.dp)) {
-            // Drawn before the rows and so behind them. An open ring is filled with the page
-            // colour, which is what stops the line showing through the middle of a circle.
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .padding(start = RailCentre - 1.dp, top = RailInset, bottom = RailInset),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(2.dp)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.outlineVariant)
-                        .testTag("today-rail"),
+        if (state.dayShown) {
+            Box(modifier = Modifier.padding(horizontal = SideMargin).padding(top = 10.dp)) {
+                DayGrid(
+                    window = state.dayLayout?.window ?: DayWindow(DAY_START_MINUTE, DAY_END_MINUTE),
+                    rows = state.dayRows,
+                    slots = state.dayLayout?.freeSlots.orEmpty(),
+                    // No now line on a day that is not today: it would mark a moment that has
+                    // nothing to do with what is on screen.
+                    nowMinute = if (state.isToday) nowMinute else null,
+                    onOpenTask = onOpenTask,
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                TaskListSection(stringResource(R.string.section_overdue), sections.overdue, onToggleDone, onOpenTask)
-                TaskListSection(null, beforeNow, onToggleDone, onOpenTask)
-                if (showNow) NowRow(nowMinute)
-                TaskListSection(null, afterNow, onToggleDone, onOpenTask)
-                TaskListSection(stringResource(R.string.section_anytime), sections.anytime, onToggleDone, onOpenTask)
+        } else {
+            Box(modifier = Modifier.padding(horizontal = SideMargin).padding(top = 10.dp)) {
+                // Drawn before the rows and so behind them. An open ring is filled with the page
+                // colour, which is what stops the line showing through the middle of a circle.
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .padding(start = RailCentre - 1.dp, top = RailInset, bottom = RailInset),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(2.dp)
+                            .fillMaxHeight()
+                            .background(MaterialTheme.colorScheme.outlineVariant)
+                            .testTag("today-rail"),
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TaskListSection(stringResource(R.string.section_overdue), sections.overdue, onToggleDone, onOpenTask)
+                    TaskListSection(null, beforeNow, onToggleDone, onOpenTask)
+                    if (showNow) NowRow(nowMinute)
+                    TaskListSection(null, afterNow, onToggleDone, onOpenTask)
+                    TaskListSection(stringResource(R.string.section_anytime), sections.anytime, onToggleDone, onOpenTask)
+                }
             }
         }
 

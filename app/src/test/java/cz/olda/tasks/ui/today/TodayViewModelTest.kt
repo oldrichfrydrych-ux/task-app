@@ -332,6 +332,83 @@ class TodayViewModelTest {
     @Test fun aTaskAfterTheWorkingHoursStretchesTheDay() = runTest {
         assertEquals(13 * 60, freeMinutesWith(dayRow(21 * 60, 60)))
     }
+
+    // ---- half two: the Day view's own state ----
+
+    private fun TestScope.dayState(
+        vararg rows: TaskWithList,
+        settings: FakeSettingDao = FakeSettingDao(),
+    ): TodayViewModel {
+        val clock = MutableClock(startOfDay("2026-11-23T10:00"), zone)
+        val dao = FakeTaskDao(
+            overdue = emptyList(),
+            wholeDayByDay = mapOf(today.toEpochDay() to rows.toList()),
+        )
+        val vm = TodayViewModel(TaskRepository(dao, clock), clock, SettingsRepository(settings))
+        backgroundScope.launch { vm.state.collect {} }
+        runCurrent()
+        return vm
+    }
+
+    @Test fun theViewStartsAsTheList() = runTest {
+        assertFalse(dayState().state.value.dayShown)
+    }
+
+    @Test fun theChosenViewIsRemembered() = runTest {
+        val vm = dayState()
+        vm.setDayShown(true)
+        runCurrent()
+        assertTrue(vm.state.value.dayShown)
+        vm.setDayShown(false)
+        runCurrent()
+        assertFalse(vm.state.value.dayShown)
+    }
+
+    /** Remembered across restarts, as the repeats choice is: a second ViewModel opens on Day. */
+    @Test fun theChosenViewSurvivesARestart() = runTest {
+        val settings = FakeSettingDao()
+        dayState(settings = settings).setDayShown(true)
+        runCurrent()
+
+        assertTrue(dayState(settings = settings).state.value.dayShown)
+    }
+
+    @Test fun theLayoutCoversEveryTimedTaskOfTheDay() = runTest {
+        val vm = dayState(dayRow(9 * 60, 60), dayRow(11 * 60, 30), dayRow(null, 60))
+        assertEquals(2, vm.state.value.dayRows.size)
+        assertEquals(2, vm.state.value.dayLayout?.blocks?.size)
+    }
+
+    /** "A day with its finished work erased is not a picture of the day." */
+    @Test fun aDoneTaskIsStillInTheLayout() = runTest {
+        assertEquals(1, dayState(dayRow(9 * 60, 60, done = true)).state.value.dayRows.size)
+    }
+
+    @Test fun anUntimedTaskIsNotABlock() = runTest {
+        assertEquals(emptyList<DayBlockRow>(), dayState(dayRow(null, 60)).state.value.dayRows)
+    }
+
+    @Test fun eachRowCarriesItsBlockAndItsTask() = runTest {
+        val row = dayState(dayRow(9 * 60, 60)).state.value.dayRows.single()
+        assertEquals(9 * 60, row.block.startMinute)
+        assertEquals(row.task.task.id, row.block.id)
+    }
+
+    /**
+     * Phase 3's promise, which the new setting goes through the same `combine` as: the view is a
+     * view, so switching it must not move the week dots or the done count.
+     */
+    @Test fun switchingTheViewLeavesTheWeekDotsAndTheDoneCountAlone() = runTest {
+        val vm = dayState(dayRow(9 * 60, 60))
+        val dots = vm.state.value.dots
+        val done = vm.state.value.doneCount
+
+        vm.setDayShown(true)
+        runCurrent()
+
+        assertEquals(dots, vm.state.value.dots)
+        assertEquals(done, vm.state.value.doneCount)
+    }
 }
 
 /** Phase 3: the chip that hides repeating tasks, and the choice the phone remembers. */
