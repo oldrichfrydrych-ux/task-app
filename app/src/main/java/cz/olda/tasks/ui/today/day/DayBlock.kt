@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -38,7 +39,12 @@ private val BlockCorner = 8.dp
  * a picture of the day.
  */
 @Composable
-fun DayBlock(row: DayBlockRow, onOpenTask: (Long) -> Unit, modifier: Modifier = Modifier) {
+fun DayBlock(
+    row: DayBlockRow,
+    onOpenTask: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+    lifted: Boolean = false,
+) {
     val task = row.task.task
     val colour = parseHex(row.task.listColorHex) ?: MaterialTheme.colorScheme.primary
     val dim = if (task.done) 0.55f else 1f
@@ -46,12 +52,14 @@ fun DayBlock(row: DayBlockRow, onOpenTask: (Long) -> Unit, modifier: Modifier = 
     Column(
         modifier = modifier
             .fillMaxSize()
+            .shadow(if (lifted) 8.dp else 0.dp, RoundedCornerShape(BlockCorner))
             .clip(RoundedCornerShape(BlockCorner))
             .background(colour.copy(alpha = if (task.done) 0.06f else 0.12f))
             .border(1.dp, colour.copy(alpha = if (task.done) 0.3f else 0.6f), RoundedCornerShape(BlockCorner))
             .clickable { onOpenTask(task.id) }
             .padding(horizontal = 8.dp, vertical = 3.dp)
-            .testTag("grid-block-${task.id}"),
+            // A lifted block answers to its own tag, so a test can see it is in the air.
+            .testTag(if (lifted) "grid-block-${task.id}-lifted" else "grid-block-${task.id}"),
     ) {
         Text(
             text = task.title,

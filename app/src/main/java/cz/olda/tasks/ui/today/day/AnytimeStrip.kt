@@ -39,6 +39,8 @@ fun AnytimeStrip(
     tasks: List<TaskWithList>,
     onOpenTask: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    drag: DayDragState? = null,
+    onDrop: (Long, Int) -> Unit = { _, _ -> },
 ) {
     if (tasks.isEmpty()) return
 
@@ -53,13 +55,29 @@ fun AnytimeStrip(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            tasks.forEach { row -> AnytimeChip(row = row, onOpenTask = onOpenTask) }
+            tasks.forEach { row ->
+                AnytimeChip(
+                    row = row,
+                    onOpenTask = onOpenTask,
+                    // The same gesture as a block in the grid, with the same result: that is how
+                    // an untimed task gets a time.
+                    liftModifier = if (drag != null) {
+                        Modifier.liftable(row.task.id, drag, onDrop)
+                    } else {
+                        Modifier
+                    },
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun AnytimeChip(row: TaskWithList, onOpenTask: (Long) -> Unit) {
+private fun AnytimeChip(
+    row: TaskWithList,
+    onOpenTask: (Long) -> Unit,
+    liftModifier: Modifier = Modifier,
+) {
     val task = row.task
     val colour = parseHex(row.listColorHex) ?: MaterialTheme.colorScheme.primary
 
@@ -70,7 +88,7 @@ private fun AnytimeChip(row: TaskWithList, onOpenTask: (Long) -> Unit) {
         textDecoration = if (task.done) TextDecoration.LineThrough else null,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier
+        modifier = liftModifier
             .clip(RoundedCornerShape(50))
             .background(colour.copy(alpha = 0.12f))
             .border(1.dp, colour.copy(alpha = 0.5f), RoundedCornerShape(50))

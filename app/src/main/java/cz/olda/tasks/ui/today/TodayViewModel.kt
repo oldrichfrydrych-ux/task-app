@@ -12,8 +12,10 @@ import cz.olda.tasks.data.day.layOutDay
 import cz.olda.tasks.data.day.timedTasks
 import cz.olda.tasks.data.day.freeMinutes
 import cz.olda.tasks.data.TaskRepository
+import cz.olda.tasks.data.TaskWhen
 import cz.olda.tasks.data.TaskWithList
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -185,6 +187,30 @@ class TodayViewModel(
     /** The List / Day switch. Written to settings, so the phone opens the way he left it. */
     fun setDayShown(shown: Boolean) {
         viewModelScope.launch { settings.setBoolean(SettingsRepository.DAY_VIEW, shown) }
+    }
+
+    /**
+     * Moves a task to [minute] on the day being shown, returning what it replaced so the undo can
+     * put it back. Suspending, because the snackbar must not be offered before the write landed.
+     *
+     * The day comes from the state rather than the caller: a block dropped in the grid lands on
+     * the day the grid is showing, which is the whole of what a drop means here.
+     *
+     * The write runs in [viewModelScope], as `QuickAddViewModel.save` does and for the same
+     * reason: dropping a block and immediately leaving the screen must not cut the write in half.
+     */
+    suspend fun reschedule(id: Long, minute: Int): TaskWhen? = viewModelScope.async {
+        repository.reschedule(id, state.value.shownDay, minute)
+    }.await()
+
+    /** Sets how long a task takes, returning what it replaced. The lower-edge drag. */
+    suspend fun resize(id: Long, durationMinutes: Int): TaskWhen? = viewModelScope.async {
+        repository.resize(id, durationMinutes)
+    }.await()
+
+    /** The undo behind both. */
+    fun putBack(id: Long, previous: TaskWhen) {
+        viewModelScope.launch { repository.putBack(id, previous) }
     }
 
     /** Completes the task. Screens call it through rememberCompletionUndo, never directly. */

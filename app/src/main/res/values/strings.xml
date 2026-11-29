@@ -41,6 +41,10 @@
     <string name="grid_slot_label">Free · %1$s</string>
     <string name="grid_slot_drop">drop a task here</string>
     <string name="grid_anytime">Anytime · drag into free time</string>
+    <!-- After a block is dropped. %1$s is the new time, like "15:00". -->
+    <string name="task_rescheduled">Moved to %1$s</string>
+    <!-- After a block's lower edge is dragged. %1$s is the new length, like "1 h 30". -->
+    <string name="task_resized">Now %1$s long</string>
     <string name="glance_done">%1$d of %2$d done</string>
     <!-- The right-hand half of the glance line. %1$s is a length like "2 h 30" or "45 min". -->
     <string name="glance_free">%1$s free</string>

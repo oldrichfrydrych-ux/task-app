@@ -34,7 +34,10 @@ import cz.olda.tasks.data.day.DAY_END_MINUTE
 import cz.olda.tasks.data.day.DAY_START_MINUTE
 import cz.olda.tasks.data.day.DayWindow
 import cz.olda.tasks.ui.today.day.AnytimeStrip
+import cz.olda.tasks.ui.today.day.DayDragState
 import cz.olda.tasks.ui.today.day.DayGrid
+import cz.olda.tasks.ui.today.day.rememberDayDragState
+import cz.olda.tasks.ui.today.day.rememberRescheduleUndo
 import cz.olda.tasks.ui.today.day.OverdueBanner
 import cz.olda.tasks.ui.components.EmptyStateText
 import cz.olda.tasks.ui.components.RailCentre
@@ -73,6 +76,13 @@ fun TodayScreen(
         onComplete = viewModel::complete,
         onUndo = viewModel::undoCompletion,
     )
+    // One drag holder for the whole Day view, and the undo that makes a mis-drop survivable: the
+    // grid is the only screen here where a slip of the thumb rewrites data.
+    val drag = rememberDayDragState()
+    val drop = rememberRescheduleUndo(
+        onMove = viewModel::reschedule,
+        onPutBack = viewModel::putBack,
+    )
     // Pull down to sync. Wrapped here and not inside TodayContent, so the stateless body stays
     // free of WorkManager and its existing tests keep testing just the screen.
     SyncRefreshBox {
@@ -84,6 +94,8 @@ fun TodayScreen(
             onBackToToday = viewModel::showToday,
             onHideRepeats = viewModel::setHideRepeats,
             onShowDay = viewModel::setDayShown,
+            onDrop = drop,
+            drag = drag,
             now = now,
             modifier = modifier,
         )
@@ -105,6 +117,8 @@ fun TodayContent(
     onBackToToday: () -> Unit,
     onHideRepeats: (Boolean) -> Unit = {},
     onShowDay: (Boolean) -> Unit = {},
+    onDrop: (Long, Int) -> Unit = { _, _ -> },
+    drag: DayDragState? = null,
     modifier: Modifier = Modifier,
     now: LocalTime = LocalTime.now(),
 ) {
@@ -129,7 +143,13 @@ fun TodayContent(
         modifier = modifier
             .fillMaxSize()
             .testTag("screen-Today")
-            .verticalScroll(rememberScrollState()),
+            // **Day view does not scroll.** The whole day, the Anytime strip and the Tomorrow row
+            // are meant to be on one screen, and the grid can only fit the space it is given if
+            // that space is bounded — inside a scroll it would be handed infinite height, insist
+            // on its own, and be clipped. The list still scrolls, because a list has to.
+            .then(
+                if (state.dayShown) Modifier else Modifier.verticalScroll(rememberScrollState()),
+            ),
     ) {
         ScreenHeader(
             title = if (state.isToday) {
@@ -185,9 +205,17 @@ fun TodayContent(
             RepeatsChip(hidden = state.hideRepeats, onToggle = onHideRepeats)
         }
 
+        val gridWindow = state.dayLayout?.window ?: DayWindow(DAY_START_MINUTE, DAY_END_MINUTE)
+
         if (state.dayShown) {
             Column(
-                modifier = Modifier.padding(horizontal = SideMargin).padding(top = 10.dp),
+                // weight(1f) is what makes "it fits the screen" true: the grid gets whatever the
+                // header, the glance line, the strip and the Tomorrow row leave, and divides it
+                // into hours rather than demanding a height of its own.
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = SideMargin)
+                    .padding(top = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 // Above the grid, because an overdue task has no place on today's clock — and
@@ -200,9 +228,12 @@ fun TodayContent(
                     )
                 }
                 DayGrid(
-                    window = state.dayLayout?.window ?: DayWindow(DAY_START_MINUTE, DAY_END_MINUTE),
+                    modifier = Modifier.weight(1f),
+                    window = gridWindow,
                     rows = state.dayRows,
                     slots = state.dayLayout?.freeSlots.orEmpty(),
+                    drag = drag,
+                    onDrop = onDrop,
                     // No now line on a day that is not today: it would mark a moment that has
                     // nothing to do with what is on screen.
                     nowMinute = if (state.isToday) nowMinute else null,
@@ -210,7 +241,12 @@ fun TodayContent(
                 )
                 // The strip he drags *from*: this day's untimed tasks, which is the List view's
                 // own Anytime section and not every undated task in the app.
-                AnytimeStrip(tasks = sections.anytime, onOpenTask = onOpenTask)
+                AnytimeStrip(
+                    tasks = sections.anytime,
+                    onOpenTask = onOpenTask,
+                    drag = drag,
+                    onDrop = onDrop,
+                )
             }
         } else {
             Box(modifier = Modifier.padding(horizontal = SideMargin).padding(top = 10.dp)) {

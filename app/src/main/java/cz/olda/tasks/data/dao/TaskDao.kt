@@ -294,6 +294,26 @@ abstract class TaskDao {
     )
     abstract suspend fun setTime(id: Long, dueDate: Long?, dueMinute: Int?, now: Long)
 
+    /**
+     * Puts a task's day, time and length back in **one** statement — the Day view's undo.
+     *
+     * One rather than a [setTime] and a [setDuration] in sequence: restoring is meant to return
+     * the task to exactly where it was, and two statements can leave half of it behind if anything
+     * interrupts them between the two.
+     */
+    @Query(
+        "UPDATE tasks SET dueDate = :dueDate, dueMinute = :dueMinute, " +
+            "durationMinutes = :durationMinutes, updatedAt = :now " +
+            "WHERE id = :id AND deletedAt IS NULL",
+    )
+    abstract suspend fun setWhen(
+        id: Long,
+        dueDate: Long?,
+        dueMinute: Int?,
+        durationMinutes: Int?,
+        now: Long,
+    )
+
     /** Sets how long a task takes and nothing else — the Day view's lower-edge drag. */
     @Query(
         "UPDATE tasks SET durationMinutes = :durationMinutes, updatedAt = :now " +

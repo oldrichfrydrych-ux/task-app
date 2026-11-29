@@ -187,10 +187,13 @@ class TaskRepository(
     }
 
     /** Puts a task's day, time and length back to [previous]. The undo behind both of the above. */
-    suspend fun putBack(id: Long, previous: TaskWhen) {
-        taskDao.setTime(id, previous.dueDate?.toEpochDay(), previous.dueMinute, now())
-        taskDao.setDuration(id, previous.durationMinutes, now())
-    }
+    suspend fun putBack(id: Long, previous: TaskWhen) = taskDao.setWhen(
+        id = id,
+        dueDate = previous.dueDate?.toEpochDay(),
+        dueMinute = previous.dueMinute,
+        durationMinutes = previous.durationMinutes,
+        now = now(),
+    )
 
     private suspend fun whenOf(id: Long): TaskWhen? = taskDao.getTask(id)?.let { task ->
         TaskWhen(

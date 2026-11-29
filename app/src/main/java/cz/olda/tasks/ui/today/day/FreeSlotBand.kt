@@ -34,25 +34,26 @@ import cz.olda.tasks.ui.task.formatLength
  * too small to hit is a worse promise than none.
  */
 @Composable
-fun FreeSlotBand(slot: FreeSlot, modifier: Modifier = Modifier) {
-    val outline = MaterialTheme.colorScheme.outline
+fun FreeSlotBand(slot: FreeSlot, lit: Boolean = false, modifier: Modifier = Modifier) {
+    val outline = if (lit) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
     val dashes = remember { PathEffect.dashPathEffect(floatArrayOf(DASH_ON, DASH_OFF), 0f) }
 
     Box(
         modifier = modifier
             .padding(end = 2.dp, bottom = 1.dp)
             .drawBehind {
+                if (lit) drawRoundRect(color = outline.copy(alpha = 0.12f), cornerRadius = CornerRadius(8.dp.toPx()))
                 drawRoundRect(
                     color = outline,
                     size = Size(size.width, size.height),
                     cornerRadius = CornerRadius(8.dp.toPx()),
-                    style = Stroke(width = 1.dp.toPx(), pathEffect = dashes),
+                    style = Stroke(width = if (lit) 2.dp.toPx() else 1.dp.toPx(), pathEffect = dashes),
                 )
             }
             // One object, not two labels: a screen reader should say "Free · 2 h 30, drop a task
             // here" in one breath, which is also what a slot *is*.
             .semantics(mergeDescendants = true) {}
-            .testTag("grid-slot-${slot.startMinute}"),
+            .testTag(if (lit) "grid-slot-${slot.startMinute}-lit" else "grid-slot-${slot.startMinute}"),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
