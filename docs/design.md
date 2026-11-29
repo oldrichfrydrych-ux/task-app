@@ -108,6 +108,35 @@ One line of text becomes a task. Symbols follow Todoist. Czech and English work 
 - Runs when the app opens, about a minute after an edit, periodically in the background, and on pull-to-refresh.
 - Tags, priorities and headings exist only on the phone, so a backup to a file protects them.
 
+**Built on 29 November (Phase 4), and waiting on the Google Cloud project before it can run.**
+The decisions Olda made that day:
+
+- **There is one old task in his Google Tasks and he wants it kept**, so the first sync adopts it
+  and no title-matching merge was built.
+- **Genuinely two-way**, not a push with a safety net: he will tick tasks off and add them in
+  Gmail's panel. That is what makes the `⏰ 15:30` line readable as well as writable, makes a tick
+  in Gmail create a repeat's next occurrence here, and makes deletions come down.
+- **Ktor for HTTP and Google's `AuthorizationClient` for the token**, over a leaner hand-written
+  client, for Phase 8 and because untested plumbing is where "nothing lost" goes wrong. The app
+  stores no refresh token and no client secret.
+- **The first sync just runs**, with no screen previewing it: on that run the only thing coming
+  *down* is a single task, so a mapping bug makes a mess in Google and not on the phone.
+
+How it works, in one paragraph: each task row carries a **shadow** — the last version the phone and
+Google agreed on, as JSON — so "changed here" and "changed there" are answered by comparing values
+rather than two clocks, and a conflict resolves **field by field**. An earlier design detected local
+change from `updatedAt`, which moves for priority, heading, recurrence and snooze; that would have
+let raising a priority on the phone silently un-tick a task ticked in Gmail.
+
+- **Switching the Cloud project to "In production" does not remove the unverified-app warning.** It
+  only stops the seven-day expiry. The `tasks` scope is sensitive, so consent shows "Google hasn't
+  verified this app" and he clicks *Advanced → Go to (unsafe)* once. Checked on 29 November.
+- **Expect the hourly background run to be unreliable on this phone.** It is the same ColorOS
+  throttling that made Phase 3's reminders late, so app-open and pull-to-refresh are the triggers
+  that carry this phase. Measuring what the hourly run actually does overnight is still to do.
+- **A write Google accepts whose reply is lost will be sent again** on the next run; the Tasks API
+  offers no idempotency key. Not yet seen, and written down rather than guessed at.
+
 ### Reminders
 
 A notification at the due time, with Done and Snooze buttons.
@@ -252,7 +281,7 @@ Every colour (lists, tags, priorities) starts as a preset and can be changed to 
 | 1 · Core app, no sync | Groups, lists, headings, Today, Upcoming, Inbox; add, edit, complete, search | Used daily beside TickTick for a week | 2–3 weekends |
 | 2 · Czech and English quick-add | Parser, live highlighting, 100+ phrase test suite | Nearly all real captures parse correctly | 1–2 weekends |
 | 3 · Reminders and repeats | Notifications with Done/Snooze; recurring tasks; hide recurring | A week with no missed reminder | 1 weekend |
-| 4 · Google Tasks sync | Cloud project, sign-in, import, two-way sync, time in notes | A week, nothing lost or duplicated; tasks in Calendar | 2–4 weekends |
+| 4 · Google Tasks sync | Cloud project, sign-in, import, two-way sync, time in notes | A week, nothing lost or duplicated; tasks in Calendar | 2–4 weekends · **built 29 Nov, on the phone as 0.4; waiting on the Cloud project, then the week** |
 | 4b · Share with Do-day | Tasks and the Inbox shared with Do-day; Inbox goals (every week or month, N times, with a length) | Do-day shows today's tasks, and a task ticked in either app is done in both | 1–2 weekends |
 | 5 · Focus timer and time tracking | Pomodoro and stopwatch, sessions per task and list, stats | A week of focus time tracked in the app | 1–2 weekends |
 | 6 · Switch and polish | TickTick import, backups, widget, quick-add from anywhere | TickTick uninstalled | ongoing |

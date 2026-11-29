@@ -16,10 +16,10 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. Phase 3 is 3 / "0.3"; 1.0 is for when it has
+        // each new APK installs over the last. Phase 4 is 4 / "0.4"; 1.0 is for when it has
         // replaced TickTick.
-        versionCode = 3
-        versionName = "0.3"
+        versionCode = 4
+        versionName = "0.4"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
