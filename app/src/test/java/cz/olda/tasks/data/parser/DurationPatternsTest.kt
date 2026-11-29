@@ -96,6 +96,53 @@ class DurationPatternsTest {
         assertEquals(600, lengthOf("write for 10 hours"))
     }
 
+    @Test
+    fun theHourAbbreviation() {
+        assertEquals(120, lengthOf("psat na 2 h"))
+        assertEquals(120, lengthOf("psat na 2h"))
+        assertEquals(180, lengthOf("psat na 3 h"))
+        assertEquals("no quantity, so not a length", null, lengthOf("psat na h"))
+    }
+
+    @Test
+    fun halfAnHourAsOneWord() {
+        assertEquals(30, lengthOf("psat na pulhodinu"))
+        assertEquals(30, lengthOf("psát na půlhodinu"))
+    }
+
+    /** Review Focus 4: each language's own separator, and neither accepts the other's. */
+    @Test
+    fun decimalsUseEachLanguagesOwnSeparator() {
+        assertEquals(90, lengthOf("psat na 1,5 hodiny"))
+        assertEquals(150, lengthOf("psat na 2,5 hodiny"))
+        assertEquals(90, lengthOf("write for 1.5 hours"))
+        assertEquals(150, lengthOf("write for 2.5 hours"))
+        assertEquals("a point is not a Czech decimal", null, lengthOf("psat na 1.5 hodiny"))
+        assertEquals("a comma is not an English one", null, lengthOf("write for 1,5 hours"))
+    }
+
+    @Test
+    fun aNumberAndAHalf() {
+        assertEquals(150, lengthOf("psat na 2 a pul hodiny"))
+        assertEquals(210, lengthOf("psat na 3 a pul hodiny"))
+        assertEquals(150, lengthOf("psát na 2 a půl hodiny"))
+    }
+
+    /** Review Focus 3: the longest form wins, as it already does for `na hodinu a pul`. */
+    @Test
+    fun theLongestFormStillWins() {
+        assertEquals("not `na 2 h` inside it", 120, lengthOf("psat na 2 hodiny"))
+        assertEquals("psat", parse("psat na 2 a pul hodiny").title)
+        assertEquals("still two words, not pulhodinu", 30, lengthOf("psat na pul hodiny"))
+        assertEquals("psat", parse("psat na pulhodinu").title)
+    }
+
+    @Test
+    fun theNewFormsRespectTheDayCeiling() {
+        assertEquals(null, lengthOf("psat na 25 h"))
+        assertEquals(null, lengthOf("write for 25.5 hours"))
+    }
+
     /** Nothing longer than a day: a block that cannot fit in one is a misread, not a plan. */
     @Test
     fun aLengthLongerThanADayIsNotALength() {

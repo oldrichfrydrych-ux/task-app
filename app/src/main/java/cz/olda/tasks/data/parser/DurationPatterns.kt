@@ -1,5 +1,7 @@
 package cz.olda.tasks.data.parser
 
+import kotlin.math.roundToInt
+
 /**
  * How long a task takes: `na 45 minut`, `na hodinu a pul`, `for half an hour`.
  *
@@ -31,7 +33,32 @@ private val hourAndAHalf = wordPattern(
     "$FOR\\s+(?:(?:1|jednu)\\s+)?(?:hodinu|hodinku)\\s+a\\s+pul|for\\s+an?\\s+hour\\s+and\\s+a\\s+half",
 )
 
+/**
+ * **Also tried before the plain hours**, so `na 2 a pul hodiny` is two and a half and not two with
+ * `a pul hodiny` stranded in the title. Czech only: English says `for two and a half hours` with
+ * its own word order, which nobody has asked for.
+ */
+private val numberAndAHalfHours = wordPattern("na\\s+(\\d{1,2})\\s+a\\s+pul\\s+hodiny")
+
+/**
+ * A decimal hour, with **each language's own separator**: Czech writes 1,5 and English 1.5, and
+ * neither accepts the other's — `na 1.5 hodiny` is not Czech and `for 1,5 hours` is not English.
+ * The result is snapped to five minutes, so a sixth of an hour does not become 10.000001 minutes.
+ */
+private val czechDecimalHours = wordPattern("na\\s+(\\d{1,2}),(\\d{1,2})\\s*hodiny")
+private val englishDecimalHours =
+    wordPattern("for\\s+(\\d{1,2})\\.(\\d{1,2})\\s*(?:hours|hour|hrs|hr|h)")
+
 private val halfAnHour = wordPattern("$FOR\\s+pul\\s+hodiny|for\\s+half\\s+an\\s+hour")
+
+/**
+ * *pulhodina* written as one word, which is how Czech usually writes it.
+ *
+ * It carries its own quantity in the word, so it needs no number — the rule that bars a bare
+ * `na hodinu` is about *hodina* being a lesson as well as an hour, and *pulhodina* is only ever a
+ * length of time.
+ */
+private val halfHourOneWord = wordPattern("$FOR\\s+pulhodin[uy]")
 
 /** *minut* has no clock reading — nobody says "at 45 minutes" — so any number is safe here. */
 private val numberedMinutes =
@@ -49,8 +76,20 @@ private val numberedMinutes =
  */
 private val czechHours = wordPattern("na\\s+([234])\\s*hodiny")
 
-/** English has no such collision — *hour* means only an hour — so any number counts. */
-private val englishHours = wordPattern("for\\s+(\\d{1,2})\\s*(?:hours|hour|hrs|hr)")
+/**
+ * English has no such collision — *hour* means only an hour — so any number counts, and the bare
+ * `h` is safe here too.
+ */
+private val englishHours = wordPattern("for\\s+(\\d{1,2})\\s*(?:hours|hour|hrs|hr|h)")
+
+/**
+ * `na 2 h`, the abbreviation.
+ *
+ * Safe where the spelled-out `na 5 hodin` is not: `h` is never how Czech writes a clock time after
+ * *na*, and `TimePatterns` only reads `15h` as a time after `v`, `ve` or `at`. The number is bound
+ * by the day ceiling like every other, so `na 25 h` is not a length.
+ */
+private val czechHoursAbbreviated = wordPattern("na\\s+(\\d{1,2})\\s*h")
 
 /** English only: `for an hour`, `for two hours`. Czech needs a digit or *pul*. */
 private val writtenHours =
@@ -62,12 +101,32 @@ private val writtenHours =
  * pul` keeps both the clock and the length.
  */
 internal fun durationCandidates(folded: String): List<Candidate> =
+    // Longest first. Resolution keeps the longest match at a given start, but the order here is
+    // what stops a shorter form winning at a *different* start — `na 2 h` inside `na 2 hodiny`.
     hourAndAHalf.candidates(folded) { 90 } +
+        numberAndAHalfHours.candidates(folded) { groups -> groups[1].minutes(60)?.plus(30) } +
+        czechDecimalHours.candidates(folded) { groups -> decimalHours(groups[1], groups[2]) } +
+        englishDecimalHours.candidates(folded) { groups -> decimalHours(groups[1], groups[2]) } +
         halfAnHour.candidates(folded) { 30 } +
+        halfHourOneWord.candidates(folded) { 30 } +
         numberedMinutes.candidates(folded) { groups -> groups[1].minutes(1) } +
         czechHours.candidates(folded) { groups -> groups[1].minutes(60) } +
         englishHours.candidates(folded) { groups -> groups[1].minutes(60) } +
+        czechHoursAbbreviated.candidates(folded) { groups -> groups[1].minutes(60) } +
         writtenHours.candidates(folded) { groups -> englishNumbers[groups[1]]?.times(60) }
+
+/**
+ * `1` and `5` as an hour and a half, snapped to five minutes — the decimal is a fraction of an
+ * hour, so `,25` is a quarter of one and `,5` is a half whatever its number of digits.
+ */
+private fun decimalHours(whole: String, fraction: String): Int? {
+    val hours = whole.toIntOrNull() ?: return null
+    val part = fraction.toIntOrNull() ?: return null
+    val denominator = generateSequence(1) { it * 10 }.elementAt(fraction.length)
+    val minutes = hours * 60 + (part.toFloat() / denominator * 60).roundToInt()
+    val snapped = (minutes.toFloat() / 5).roundToInt() * 5
+    return snapped.takeIf { it > 0 && it <= 24 * 60 }
+}
 
 /**
  * This group's number as minutes, or null if it is not a length at all.

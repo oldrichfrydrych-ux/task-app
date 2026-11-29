@@ -71,6 +71,10 @@ class ParserNegativeCasesTest {
             "přesunout na 9 hodin",
             // Ambiguous in the same way, and the spec's accepted table never lists it.
             "zapsat se na 1 hodinu",
+            // The abbreviation and the decimals need `na` in front to be a length at all.
+            "objednat 2 h masáž",
+            "koupit 1,5 kg mouky",
+            "přečíst 2 a půl kapitoly",
         ).forEach { line ->
             val parsed = parseQuickAdd(line, now, lists)
             assertNull(line, parsed.durationMinutes)
