@@ -53,4 +53,48 @@ class FreeTimeTest {
 
     @Test fun theWindowCanBeNarrowed() =
         assertEquals(60, freeMinutes(listOf(Busy(600, 60)), windowStart = 600, windowEnd = 720))
+
+    /** An inverted window is nothing free, not a crash. Half two computes windows of its own. */
+    @Test fun anInvertedWindowIsEmptyRatherThanAThrow() =
+        assertEquals(0, freeMinutes(listOf(Busy(600, 60)), windowStart = 720, windowEnd = 600))
+}
+
+/**
+ * The window the day is measured over — the grid's own, so the number and the grid's dashed slots
+ * are computed from one thing and cannot disagree.
+ */
+class DayWindowTest {
+
+    @Test fun aDayInsideTheWorkingHoursIsJustTheWorkingHours() {
+        assertEquals(DayWindow(8 * 60, 20 * 60), dayWindow(listOf(Busy(10 * 60, 60))))
+        assertEquals(DayWindow(8 * 60, 20 * 60), dayWindow(emptyList()))
+    }
+
+    /** The spec: the grid "spans from the earlier of 08:00 and the first task". */
+    @Test fun anEarlyTaskStretchesTheStart() =
+        assertEquals(DayWindow(6 * 60 + 30, 20 * 60), dayWindow(listOf(Busy(6 * 60 + 30, 60))))
+
+    /** "to the later of 20:00 and the last task's end". */
+    @Test fun aLateTaskStretchesTheEnd() =
+        assertEquals(DayWindow(8 * 60, 22 * 60), dayWindow(listOf(Busy(21 * 60, 60))))
+
+    @Test fun bothEndsCanStretchAtOnce() =
+        assertEquals(DayWindow(6 * 60, 23 * 60), dayWindow(listOf(Busy(6 * 60, 60), Busy(22 * 60, 60))))
+
+    /**
+     * The point of stretching: a task outside the working hours used to be invisible to the sum,
+     * so a 06:00 meeting left the day reading as twelve hours free. It is now a fourteen-hour
+     * window with an hour taken out of it.
+     */
+    @Test fun anEarlyTaskIsCountedRatherThanIgnored() {
+        val spans = listOf(Busy(6 * 60, 60))
+        val window = dayWindow(spans)
+        assertEquals(13 * 60, freeMinutes(spans, window.startMinute, window.endMinute))
+    }
+
+    @Test fun aLateTaskIsCountedRatherThanIgnored() {
+        val spans = listOf(Busy(21 * 60, 60))
+        val window = dayWindow(spans)
+        assertEquals(13 * 60, freeMinutes(spans, window.startMinute, window.endMinute))
+    }
 }

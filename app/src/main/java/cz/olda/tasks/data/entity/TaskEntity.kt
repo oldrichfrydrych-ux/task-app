@@ -68,8 +68,13 @@ data class TaskEntity(
      * a repeat in Gmail can find the occurrence to take back.
      */
     val rolledFromTaskId: Long? = null,
-    // Reserved for later phases so they need no migration; nothing writes these in Phase 1.
+    /**
+     * How long the task takes, in minutes, or null for no length. Added in version 1 against a
+     * later phase and unwritten until the Day view's first half, which gives it three ways in: the
+     * Length row on task detail, a typed `na 45 minut`, and the quick-add chip.
+     */
     val durationMinutes: Int? = null,
+    // Reserved for a later phase so it needs no migration; nothing writes this yet.
     val goalId: Long? = null,
     /** Which Google task this row is, once it has been to Google. Phase 4 writes it. */
     val googleId: String? = null,

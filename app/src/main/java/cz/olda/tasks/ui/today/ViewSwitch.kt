@@ -27,9 +27,10 @@ private val SegmentHeight = 40.dp
 /**
  * The List / Day switch from the top right of the mockups.
  *
- * Day is drawn but disabled, and that is the whole point of it being here: the day view needs a
- * length for every task, and nothing in the app writes one yet
- * (`docs/superpowers/plans/2026-11-26-look-redesign.md`). Leaving the switch out would have hidden
+ * Day is drawn but disabled, and that is the whole point of it being here: the grid itself is the
+ * second half of the Day view work (`docs/superpowers/specs/2026-11-29-day-view-design.md`). The
+ * lengths it needs to draw arrived in the first half, so what is missing now is the grid and not
+ * the data. Leaving the switch out would have hidden
  * what Today is going to be; leaving Day live would have been a button that does nothing. It says
  * so out loud instead - greyed, not clickable, and with a description a screen reader can read.
  *

@@ -63,6 +63,14 @@ class ParserNegativeCasesTest {
             "přesunout na hodinu H",
             "pohlídat děti na hodinu",
             "jít na hodinu dřív",
+            // "hodin" is the genitive plural Czech uses from five up, and it is exactly the
+            // appointment form: "na 10 hodin" is "at ten o'clock", never "for ten hours".
+            "Objednat se na 10 hodin",
+            "Zubař na 8 hodin",
+            "Zapsat se na 12 hodin",
+            "přesunout na 9 hodin",
+            // Ambiguous in the same way, and the spec's accepted table never lists it.
+            "zapsat se na 1 hodinu",
         ).forEach { line ->
             val parsed = parseQuickAdd(line, now, lists)
             assertNull(line, parsed.durationMinutes)

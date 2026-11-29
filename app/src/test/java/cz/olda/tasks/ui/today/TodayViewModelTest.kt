@@ -317,6 +317,19 @@ class TodayViewModelTest {
     @Test fun aTaskWithNoLengthTakesHalfAnHour() = runTest {
         assertEquals(12 * 60 - 30, freeMinutesWith(dayRow(10 * 60, null)))
     }
+
+    /**
+     * A task outside 08:00-20:00 stretches the window rather than vanishing from the sum. The grid
+     * draws it, so the number has to know about it: 06:00-07:00 makes the day fourteen hours with
+     * one taken.
+     */
+    @Test fun aTaskBeforeTheWorkingHoursStretchesTheDay() = runTest {
+        assertEquals(13 * 60, freeMinutesWith(dayRow(6 * 60, 60)))
+    }
+
+    @Test fun aTaskAfterTheWorkingHoursStretchesTheDay() = runTest {
+        assertEquals(13 * 60, freeMinutesWith(dayRow(21 * 60, 60)))
+    }
 }
 
 /** Phase 3: the chip that hides repeating tasks, and the choice the phone remembers. */

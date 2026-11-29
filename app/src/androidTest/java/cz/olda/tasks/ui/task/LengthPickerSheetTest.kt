@@ -1,9 +1,12 @@
 package cz.olda.tasks.ui.task
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cz.olda.tasks.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
@@ -72,6 +75,58 @@ class LengthPickerSheetTest {
         compose.onNodeWithTag("length-none").performClick()
 
         assertNull(picked)
+    }
+
+    /**
+     * The spec's picker ends in "and Custom for anything else". Without it, a length the parser
+     * understood but the list does not hold - `na 20 minut` - showed nothing ticked, and every row
+     * he could tap changed it: 20 minutes could not be put back and 25 could not be reached.
+     */
+    @Test
+    fun aLengthOffTheListIsShownOnTheCustomRowAndTicked() {
+        picker(current = 20)
+
+        compose.onNodeWithTag("length-custom").assertTextContains("20 min", substring = true)
+        compose.onNodeWithTag("length-custom-ticked", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun aLengthOnTheListDoesNotTickCustom() {
+        picker(current = 45)
+
+        compose.onNodeWithTag("length-custom-plain", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun customTakesATypedNumberOfMinutes() {
+        picker(current = null)
+
+        compose.onNodeWithTag("length-custom").performClick()
+        compose.onNodeWithTag("length-custom-field").performTextInput("25")
+        compose.onNodeWithTag("length-custom-save").performClick()
+
+        assertEquals(25, picked)
+    }
+
+    @Test
+    fun customRefusesNonsenseRatherThanStoringIt() {
+        picker(current = null)
+        compose.onNodeWithTag("length-custom").performClick()
+
+        compose.onNodeWithTag("length-custom-field").performTextInput("0")
+
+        compose.onNodeWithTag("length-custom-save").assertIsNotEnabled()
+    }
+
+    /** A day is the ceiling, the same rule the parser applies to a typed phrase. */
+    @Test
+    fun customRefusesLongerThanADay() {
+        picker(current = null)
+        compose.onNodeWithTag("length-custom").performClick()
+
+        compose.onNodeWithTag("length-custom-field").performTextInput("1441")
+
+        compose.onNodeWithTag("length-custom-save").assertIsNotEnabled()
     }
 
     @Test

@@ -23,19 +23,34 @@ private const val FOR = "(?:na|for)"
 
 /**
  * **Tried first**, so `na hodinu a pul` cannot be read as the shorter `na hodinu` with `a pul`
- * stranded in the title — which, since bare `na hodinu` is not a length, would lose the phrase
- * entirely. [durationCandidates] offers them all and resolution keeps the longest at a start, but
- * ordering them here means the shorter one never even has a chance at a different start.
+ * stranded in the title. The quantified spellings (`na 1 hodinu a pul`, `na jednu hodinu a pul`)
+ * are here too: without them `na 1 hodinu` matched on its own and left `a pul` behind, which is
+ * the one thing the ordering is supposed to make impossible.
  */
-private val hourAndAHalf = wordPattern("$FOR\\s+(?:hodinu|hodinku)\\s+a\\s+pul|for\\s+an?\\s+hour\\s+and\\s+a\\s+half")
+private val hourAndAHalf = wordPattern(
+    "$FOR\\s+(?:(?:1|jednu)\\s+)?(?:hodinu|hodinku)\\s+a\\s+pul|for\\s+an?\\s+hour\\s+and\\s+a\\s+half",
+)
 
 private val halfAnHour = wordPattern("$FOR\\s+pul\\s+hodiny|for\\s+half\\s+an\\s+hour")
 
+/** *minut* has no clock reading — nobody says "at 45 minutes" — so any number is safe here. */
 private val numberedMinutes =
     wordPattern("$FOR\\s+(\\d{1,3})\\s*(?:minut[yu]?|minuta|min|minutes|minute|mins)")
 
-private val numberedHours =
-    wordPattern("$FOR\\s+(\\d{1,2})\\s*(?:hodiny|hodin|hodinu|hours|hour|hrs|hr)")
+/**
+ * **Czech hours are only 2, 3 and 4, with *hodiny*** — the three the spec's table lists, and the
+ * only sizes whose grammar cannot also be a clock time.
+ *
+ * From five up Czech takes the genitive plural *hodin*, and that is exactly how it says an
+ * appointment: `Objednat se na 10 hodin` is "book for ten o'clock", never "for ten hours". With
+ * `hodin` in this alternation that title came out as "Objednat se" with a nonsense ten-hour
+ * length — three words gone. `na 1 hodinu` is ambiguous the same way as the bare `na hodinu` Olda
+ * dropped, so it is not here either; `na 1 hodinu a pul` is unambiguous and [hourAndAHalf] has it.
+ */
+private val czechHours = wordPattern("na\\s+([234])\\s*hodiny")
+
+/** English has no such collision — *hour* means only an hour — so any number counts. */
+private val englishHours = wordPattern("for\\s+(\\d{1,2})\\s*(?:hours|hour|hrs|hr)")
 
 /** English only: `for an hour`, `for two hours`. Czech needs a digit or *pul*. */
 private val writtenHours =
@@ -49,11 +64,20 @@ private val writtenHours =
 internal fun durationCandidates(folded: String): List<Candidate> =
     hourAndAHalf.candidates(folded) { 90 } +
         halfAnHour.candidates(folded) { 30 } +
-        numberedMinutes.candidates(folded) { groups -> groups[1].toIntOrNull()?.takeIf { it > 0 } } +
-        numberedHours.candidates(folded) { groups ->
-            groups[1].toIntOrNull()?.takeIf { it > 0 }?.times(60)
-        } +
+        numberedMinutes.candidates(folded) { groups -> groups[1].minutes(1) } +
+        czechHours.candidates(folded) { groups -> groups[1].minutes(60) } +
+        englishHours.candidates(folded) { groups -> groups[1].minutes(60) } +
         writtenHours.candidates(folded) { groups -> englishNumbers[groups[1]]?.times(60) }
+
+/**
+ * This group's number as minutes, or null if it is not a length at all.
+ *
+ * Nothing longer than a day: a length is drawn as a block in the Day view, and a number that
+ * cannot fit in a day is a misread rather than a plan. The phrase then stays in the title, where
+ * Olda can see what was not understood.
+ */
+private fun String.minutes(perUnit: Int): Int? =
+    toIntOrNull()?.times(perUnit)?.takeIf { it > 0 && it <= 24 * 60 }
 
 private fun Regex.candidates(folded: String, read: (List<String>) -> Int?): List<Candidate> =
     findAll(folded).mapNotNull { match ->

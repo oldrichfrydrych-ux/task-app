@@ -63,6 +63,49 @@ class DurationPatternsTest {
         assertEquals("psat", parsed.title)
     }
 
+    /**
+     * The quantified spellings of the same phrase. Without these, `na 1 hodinu` matched on its own
+     * and left `a pul` stranded in the title — "psat a pul".
+     */
+    @Test
+    fun anHourAndAHalfCanBeWrittenWithTheOne() {
+        listOf("psat na 1 hodinu a pul", "psat na jednu hodinu a pul").forEach { line ->
+            val parsed = parse(line)
+            assertEquals(line, 90, parsed.durationMinutes)
+            assertEquals(line, "psat", parsed.title)
+        }
+    }
+
+    /**
+     * Only the 2-4 forms, which is all the spec's table lists. `na 5 hodin` and up take the
+     * genitive plural *hodin*, which is also how Czech says a clock time, so it is one of the
+     * vague ones Olda dropped — `ParserNegativeCasesTest` guards it.
+     */
+    @Test
+    fun onlyTheCzechFormsThatCannotMeanAClockTime() {
+        assertEquals(120, lengthOf("psat na 2 hodiny"))
+        assertEquals(240, lengthOf("psat na 4 hodiny"))
+        assertEquals(null, lengthOf("psat na 5 hodin"))
+        assertEquals(null, lengthOf("psat na 10 hodin"))
+    }
+
+    /** English has no such collision, so a digit and *hours* is a length at any size. */
+    @Test
+    fun englishHoursTakeAnyNumber() {
+        assertEquals(300, lengthOf("write for 5 hours"))
+        assertEquals(600, lengthOf("write for 10 hours"))
+    }
+
+    /** Nothing longer than a day: a block that cannot fit in one is a misread, not a plan. */
+    @Test
+    fun aLengthLongerThanADayIsNotALength() {
+        assertEquals(24 * 60, lengthOf("write for 24 hours"))
+        assertEquals(null, lengthOf("write for 25 hours"))
+        assertEquals(null, lengthOf("write for 99 hours"))
+        assertEquals(null, lengthOf("zavolat na 9999 minut"))
+        assertEquals("the phrase stays where he can see it", "write for 99 hours", parse("write for 99 hours").title)
+    }
+
     @Test
     fun minutesInEnglish() {
         assertEquals(45, lengthOf("call the office for 45 minutes"))

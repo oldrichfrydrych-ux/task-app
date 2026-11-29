@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import cz.olda.tasks.data.DaySections
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.day.busySpans
+import cz.olda.tasks.data.day.dayWindow
 import cz.olda.tasks.data.day.freeMinutes
 import cz.olda.tasks.data.TaskRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -44,9 +45,14 @@ data class TodayState(
      */
     val doneCount: Int = 0,
     /**
-     * How many of the day's planning hours nothing is booked in, or null before the first
-     * emission. Counted from every task dated to the day, done and repeating included: an hour
-     * spent this morning is gone whether or not it is ticked.
+     * How many minutes of the day's window nothing is booked in, or null before the first
+     * emission.
+     *
+     * The window is the grid's — 08:00 to 20:00, stretched by anything outside it — and **not the
+     * part of the day that is still to come**: this is the whole day's free time, morning
+     * included, which is what makes it agree with the grid's dashed slots. Counted from every task
+     * dated to the day, done and repeating included, since an hour spent this morning is gone
+     * whether or not it is ticked.
      */
     val freeMinutes: Int? = null,
     /**
@@ -96,6 +102,10 @@ class TodayViewModel(
                 // Free time is counted from the whole day, not from what is on screen.
                 repository.observeDayIncludingDone(shown),
             ) { sections, dots, doneCount, wholeDay ->
+                // The grid's window, stretched by anything outside the working hours, so a 06:00
+                // meeting is counted rather than ignored - and so half two's slots agree with it.
+                val spans = wholeDay.map { it.task }.busySpans()
+                val window = dayWindow(spans)
                 TodayState(
                     shownDay = shown,
                     isToday = shown == today,
@@ -103,7 +113,7 @@ class TodayViewModel(
                     dots = dots,
                     weekStart = weekStart,
                     doneCount = doneCount,
-                    freeMinutes = freeMinutes(wholeDay.map { it.task }.busySpans()),
+                    freeMinutes = freeMinutes(spans, window.startMinute, window.endMinute),
                     hideRepeats = hide,
                 )
             }
