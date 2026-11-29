@@ -3,11 +3,15 @@
     Auto Backup rules for Android 11 and older (API 30-).
     The task database is excluded on purpose: a live SQLite file copied while its
     write-ahead log is unmerged is not a safe backup and could restore as a corrupt
-    or stale database. Real backup and restore is Phase 6.
+    or stale database. Backing up is now in the app itself (Settings -> Backup), which is the supported way.
 -->
 <full-backup-content>
     <exclude domain="database" path="tasks.db" />
     <exclude domain="database" path="tasks.db-wal" />
     <exclude domain="database" path="tasks.db-shm" />
     <exclude domain="database" path="tasks.db-journal" />
+    <!-- And the staged restore: carried to a new phone, it would be swapped in on first
+         launch with no confirmation and no mention. -->
+    <exclude domain="database" path="tasks.db.restore" />
+    <exclude domain="database" path="tasks.db.previous" />
 </full-backup-content>

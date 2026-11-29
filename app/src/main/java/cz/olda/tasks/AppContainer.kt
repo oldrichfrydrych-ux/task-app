@@ -35,10 +35,22 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
     /** Backing up to a file Olda chose, and putting one back. */
     val databaseBackup: DatabaseBackup by lazy { DatabaseBackup(appContext, dbName) }
 
+    /** What a staged restore did when the database was opened, so Settings can say. */
+    enum class RestoreOnStart { None, Done, Refused }
+
+    /** Set while [database] is first built; read once the app is up. */
+    var restoreOnStart: RestoreOnStart = RestoreOnStart.None
+        private set
+
     val database: AppDatabase by lazy {
         // A restore staged before the last restart is swapped in **here**, before Room opens
         // anything — which is the whole reason a restore stages a file instead of replacing one.
-        databaseBackup.applyPendingRestore()
+        // What it did is remembered, so a restore that refused the file is not silent.
+        this.restoreOnStart = if (databaseBackup.hasPendingRestore()) {
+            if (databaseBackup.applyPendingRestore()) RestoreOnStart.Done else RestoreOnStart.Refused
+        } else {
+            RestoreOnStart.None
+        }
         Room.databaseBuilder(appContext, AppDatabase::class.java, dbName)
             .addCallback(AppDatabase.seedInbox(appContext.getString(R.string.inbox)))
             // Never fallbackToDestructiveMigration: Olda's tasks live only on this phone.

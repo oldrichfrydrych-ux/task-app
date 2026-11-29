@@ -25,8 +25,11 @@ sealed interface BackupCheck {
  * Whether [head] — a file's first [BACKUP_HEADER_BYTES] bytes, or fewer if it is shorter — is a
  * backup this app can restore.
  *
- * Pure, and deliberately the only place this is decided: by the time anything touches Olda's
- * files there is no judgement left to make, which is what keeps the file-handling code dull.
+ * Pure, and **the cheap first gate, not the whole judgement**. Sixty-four bytes can say "this is
+ * not a database at all"; they cannot say "this is a database that can actually be opened and is
+ * one of ours". A file truncated by a crash carries a verbatim header and a valid version, so
+ * anything about to replace his tasks must also open the file — see
+ * `cz.olda.tasks.platform.DatabaseBackup.looksRestorable`.
  *
  * An **older** version is usable because Room runs its migrations when it opens the database, and
  * those migrations are tested against his real data. A **later** one is refused by name rather
@@ -36,6 +39,11 @@ fun checkBackup(head: ByteArray, supportedSchemaVersion: Int): BackupCheck {
     if (head.size < BACKUP_HEADER_BYTES) return BackupCheck.NotADatabase
     if (!head.startsWith(SQLITE_MAGIC)) return BackupCheck.NotADatabase
     val found = schemaVersionOf(head) ?: return BackupCheck.NotADatabase
+    // Zero is not one of ours. Room always stamps its schema version, so a SQLite file reading 0
+    // belongs to some other app — and accepting one meant any database on the phone could be
+    // restored over his tasks, after which Room's `CREATE TABLE IF NOT EXISTS` would leave him
+    // looking at what seems to be a fresh install, with no error anywhere.
+    if (found == 0) return BackupCheck.NotADatabase
     if (found > supportedSchemaVersion) return BackupCheck.FromALaterVersion(found, supportedSchemaVersion)
     return BackupCheck.Usable
 }

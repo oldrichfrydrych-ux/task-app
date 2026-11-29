@@ -8,6 +8,7 @@ import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import cz.olda.tasks.AppContainer
+import cz.olda.tasks.R
 import cz.olda.tasks.TasksApplication
 import cz.olda.tasks.platform.SyncScheduling
 import cz.olda.tasks.platform.notificationsEnabled
@@ -54,6 +55,11 @@ object AppViewModelProvider {
                 lists = container().listRepository,
                 databaseBackup = container().databaseBackup,
                 database = container().database,
+                restoreOnStart = when (container().restoreOnStart) {
+                    AppContainer.RestoreOnStart.Done -> application.getString(R.string.restore_done)
+                    AppContainer.RestoreOnStart.Refused -> application.getString(R.string.restore_refused)
+                    AppContainer.RestoreOnStart.None -> null
+                },
                 onSyncNow = { SyncScheduling.enqueueNow(application) },
                 onSyncStop = { SyncScheduling.cancelAll(application) },
                 notificationsEnabled = { notificationsEnabled(application) },

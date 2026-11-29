@@ -88,6 +88,15 @@ class SettingsRepository(private val settingDao: SettingDao) {
 
         private const val SYNC_MARK_PREFIX = "sync.mark."
 
+        /**
+         * What the last restore did, written before the app restarts and read back after it.
+         *
+         * Without it a restore that refused the staged file is completely silent: Olda is told
+         * "Restoring. The app will restart.", the app restarts, nothing has changed, and nothing
+         * says why.
+         */
+        const val LAST_RESTORE = "backup.lastRestore"
+
         /** Where the colour for one priority lives. Mirrors `PriorityColors.keyFor`. */
         fun priorityColourKey(priority: Int) = "colour.priority.$priority"
 

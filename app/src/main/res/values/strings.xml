@@ -87,6 +87,8 @@
     <string name="backup_staged">Restoring. The app will restart.</string>
     <string name="backup_not_a_database">That file is not a backup from this app.</string>
     <string name="backup_too_new">That backup is from a later version of the app.</string>
+    <string name="restore_done">Restored from your backup.</string>
+    <string name="restore_refused">That backup could not be restored — it was damaged or not from this app. Nothing was changed.</string>
     <string name="backup_failed">Could not finish: %1$s</string>
     <string name="settings_colours">Colours</string>
     <string name="priority_number">Priority %1$d</string>

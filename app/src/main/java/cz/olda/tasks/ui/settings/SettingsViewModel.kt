@@ -66,6 +66,7 @@ class SettingsViewModel(
     private val lists: ListRepository,
     private val databaseBackup: DatabaseBackup,
     private val database: AppDatabase,
+    restoreOnStart: String? = null,
     private val onSyncNow: () -> Unit,
     private val onSyncStop: () -> Unit,
     private val notificationsEnabled: () -> Boolean,
@@ -73,7 +74,11 @@ class SettingsViewModel(
 
     private val enabled = MutableStateFlow(notificationsEnabled())
 
-    private val _backupMessage = MutableStateFlow<String?>(null)
+    /**
+     * Seeded with what a restore did while the app was starting, so one that refused the staged
+     * file says so rather than leaving Olda to wonder why nothing changed.
+     */
+    private val _backupMessage = MutableStateFlow(restoreOnStart)
 
     private val google = combine(
         settings.observeString(SettingsRepository.SYNC_ACCOUNT, default = null),

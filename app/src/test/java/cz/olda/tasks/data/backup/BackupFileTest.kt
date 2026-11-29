@@ -63,8 +63,19 @@ class BackupFileTest {
         assertNull(schemaVersionOf(ByteArray(10)))
     }
 
-    /** A database that has never had a version set reads as 0, which is older and so usable. */
+    /**
+     * **Version 0 is not one of ours.** Room always stamps its schema version, so a SQLite file
+     * reading 0 is some other app's — and accepting it was how any database on the phone could be
+     * restored over his tasks. Room would then run `CREATE TABLE IF NOT EXISTS` over it and he
+     * would be looking at what seems to be a fresh install, with no error anywhere.
+     *
+     * This test previously asserted the opposite, which is how the hole got in.
+     */
     @Test
-    fun aVersionOfZeroIsUsable() =
-        assertEquals(BackupCheck.Usable, checkBackup(head(0), supportedSchemaVersion = 4))
+    fun aVersionOfZeroIsNotOneOfOurs() =
+        assertEquals(BackupCheck.NotADatabase, checkBackup(head(0), supportedSchemaVersion = 4))
+
+    @Test
+    fun theFirstRealVersionIsStillUsable() =
+        assertEquals(BackupCheck.Usable, checkBackup(head(1), supportedSchemaVersion = 4))
 }

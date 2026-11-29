@@ -168,7 +168,34 @@ class DatabaseBackupTest {
 
         assertTrue("a stage must only write beside the database", backup.hasPendingRestore())
         assertEquals("the live database must be untouched", liveBefore, dbFile().readBytes().size)
-        assertTrue(repo.observeInList(inbox).let { true })
+        assertTrue("and still hold his task", titlesIn(dbFile()).contains("Zůstane tady"))
+    }
+
+    /**
+     * `PRAGMA wal_checkpoint(TRUNCATE)` reports `busy = 1` when it could not take the lock, which
+     * means the side file was **not** folded in — and a copy taken anyway is the spec's "quietly
+     * incomplete" backup, reported to him as a success. The pragma's answer has to be read, not
+     * merely the pragma run.
+     */
+    @Test
+    fun aCheckpointThatCouldNotRunIsAFailureAndNotASilentlyPartialBackup() = runBlocking {
+        repo.add("Zavolat zubaři", inbox, null, null, 4)
+        val target = scratch("busy.db")
+
+        val outcome = backup.writeTo(target.toUri(), db, checkpoint = { BusyCheckpoint })
+
+        assertTrue("a busy checkpoint must not be reported as a backup: $outcome", outcome is BackupOutcome.Failed)
+    }
+
+    @Test
+    fun theWrittenFileIsCheckedAgainstTheSizeThatWasWritten() = runBlocking {
+        repo.add("Zavolat zubaři", inbox, null, null, 4)
+        val target = scratch("short.db")
+
+        // A provider that accepts the bytes and stores fewer, which is what a cloud one can do.
+        val outcome = backup.writeTo(target.toUri(), db, afterWrite = { target.writeBytes(target.readBytes().copyOf(8192)) })
+
+        assertTrue("a short copy must not be reported as a backup: $outcome", outcome is BackupOutcome.Failed)
     }
 
     @Test
@@ -199,19 +226,116 @@ class DatabaseBackupTest {
      * that is not a database — truncated by a crash, or written by a run that died — must not be
      * swapped in, and the live database must still be there and still open.
      */
+    /**
+     * The shape a crash actually leaves. Kotlin's `copyTo` uses an 8192-byte buffer, so an
+     * interrupted stage is a **multiple of 8 kB** — never 20 bytes, and always carrying a verbatim
+     * SQLite header and a valid version. The first version of this test truncated to 20 bytes,
+     * which is the one length the header check catches and the one length a real crash cannot
+     * produce: it passed while leaving the live database wide open to being replaced by rubble.
+     */
     @Test
-    fun aTruncatedStagedFileIsNotSwappedInAndTheLiveDatabaseSurvives() = runBlocking {
+    fun aStagedFileTruncatedTheWayACrashLeavesItIsRefusedAndTheLiveDatabaseSurvives() = runBlocking {
         repo.add("Musí přežít", inbox, null, null, 4)
         val saved = scratch("saved.db")
         backup.writeTo(saved.toUri(), db)
         backup.stageRestore(saved.toUri())
         db.close()
-        // A crash part-way through writing the staged file.
-        File(dbFile().path + ".restore").writeBytes(ByteArray(20) { 0x00 })
+        val staged = File(dbFile().path + ".restore")
+        staged.writeBytes(saved.readBytes().copyOf(8192))
 
-        assertFalse("a staged file that is not a database must not be swapped in", backup.applyPendingRestore())
+        assertFalse("a half-written database must not be swapped in", backup.applyPendingRestore())
 
         assertTrue("and his data must still be there", titlesIn(dbFile()).contains("Musí přežít"))
+    }
+
+    @Test
+    fun aStagedFileTruncatedToTwentyBytesIsAlsoRefused() = runBlocking {
+        repo.add("Musí přežít", inbox, null, null, 4)
+        val saved = scratch("saved.db")
+        backup.writeTo(saved.toUri(), db)
+        backup.stageRestore(saved.toUri())
+        db.close()
+        File(dbFile().path + ".restore").writeBytes(ByteArray(20) { 0x00 })
+
+        assertFalse(backup.applyPendingRestore())
+        assertTrue(titlesIn(dbFile()).contains("Musí přežít"))
+    }
+
+    /**
+     * The restore picker offers every file on the phone, and `user_version` is 0 in essentially
+     * every SQLite file that is not Room's. Accepting one meant Room would run
+     * `CREATE TABLE IF NOT EXISTS` over a stranger's database and Olda would be looking at what
+     * seems to be a fresh install — his tasks gone, with no error anywhere.
+     */
+    @Test
+    fun someoneElsesDatabaseIsRefusedAndTheLiveDatabaseSurvives() = runBlocking {
+        repo.add("Musí přežít", inbox, null, null, 4)
+        val foreign = scratch("someone-else.db").also { file ->
+            android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(file, null).use { other ->
+                other.execSQL("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT)")
+                other.execSQL("INSERT INTO notes (body) VALUES ('not his')")
+            }
+        }
+
+        val outcome = backup.stageRestore(foreign.toUri())
+
+        assertEquals(BackupOutcome.Refused(BackupCheck.NotADatabase), outcome)
+        assertFalse("nothing may be staged", backup.hasPendingRestore())
+        // Closed first: titlesIn reads the main file, and the task above is still in the side one
+        // until something folds it in. Closing does that.
+        db.close()
+        assertTrue(titlesIn(dbFile()).contains("Musí přežít"))
+    }
+
+    /** Even if one gets staged some other way, the swap must still refuse it. */
+    @Test
+    fun someoneElsesDatabaseStagedDirectlyIsStillRefusedAtTheSwap() = runBlocking {
+        repo.add("Musí přežít", inbox, null, null, 4)
+        val saved = scratch("saved.db")
+        backup.writeTo(saved.toUri(), db)
+        backup.stageRestore(saved.toUri())
+        db.close()
+        val staged = File(dbFile().path + ".restore")
+        android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(staged, null).use { other ->
+            other.execSQL("DROP TABLE IF EXISTS room_master_table")
+        }
+
+        assertFalse("a database without Room's own table is not ours", backup.applyPendingRestore())
+        assertTrue(titlesIn(dbFile()).contains("Musí přežít"))
+    }
+
+    /** The swap must not leave a window in which there is no database at all. */
+    @Test
+    fun theStagedFileIsConsumedByTheSwapSoItCannotBeAppliedTwice() = runBlocking {
+        repo.add("V záloze", inbox, null, null, 4)
+        val saved = scratch("saved.db")
+        backup.writeTo(saved.toUri(), db)
+        backup.stageRestore(saved.toUri())
+        db.close()
+
+        assertTrue(backup.applyPendingRestore())
+
+        assertFalse("a second start must not restore again", backup.hasPendingRestore())
+        assertFalse(backup.applyPendingRestore())
+    }
+
+    // --- the stage's own lifecycle ---
+
+    /**
+     * He stages a backup, then picks a photo by mistake. The photo is refused — and the backup he
+     * staged a moment ago must not still be sitting there waiting to be applied at the next start,
+     * with no confirmation and no mention.
+     */
+    @Test
+    fun aRefusedFileClearsAnEarlierStageRatherThanLeavingItArmed() = runBlocking {
+        val saved = scratch("saved.db")
+        backup.writeTo(saved.toUri(), db)
+        backup.stageRestore(saved.toUri())
+        assertTrue(backup.hasPendingRestore())
+
+        backup.stageRestore(scratch("photo.jpg").apply { writeBytes(ByteArray(2000) { 0x7F }) }.toUri())
+
+        assertFalse("a refusal must disarm what was staged before it", backup.hasPendingRestore())
     }
 
     @Test
