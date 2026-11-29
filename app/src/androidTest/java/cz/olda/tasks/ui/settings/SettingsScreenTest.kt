@@ -201,6 +201,89 @@ class SettingsScreenTest {
         compose.onNodeWithTag("settings-google-error").assertDoesNotExist()
     }
 
+    // The backup section.
+
+    @Test
+    fun thereIsABackUpRowAndARestoreRow() {
+        google(SettingsState())
+
+        compose.onNodeWithTag("settings-back-up").assertExists()
+        compose.onNodeWithTag("settings-restore").assertExists()
+    }
+
+    /** Replacing everything on the phone is not something to do on one tap. */
+    @Test
+    fun theRestoreRowAsksBeforeReplacingAnything() {
+        var asked = false
+        compose.setContent {
+            AppTheme {
+                SettingsContent(
+                    state = SettingsState(),
+                    onOpenSystemSettings = {},
+                    onRestore = { asked = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("settings-restore").performClick()
+
+        assertEquals("a tap must not start a restore on its own", false, asked)
+        compose.onNodeWithTag("restore-confirm").assertExists()
+    }
+
+    @Test
+    fun confirmingTheRestoreReportsTheChoice() {
+        var asked = false
+        compose.setContent {
+            AppTheme {
+                SettingsContent(
+                    state = SettingsState(),
+                    onOpenSystemSettings = {},
+                    onRestore = { asked = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("settings-restore").performClick()
+        compose.onNodeWithTag("restore-confirm").performClick()
+
+        assertEquals(true, asked)
+    }
+
+    @Test
+    fun dismissingTheConfirmationChangesNothing() {
+        var asked = false
+        compose.setContent {
+            AppTheme {
+                SettingsContent(
+                    state = SettingsState(),
+                    onOpenSystemSettings = {},
+                    onRestore = { asked = true },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("settings-restore").performClick()
+        compose.onNodeWithTag("restore-dismiss").performClick()
+
+        assertEquals(false, asked)
+        compose.onNodeWithTag("restore-confirm").assertDoesNotExist()
+    }
+
+    @Test
+    fun whatTheLastBackupSaidIsShown() {
+        google(SettingsState(backupMessage = "Backed up, 102 kB"))
+
+        compose.onNodeWithTag("settings-backup-message").assertExists()
+    }
+
+    @Test
+    fun nothingIsShownBeforeAnyBackupHasBeenTaken() {
+        google(SettingsState())
+
+        compose.onNodeWithTag("settings-backup-message").assertDoesNotExist()
+    }
+
     /** Task 1's throwaway button, gone now that there is a real Google section. */
     @Test
     fun theTemporaryProveItButtonIsGone() {

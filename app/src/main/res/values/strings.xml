@@ -76,6 +76,18 @@
     <string name="delete_heading_keeps_tasks">The tasks under this heading are not deleted. They stay in the list, without a heading.</string>
 
     <!-- Colour picker and settings -->
+    <string name="settings_backup">Backup</string>
+    <string name="backup_why">Tags, priorities, groups and headings never reach Google. A backup is the only copy of them.</string>
+    <string name="back_up_now">Back up now</string>
+    <string name="restore_from_file">Restore from a file</string>
+    <string name="restore_title">Restore from a backup?</string>
+    <string name="restore_replaces_everything">Everything on this phone will be replaced by what is in the file. The app will restart.</string>
+    <string name="restore_pick_file">Pick a file</string>
+    <string name="backup_written">Backed up, %1$s</string>
+    <string name="backup_staged">Restoring. The app will restart.</string>
+    <string name="backup_not_a_database">That file is not a backup from this app.</string>
+    <string name="backup_too_new">That backup is from a later version of the app.</string>
+    <string name="backup_failed">Could not finish: %1$s</string>
     <string name="settings_colours">Colours</string>
     <string name="priority_number">Priority %1$d</string>
     <string name="color_picker_custom">Custom colour</string>

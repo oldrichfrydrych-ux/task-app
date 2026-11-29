@@ -3,11 +3,15 @@ package cz.olda.tasks.ui.settings
 import android.app.PendingIntent
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.net.Uri
+import cz.olda.tasks.data.AppDatabase
 import cz.olda.tasks.data.ListRepository
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.data.sync.SyncReset
 import cz.olda.tasks.platform.AuthResult
+import cz.olda.tasks.platform.BackupOutcome
+import cz.olda.tasks.platform.DatabaseBackup
 import cz.olda.tasks.platform.GoogleAuth
 import cz.olda.tasks.ui.theme.PriorityColors
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -39,6 +43,8 @@ data class SettingsState(
     val taskCount: Int = 0,
     val listCount: Int = 0,
     val priorityColors: PriorityColors = PriorityColors.Default,
+    /** What the last backup or restore said, or null before either has been tried. */
+    val backupMessage: String? = null,
 ) {
     val remindersBlocked: Boolean get() = asked && !notificationsEnabled
 
@@ -58,12 +64,16 @@ class SettingsViewModel(
     private val syncReset: SyncReset,
     private val tasks: TaskRepository,
     private val lists: ListRepository,
+    private val databaseBackup: DatabaseBackup,
+    private val database: AppDatabase,
     private val onSyncNow: () -> Unit,
     private val onSyncStop: () -> Unit,
     private val notificationsEnabled: () -> Boolean,
 ) : ViewModel() {
 
     private val enabled = MutableStateFlow(notificationsEnabled())
+
+    private val _backupMessage = MutableStateFlow<String?>(null)
 
     private val google = combine(
         settings.observeString(SettingsRepository.SYNC_ACCOUNT, default = null),
@@ -81,6 +91,11 @@ class SettingsViewModel(
         settings.observePriorityColour(3, PriorityColors.Default.p3),
     ) { p1, p2, p3 -> PriorityColors(p1, p2, p3) }
 
+    /** The colours and the last backup message together, so the state combine stays within five. */
+    private val coloursAndBackup = combine(priorityColors, _backupMessage) { colours, message ->
+        colours to message
+    }
+
     private val notifications = combine(
         settings.observeBoolean(SettingsRepository.NOTIFICATIONS_ASKED, default = false),
         enabled,
@@ -91,8 +106,8 @@ class SettingsViewModel(
         google,
         counts,
         lists.observeLists(),
-        priorityColors,
-    ) { (asked, isEnabled), (account, lastRun, error), taskCount, allLists, colours ->
+        coloursAndBackup,
+    ) { (asked, isEnabled), (account, lastRun, error), taskCount, allLists, (colours, backupMessage) ->
         SettingsState(
             asked = asked,
             notificationsEnabled = isEnabled,
@@ -105,8 +120,34 @@ class SettingsViewModel(
             taskCount = taskCount,
             listCount = allLists.size,
             priorityColors = colours,
+            backupMessage = backupMessage,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
+
+    /** True once a restore is staged, so the screen can restart the app and let the swap run. */
+    private val _restartForRestore = MutableStateFlow(false)
+    val restartForRestore: StateFlow<Boolean> = _restartForRestore
+
+    /**
+     * Writes the whole database to [target].
+     *
+     * A null target is Olda cancelling the file picker, which is not a file and must change
+     * nothing — not even the message.
+     */
+    fun backUp(target: Uri?, describe: (BackupOutcome) -> String) {
+        if (target == null) return
+        viewModelScope.launch { _backupMessage.value = describe(databaseBackup.writeTo(target, database)) }
+    }
+
+    /** Judges [source] and stages it. Nothing of his is touched until the next start. */
+    fun stageRestore(source: Uri?, describe: (BackupOutcome) -> String) {
+        if (source == null) return
+        viewModelScope.launch {
+            val outcome = databaseBackup.stageRestore(source)
+            _backupMessage.value = describe(outcome)
+            if (outcome is BackupOutcome.Staged) _restartForRestore.value = true
+        }
+    }
 
     /** Remembers the colour Olda picked for a priority; every task row follows at once. */
     fun setPriorityColour(priority: Int, hex: String) {

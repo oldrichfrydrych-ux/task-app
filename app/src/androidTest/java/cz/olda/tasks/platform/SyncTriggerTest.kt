@@ -63,11 +63,17 @@ class SyncTriggerTest {
         SyncTrigger(scope, db.taskDao(), db.listDao()) { asks.incrementAndGet() }.start()
     }
 
-    /** Waits for the count to reach [target], or gives up — a flow arrives when Room says so. */
+    /**
+     * Waits for the count to reach [target], or gives up — a flow arrives when Room says so.
+     *
+     * Five seconds, not two: at two it failed twice in full-suite runs and passed every time on
+     * its own, which is a test crying wolf rather than a product that breaks under load. A test
+     * that fails for being impatient costs more than it is worth.
+     */
     private suspend fun waitForAsks(target: Int): Int {
-        repeat(50) {
+        repeat(100) {
             if (asks.get() >= target) return asks.get()
-            delay(40)
+            delay(50)
         }
         return asks.get()
     }

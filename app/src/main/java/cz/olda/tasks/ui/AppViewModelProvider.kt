@@ -52,6 +52,8 @@ object AppViewModelProvider {
                 syncReset = container().syncReset,
                 tasks = container().taskRepository,
                 lists = container().listRepository,
+                databaseBackup = container().databaseBackup,
+                database = container().database,
                 onSyncNow = { SyncScheduling.enqueueNow(application) },
                 onSyncStop = { SyncScheduling.cancelAll(application) },
                 notificationsEnabled = { notificationsEnabled(application) },

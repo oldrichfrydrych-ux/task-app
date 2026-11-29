@@ -17,10 +17,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,7 +43,12 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.olda.tasks.R
+import cz.olda.tasks.data.backup.BackupCheck
+import cz.olda.tasks.platform.BackupOutcome
 import cz.olda.tasks.platform.openNotificationSettings
+import cz.olda.tasks.platform.restartApp
+import cz.olda.tasks.platform.suggestedBackupName
+import java.time.LocalDate
 import cz.olda.tasks.ui.components.ColorPicker
 import cz.olda.tasks.ui.theme.parseHex
 import cz.olda.tasks.ui.theme.priorityShade
@@ -61,6 +68,21 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
     val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
         viewModel.signIn { }
     }
+    val restart by viewModel.restartForRestore.collectAsStateWithLifecycle()
+    val describe = describeBackupOutcome()
+
+    // Both pickers hand back null when he cancels, and a null is not a file: the ViewModel
+    // returns without touching anything, message included.
+    val backUpPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { target -> viewModel.backUp(target, describe) }
+    val restorePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { source ->
+        viewModel.stageRestore(source, describe)
+    }
+
+    // The swap itself happens in AppContainer, before Room opens anything, so all this has to do
+    // is end the process that is holding the database open.
+    LaunchedEffect(restart) { if (restart) restartApp(context) }
     SettingsContent(
         state = state,
         onOpenSystemSettings = { openNotificationSettings(context) },
@@ -71,9 +93,36 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
         },
         onSignOut = viewModel::signOut,
         onPickPriorityColour = viewModel::setPriorityColour,
+        onBackUp = { backUpPicker.launch(suggestedBackupName(LocalDate.now())) },
+        onRestore = { restorePicker.launch(arrayOf("*/*")) },
         modifier = modifier,
     )
 }
+
+/** Turns what the backup code did into something Olda can read. */
+@Composable
+private fun describeBackupOutcome(): (BackupOutcome) -> String {
+    val written = stringResource(R.string.backup_written, "%s")
+    val staged = stringResource(R.string.backup_staged)
+    val notADatabase = stringResource(R.string.backup_not_a_database)
+    val tooNew = stringResource(R.string.backup_too_new)
+    val failed = stringResource(R.string.backup_failed, "%s")
+    return { outcome ->
+        when (outcome) {
+            is BackupOutcome.Written -> written.format(formatSize(outcome.bytes))
+            is BackupOutcome.Staged -> staged
+            is BackupOutcome.Refused -> when (outcome.reason) {
+                is BackupCheck.FromALaterVersion -> tooNew
+                else -> notADatabase
+            }
+            is BackupOutcome.Failed -> failed.format(outcome.message)
+        }
+    }
+}
+
+/** Sizes as Olda would say them: "102 kB", not "104857". */
+private fun formatSize(bytes: Long): String =
+    if (bytes < 1024) "$bytes B" else "${bytes / 1024} kB"
 
 @Composable
 internal fun SettingsContent(
@@ -82,8 +131,11 @@ internal fun SettingsContent(
     onSignIn: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onPickPriorityColour: (Int, String) -> Unit = { _, _ -> },
+    onBackUp: () -> Unit = {},
+    onRestore: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    var confirmingRestore by rememberSaveable { mutableStateOf(false) }
     // Which priority's colour is open for editing, or null when none is. One at a time, because
     // three pickers stacked would be a very long screen.
     var editing by rememberSaveable { mutableStateOf<Int?>(null) }
@@ -98,6 +150,32 @@ internal fun SettingsContent(
         if (state.remindersBlocked) RemindersBlocked(onOpenSystemSettings)
 
         GoogleSection(state = state, onSignIn = onSignIn, onSignOut = onSignOut)
+
+        BackupSection(
+            message = state.backupMessage,
+            onBackUp = onBackUp,
+            onRestore = { confirmingRestore = true },
+        )
+
+        if (confirmingRestore) {
+            AlertDialog(
+                onDismissRequest = { confirmingRestore = false },
+                title = { Text(stringResource(R.string.restore_title)) },
+                text = { Text(stringResource(R.string.restore_replaces_everything)) },
+                confirmButton = {
+                    TextButton(
+                        onClick = { confirmingRestore = false; onRestore() },
+                        modifier = Modifier.testTag("restore-confirm"),
+                    ) { Text(stringResource(R.string.restore_pick_file)) }
+                },
+                dismissButton = {
+                    TextButton(
+                        onClick = { confirmingRestore = false },
+                        modifier = Modifier.testTag("restore-dismiss"),
+                    ) { Text(stringResource(R.string.cancel)) }
+                },
+            )
+        }
 
         Text(stringResource(R.string.settings_colours), style = MaterialTheme.typography.titleMedium)
         (1..3).forEach { priority ->
@@ -158,6 +236,48 @@ private fun PriorityColourRow(
                 onPick = onPick,
                 modifier = Modifier.testTag("priority-picker-$priority"),
             )
+        }
+    }
+}
+
+/**
+ * Backing up, and putting a backup back.
+ *
+ * The restore row only opens a question. Replacing everything on the phone is the one genuinely
+ * destructive thing this app can do, and it is not something to do on one tap.
+ */
+@Composable
+private fun BackupSection(message: String?, onBackUp: () -> Unit, onRestore: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth().testTag("settings-backup"),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(stringResource(R.string.settings_backup), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(R.string.backup_why),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            message?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.testTag("settings-backup-message"),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(onClick = onBackUp, modifier = Modifier.testTag("settings-back-up")) {
+                    Text(stringResource(R.string.back_up_now))
+                }
+                OutlinedButton(onClick = onRestore, modifier = Modifier.testTag("settings-restore")) {
+                    Text(stringResource(R.string.restore_from_file))
+                }
+            }
         }
     }
 }
