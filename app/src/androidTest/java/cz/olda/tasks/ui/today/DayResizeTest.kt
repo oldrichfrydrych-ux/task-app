@@ -193,6 +193,10 @@ class DayResizeTest {
             val now = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
             (now.bottom - now.top) == (before.bottom - before.top)
         }
+        // And letting go afterwards still writes nothing - the half that matters, since the
+        // finger is usually still down when Back is pressed.
+        rule.onNodeWithTag("grid-block-$id-resize").performTouchInput { up() }
+        rule.waitForIdle()
         assertEquals("and nothing was written", 60, task(id)!!.durationMinutes)
     }
 

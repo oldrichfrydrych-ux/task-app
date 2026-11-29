@@ -2,7 +2,10 @@ package cz.olda.tasks.ui.today.day
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -36,6 +39,7 @@ fun Modifier.liftable(
     val haptics = LocalHapticFeedback.current
     val origin = remember(id) { FloatArray(2) }
     val thumb = remember(id) { FloatArray(2) }
+    var moved by remember(id) { mutableStateOf(false) }
 
     return this
         .onGloballyPositioned { coordinates ->
@@ -46,6 +50,7 @@ fun Modifier.liftable(
         .pointerInput(id) {
             detectDragGesturesAfterLongPress(
                 onDragStart = { local ->
+                    moved = false
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                     thumb[0] = origin[0] + local.x
                     thumb[1] = origin[1] + local.y
@@ -56,6 +61,7 @@ fun Modifier.liftable(
                 onDrag = { _, delta: Offset ->
                     thumb[0] += delta.x
                     thumb[1] += delta.y
+                    moved = true
                     // Only the thing in the air moves the shared position; a second finger that
                     // was refused a lift would otherwise drag the first one around.
                     if (drag.liftedTaskId == id) drag.moveTo(thumb[0], thumb[1])
@@ -63,10 +69,15 @@ fun Modifier.liftable(
                 onDragEnd = {
                     // Only the thing actually in the air is written: a second finger that was
                     // refused a lift must not write this one to its position.
+                    //
+                    // And **a press that never moved writes nothing**. The thumb is still over
+                    // the block it started on, so there is a perfectly good minute to drop at —
+                    // but he pressed, thought better of dragging, and let go. Writing it moved a
+                    // task that started at 10:07 to 10:05 and said "Moved to 10:05" about it.
                     val mine = drag.liftedTaskId == id
                     val minute = drag.droppedMinute()
                     if (mine) drag.abandon()
-                    if (mine && minute != null) onDrop(id, minute)
+                    if (mine && moved && minute != null) onDrop(id, minute)
                 },
                 onDragCancel = { if (drag.liftedTaskId == id) drag.abandon() },
             )

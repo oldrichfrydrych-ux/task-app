@@ -68,6 +68,9 @@ fun AnytimeStrip(
                     } else {
                         Modifier
                     },
+                    // The same guard the grid.s blocks have: a long press he thought better of
+                    // must not open the task on release.
+                    onLifted = { id -> drag?.consumeLift(id) == true },
                 )
             }
         }
@@ -80,6 +83,7 @@ private fun AnytimeChip(
     onOpenTask: (Long) -> Unit,
     liftModifier: Modifier = Modifier,
     lifted: Boolean = false,
+    onLifted: (Long) -> Boolean = { false },
 ) {
     val task = row.task
     val colour = parseHex(row.listColorHex) ?: MaterialTheme.colorScheme.primary
@@ -99,7 +103,7 @@ private fun AnytimeChip(
             .clip(RoundedCornerShape(50))
             .background(colour.copy(alpha = 0.12f))
             .border(1.dp, colour.copy(alpha = 0.5f), RoundedCornerShape(50))
-            .clickable { onOpenTask(task.id) }
+            .clickable { if (!onLifted(task.id)) onOpenTask(task.id) }
             .padding(horizontal = 12.dp, vertical = 6.dp)
             .testTag(if (lifted) "anytime-chip-${task.id}-lifted" else "anytime-chip-${task.id}"),
     )

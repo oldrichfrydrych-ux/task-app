@@ -96,6 +96,37 @@ class DayDragStateTest {
         assertEquals(7L, drag.resizingTaskId)
     }
 
+    /**
+     * A gesture that moved can never also be a tap, so the guard that stops an abandoned long
+     * press opening the task must let go the moment the finger does move. It used to be cleared
+     * only by the tap it suppressed, so the **next** tap on that block — after a perfectly normal
+     * drag — was swallowed and nothing happened.
+     */
+    @Test fun movingClearsTheGuardOnTheNextTap() {
+        val drag = lifted(id = 1L)
+
+        drag.moveTo(10f, 40f)
+        drag.abandon()
+
+        assertFalse("a tap after a drag that moved must get through", drag.consumeLift(1L))
+    }
+
+    @Test fun aLongPressThatWentNowhereStillSuppressesItsTap() {
+        val drag = lifted(id = 1L)
+
+        drag.abandon()
+
+        assertTrue(drag.consumeLift(1L))
+        assertFalse("and only once", drag.consumeLift(1L))
+    }
+
+    @Test fun aTapOnAnotherBlockIsNeverSuppressed() {
+        val drag = lifted(id = 1L)
+        drag.abandon()
+
+        assertFalse(drag.consumeLift(2L))
+    }
+
     @Test fun aResizeCanStartOnceTheLiftIsOver() {
         val drag = lifted(id = 1L)
         drag.abandon()

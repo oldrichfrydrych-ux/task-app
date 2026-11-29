@@ -73,6 +73,11 @@ class ParserNegativeCasesTest {
             "zapsat se na 1 hodinu",
             // The abbreviation and the decimals need `na` in front to be a length at all.
             "objednat 2 h masáž",
+            // Written Czech says a clock time with `h` too, so the abbreviation is bound to the
+            // same 2-4 as the spelled-out form.
+            "Objednat se na 10 h",
+            "Sraz na 18 h",
+            "Schůzka na 14 h",
             "koupit 1,5 kg mouky",
             "přečíst 2 a půl kapitoly",
         ).forEach { line ->

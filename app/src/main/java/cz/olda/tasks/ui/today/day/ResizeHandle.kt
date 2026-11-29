@@ -78,7 +78,6 @@ fun ResizeHandle(
     // it. The edge moves *with* the finger instead, from wherever it really was.
     var originTop by remember(block.id) { mutableFloatStateOf(0f) }
     var originBottom by remember(block.id) { mutableFloatStateOf(0f) }
-    var anchorTop by remember(block.id) { mutableFloatStateOf(0f) }
     var grabToEdge by remember(block.id) { mutableFloatStateOf(0f) }
     var edgeY by remember(block.id) { mutableFloatStateOf(0f) }
 
@@ -99,15 +98,16 @@ fun ResizeHandle(
                     onDragStart = { local ->
                         // Refused while anything else is in the air; then the edge is where it is.
                         if (!drag.startResize(block.id)) return@detectDragGestures
-                        // **Snapshotted, not read live.** The handle follows the previewed edge,
-                        // so its own position moves during the drag; reading it live would feed
-                        // each report back into the next one.
-                        anchorTop = originTop
                         grabToEdge = originBottom - (originTop + local.y)
                         edgeY = originBottom
                     },
                     onDrag = { change, _ ->
-                        edgeY = anchorTop + change.position.y + grabToEdge
+                        // `originTop` is read **live**, not snapshotted: `onGloballyPositioned`
+                        // updates it in the same layout pass that would move this node, so
+                        // `originTop + position.y` is the finger.s root Y whatever happens to the
+                        // node. A frozen base subtracts the node.s own displacement from the
+                        // finger and makes the edge lag - which it did, badly.
+                        edgeY = originTop + change.position.y + grabToEdge
                         // The block follows the edge as it moves, rather than jumping on release.
                         drag.minuteAtRoot(edgeY)?.let { minute ->
                             drag.previewResize(block.id, lengthFromDrag(block.startMinute, minute))
@@ -115,8 +115,6 @@ fun ResizeHandle(
                     },
                     onDragEnd = {
                         // Only what was previewed is written, and only if this gesture owns it.
-                        // A release the grid cannot place — outside it, or before it was measured
-                        // — leaves nothing to write, which is what makes abandoning work.
                         drag.endResize(block.id)?.let { length -> onResize(block.id, length) }
                     },
                     onDragCancel = { drag.abandonResize() },

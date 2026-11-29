@@ -83,13 +83,15 @@ private val czechHours = wordPattern("na\\s+([234])\\s*hodiny")
 private val englishHours = wordPattern("for\\s+(\\d{1,2})\\s*(?:hours|hour|hrs|hr|h)")
 
 /**
- * `na 2 h`, the abbreviation.
+ * `na 2 h`, the abbreviation — **bound to 2, 3 and 4 exactly like the spelled-out form**.
  *
- * Safe where the spelled-out `na 5 hodin` is not: `h` is never how Czech writes a clock time after
- * *na*, and `TimePatterns` only reads `15h` as a time after `v`, `ve` or `at`. The number is bound
- * by the day ceiling like every other, so `na 25 h` is not a length.
+ * An earlier version took any number, on the reasoning that `h` is never how Czech writes a clock
+ * time after *na*. It is: `Objednat se na 10 h`, `Sraz na 18 h` and `Schůzka na 14 h` are all
+ * ordinary written Czech, and that version turned the first into the task "Objednat se" with a
+ * ten-hour block — word for word the harm `na 10 hodin` is barred for. The day ceiling cannot
+ * help, because every hour of the clock is under it.
  */
-private val czechHoursAbbreviated = wordPattern("na\\s+(\\d{1,2})\\s*h")
+private val czechHoursAbbreviated = wordPattern("na\\s+([234])\\s*h")
 
 /** English only: `for an hour`, `for two hours`. Czech needs a digit or *pul*. */
 private val writtenHours =
@@ -101,10 +103,12 @@ private val writtenHours =
  * pul` keeps both the clock and the length.
  */
 internal fun durationCandidates(folded: String): List<Candidate> =
-    // Longest first. Resolution keeps the longest match at a given start, but the order here is
-    // what stops a shorter form winning at a *different* start — `na 2 h` inside `na 2 hodiny`.
+    // Longest first, which reads well but carries no weight: `resolve` sorts by start then by
+    // length, so list order only breaks a tie between two candidates with the *same* start and
+    // length, and no two families here can produce one. What actually stops `na 2 h` matching
+    // inside `na 2 hodiny` is `wordPattern`.s trailing boundary, which rejects it at the `o`.
     hourAndAHalf.candidates(folded) { 90 } +
-        numberAndAHalfHours.candidates(folded) { groups -> groups[1].minutes(60)?.plus(30) } +
+        numberAndAHalfHours.candidates(folded) { groups -> groups[1].halfPastHours() } +
         czechDecimalHours.candidates(folded) { groups -> decimalHours(groups[1], groups[2]) } +
         englishDecimalHours.candidates(folded) { groups -> decimalHours(groups[1], groups[2]) } +
         halfAnHour.candidates(folded) { 30 } +
@@ -148,3 +152,12 @@ private fun Regex.candidates(folded: String, read: (List<String>) -> Int?): List
             durationMinutes = minutes,
         )
     }.toList()
+
+/**
+ * This group's number as that many hours and a half.
+ *
+ * The ceiling is applied **after** the half is added, not before: `na 24 a pul hodiny` is a day
+ * and a half, and checking the 24 on its own let it through at 1470 minutes.
+ */
+private fun String.halfPastHours(): Int? =
+    toIntOrNull()?.let { it * 60 + 30 }?.takeIf { it > 0 && it <= 24 * 60 }

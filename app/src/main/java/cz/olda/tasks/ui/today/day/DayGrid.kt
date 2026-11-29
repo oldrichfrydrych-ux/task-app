@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import cz.olda.tasks.data.day.BLOCK_FLOOR_MINUTES
 import cz.olda.tasks.data.day.DayWindow
 import cz.olda.tasks.data.day.FreeSlot
 import cz.olda.tasks.ui.components.formatMinuteOfDay
@@ -133,11 +134,13 @@ fun DayGrid(
                     val lifted = drag?.liftedTaskId == block.id
                     // While its edge is being dragged the block is drawn at the length it would
                     // get if let go now, so the picture and the number agree before the write.
-                    val drawnEnd = if (drag?.resizingTaskId == block.id) {
-                        block.startMinute + (drag.previewLengthMinutes ?: 0)
-                    } else {
-                        block.drawnEndMinute
-                    }
+                    // The preview is floored like any other block: without it, shrinking one
+                    // collapsed it to a hairline mid-drag and it popped back on release - the
+                    // jump the preview exists to remove, in the other direction.
+                    val drawnEnd = drag?.previewLengthMinutes
+                        ?.takeIf { drag.resizingTaskId == block.id }
+                        ?.let { block.startMinute + maxOf(it, BLOCK_FLOOR_MINUTES) }
+                        ?: block.drawnEndMinute
                     val tall = window.heightOf(block.drawnStartMinute, drawnEnd, hourHeight)
                     Box(
                         modifier = Modifier
@@ -188,13 +191,14 @@ fun DayGrid(
                     rows.forEach { row ->
                         val block = row.block
                         if (drag.liftedTaskId == block.id) return@forEach
-                        // The handle rides the previewed edge, so it stays on the block it moves.
-                        val handleEnd = if (drag.resizingTaskId == block.id) {
-                            block.startMinute + (drag.previewLengthMinutes ?: 0)
-                        } else {
-                            block.drawnEndMinute
-                        }
-                        val tall = window.heightOf(block.drawnStartMinute, handleEnd, hourHeight)
+                        // **The handle stays where it was while it is being dragged**, even though
+                        // the block grows under it. It cannot ride the previewed edge: the
+                        // gesture reads the pointer's position *relative to this node*, so a
+                        // handle that moved would shift the frame its own reports are measured
+                        // in, and the edge would lag further behind the finger the further it
+                        // went — a three-hour drag came out as 100 minutes. The block previewing
+                        // is the feedback that matters; the handle is only the grip.
+                        val tall = window.heightOf(block.drawnStartMinute, block.drawnEndMinute, hourHeight)
                         Box(
                             modifier = Modifier
                                 .offset(

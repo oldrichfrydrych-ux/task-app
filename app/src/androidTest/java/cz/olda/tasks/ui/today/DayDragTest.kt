@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.lifecycle.viewModelScope
@@ -340,7 +341,10 @@ class DayDragTest {
         val block = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
         // From the block's **centre**, which is where the press lands — not from its left edge.
         val centreX = (block.left + block.right) / 2f
-        val leftwards = with(rule.density) { (ruler.left - centreX).toPx() } - 8f
+        // Onto the hour labels themselves, not past them: the ruler is 26dp wide, so aim at its
+        // middle. Landing left of it would only re-prove "a drop outside the grid".
+        val ontoRuler = ruler.left + 13.dp
+        val leftwards = with(rule.density) { (ontoRuler - centreX).toPx() }
 
         rule.onNodeWithTag("grid-block-$id").performTouchInput {
             down(center)

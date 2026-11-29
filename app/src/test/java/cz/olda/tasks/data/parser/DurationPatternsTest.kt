@@ -96,12 +96,21 @@ class DurationPatternsTest {
         assertEquals(600, lengthOf("write for 10 hours"))
     }
 
+    /**
+     * **Only 2, 3 and 4, exactly like the spelled-out form.** Written Czech says a clock time this
+     * way too — `Objednat se na 10 h`, `Sraz na 18 h` — so an abbreviation that took any number
+     * would eat the same words `na 10 hodin` was barred for eating.
+     */
     @Test
     fun theHourAbbreviation() {
         assertEquals(120, lengthOf("psat na 2 h"))
         assertEquals(120, lengthOf("psat na 2h"))
         assertEquals(180, lengthOf("psat na 3 h"))
+        assertEquals(240, lengthOf("psat na 4 h"))
         assertEquals("no quantity, so not a length", null, lengthOf("psat na h"))
+        assertEquals("a clock time, not a length", null, lengthOf("objednat se na 10 h"))
+        assertEquals("nor this one", null, lengthOf("sraz na 18 h"))
+        assertEquals("nor one o'clock", null, lengthOf("zavolat na 1 h"))
     }
 
     @Test

@@ -50,6 +50,7 @@ class ViewMorphTest {
     private lateinit var settings: SettingsRepository
     private var work = 0L
     private var shown: TodayViewModel? = null
+    private var opened: Long? = null
     private val host = SnackbarHostState()
 
     private val zone = ZoneId.of("Europe/Prague")
@@ -83,7 +84,11 @@ class ViewMorphTest {
                 ) {
                     Scaffold(snackbarHost = { SnackbarHost(snackbars) }) { padding ->
                         Box(Modifier.padding(padding)) {
-                            TodayScreen(viewModel = viewModel, onOpenTask = {}, now = LocalTime.of(14, 10))
+                            TodayScreen(
+                                viewModel = viewModel,
+                                onOpenTask = { opened = it },
+                                now = LocalTime.of(14, 10),
+                            )
                         }
                     }
                 }
@@ -149,6 +154,27 @@ class ViewMorphTest {
 
         awaitTag("day-grid")
         gone("today-rail")
+    }
+
+    /**
+     * The plan asked for this one and it was missed. A body fading in is drawn at a low alpha but
+     * is otherwise an ordinary, tappable thing — so without a gate a tap during the switch lands
+     * on a view the eye has not been given time to read.
+     */
+    @Test fun theArrivingBodyDoesNotTakeTapsWhileItIsInvisible() {
+        val id = runBlocking { repo.add("Porada", work, today, 10 * 60, 4, durationMinutes = 60) }
+        show()
+        awaitTag("task-$id")
+        rule.mainClock.autoAdvance = false
+
+        rule.onNodeWithTag("view-day").performClick()
+        // One frame in: the grid is composed but still fading.
+        rule.mainClock.advanceTimeBy(16L)
+        runCatching { rule.onNodeWithTag("grid-block-$id").performClick() }
+
+        rule.mainClock.autoAdvance = true
+        awaitTag("day-grid")
+        assertTrue("a tap during the fade opened the task", opened == null)
     }
 
     @Test fun switchingTwiceQuicklyLandsOnTheSecondChoice() {

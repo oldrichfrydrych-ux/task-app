@@ -102,6 +102,10 @@ class DayDragState {
     fun moveTo(rootX: Float, rootY: Float) {
         thumbX = rootX
         thumbY = rootY
+        // A gesture that moved can never also be a tap, so the guard below lets go here. Left to
+        // be cleared by the tap it suppresses, it swallowed the *next* tap on that block instead:
+        // move a block, then try to open it, and nothing happened until the second try.
+        justLifted = null
     }
 
     /** Puts the block back where it was. Nothing was written, so there is nothing to undo. */
