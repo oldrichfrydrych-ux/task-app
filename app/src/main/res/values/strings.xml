@@ -37,6 +37,10 @@
     <string name="grid_block_label">%1$s · %2$s</string>
     <!-- "10:30–11:30", with an en dash. %1$s is the start, %2$s the end. -->
     <string name="grid_block_range">%1$s–%2$s</string>
+    <!-- A dashed free slot. %1$s is how long it is, like "2 h 30". -->
+    <string name="grid_slot_label">Free · %1$s</string>
+    <string name="grid_slot_drop">drop a task here</string>
+    <string name="grid_anytime">Anytime · drag into free time</string>
     <string name="glance_done">%1$d of %2$d done</string>
     <!-- The right-hand half of the glance line. %1$s is a length like "2 h 30" or "45 min". -->
     <string name="glance_free">%1$s free</string>

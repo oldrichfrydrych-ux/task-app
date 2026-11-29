@@ -33,7 +33,9 @@ import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.day.DAY_END_MINUTE
 import cz.olda.tasks.data.day.DAY_START_MINUTE
 import cz.olda.tasks.data.day.DayWindow
+import cz.olda.tasks.ui.today.day.AnytimeStrip
 import cz.olda.tasks.ui.today.day.DayGrid
+import cz.olda.tasks.ui.today.day.OverdueBanner
 import cz.olda.tasks.ui.components.EmptyStateText
 import cz.olda.tasks.ui.components.RailCentre
 import cz.olda.tasks.ui.components.ScreenHeader
@@ -179,7 +181,19 @@ fun TodayContent(
         }
 
         if (state.dayShown) {
-            Box(modifier = Modifier.padding(horizontal = SideMargin).padding(top = 10.dp)) {
+            Column(
+                modifier = Modifier.padding(horizontal = SideMargin).padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // Above the grid, because an overdue task has no place on today's clock — and
+                // burying it is what the Phase 3 hide-repeats work was careful not to do.
+                if (state.isToday) {
+                    OverdueBanner(
+                        tasks = sections.overdue,
+                        onOpenTask = onOpenTask,
+                        onToggleDone = onToggleDone,
+                    )
+                }
                 DayGrid(
                     window = state.dayLayout?.window ?: DayWindow(DAY_START_MINUTE, DAY_END_MINUTE),
                     rows = state.dayRows,
@@ -189,6 +203,9 @@ fun TodayContent(
                     nowMinute = if (state.isToday) nowMinute else null,
                     onOpenTask = onOpenTask,
                 )
+                // The strip he drags *from*: this day's untimed tasks, which is the List view's
+                // own Anytime section and not every undated task in the app.
+                AnytimeStrip(tasks = sections.anytime, onOpenTask = onOpenTask)
             }
         } else {
             Box(modifier = Modifier.padding(horizontal = SideMargin).padding(top = 10.dp)) {

@@ -1,0 +1,81 @@
+package cz.olda.tasks.ui.today.day
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import cz.olda.tasks.R
+import cz.olda.tasks.data.TaskWithList
+import cz.olda.tasks.ui.theme.parseHex
+
+/**
+ * The day's untimed tasks, as chips in their list's colour, under the grid.
+ *
+ * **"Untimed", not "undated".** These are tasks dated to this day that have no time yet — which is
+ * exactly the List view's own Anytime section. Every undated task in the app would put rows in the
+ * Day view that the List view does not show, and would pour most of the Inbox into a strip with no
+ * natural end.
+ *
+ * This strip is the source: it is what he drags *from* to schedule something, which is why it
+ * wraps rather than scrolling sideways — a drag source you have to scroll to first is a bad one.
+ */
+@Composable
+fun AnytimeStrip(
+    tasks: List<TaskWithList>,
+    onOpenTask: (Long) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (tasks.isEmpty()) return
+
+    Column(modifier = modifier.testTag("anytime-strip"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = stringResource(R.string.grid_anytime),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            tasks.forEach { row -> AnytimeChip(row = row, onOpenTask = onOpenTask) }
+        }
+    }
+}
+
+@Composable
+private fun AnytimeChip(row: TaskWithList, onOpenTask: (Long) -> Unit) {
+    val task = row.task
+    val colour = parseHex(row.listColorHex) ?: MaterialTheme.colorScheme.primary
+
+    Text(
+        text = task.title,
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurface.copy(alpha = if (task.done) 0.55f else 1f),
+        textDecoration = if (task.done) TextDecoration.LineThrough else null,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(colour.copy(alpha = 0.12f))
+            .border(1.dp, colour.copy(alpha = 0.5f), RoundedCornerShape(50))
+            .clickable { onOpenTask(task.id) }
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .testTag("anytime-chip-${task.id}"),
+    )
+}

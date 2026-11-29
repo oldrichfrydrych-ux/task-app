@@ -68,7 +68,17 @@ fun DayGrid(
         ) {
             val lane = maxWidth
 
-            // The dashed slots are drawn here too, from the same `slots`; that is the next task.
+            // Behind the blocks, which cannot overlap them anyway: the layout cuts the slots from
+            // the drawn ranges, so no dashed "drop a task here" can ever sit under a block.
+            slots.forEach { slot ->
+                FreeSlotBand(
+                    slot = slot,
+                    modifier = Modifier
+                        .offset(y = window.offsetOf(slot.startMinute))
+                        .height(window.heightOf(slot.startMinute, slot.endMinute))
+                        .fillMaxWidth(),
+                )
+            }
 
             rows.forEach { row ->
                 val block = row.block
