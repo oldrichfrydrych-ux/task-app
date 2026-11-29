@@ -31,6 +31,13 @@ data class DaySections(
     val hiddenRepeats: List<TaskWithList> = emptyList(),
 )
 
+/**
+ * When a task was, before something moved it. What [TaskRepository.reschedule] and
+ * [TaskRepository.resize] hand back and [TaskRepository.putBack] takes, which is how the Day
+ * view's undo returns a block to where it was.
+ */
+data class TaskWhen(val dueDate: LocalDate?, val dueMinute: Int?, val durationMinutes: Int?)
+
 data class UpcomingDay(
     val date: LocalDate,
     val tasks: List<TaskWithList>,
@@ -158,6 +165,40 @@ class TaskRepository(
      * it was due and goes overdue normally.
      */
     suspend fun snooze(id: Long, untilMillis: Long?) = taskDao.setSnooze(id, untilMillis, now())
+
+    /**
+     * Moves a task to [date] at [minute], returning when it was — or null if it is gone or
+     * deleted, in which case nothing is written.
+     *
+     * The Day view's drop. Only the clock columns change: a dropped block must not disturb the
+     * title, the length, the list or the subtasks.
+     */
+    suspend fun reschedule(id: Long, date: LocalDate, minute: Int): TaskWhen? {
+        val previous = whenOf(id) ?: return null
+        taskDao.setTime(id, date.toEpochDay(), minute, now())
+        return previous
+    }
+
+    /** Sets how long a task takes, returning when it was. The Day view's lower-edge drag. */
+    suspend fun resize(id: Long, durationMinutes: Int): TaskWhen? {
+        val previous = whenOf(id) ?: return null
+        taskDao.setDuration(id, durationMinutes, now())
+        return previous
+    }
+
+    /** Puts a task's day, time and length back to [previous]. The undo behind both of the above. */
+    suspend fun putBack(id: Long, previous: TaskWhen) {
+        taskDao.setTime(id, previous.dueDate?.toEpochDay(), previous.dueMinute, now())
+        taskDao.setDuration(id, previous.durationMinutes, now())
+    }
+
+    private suspend fun whenOf(id: Long): TaskWhen? = taskDao.getTask(id)?.let { task ->
+        TaskWhen(
+            dueDate = task.dueDate?.let(LocalDate::ofEpochDay),
+            dueMinute = task.dueMinute,
+            durationMinutes = task.durationMinutes,
+        )
+    }
 
     /** Matches title or notes, ignoring case and diacritics; [query] is treated as plain text. */
     fun search(query: String): Flow<List<TaskWithList>> {

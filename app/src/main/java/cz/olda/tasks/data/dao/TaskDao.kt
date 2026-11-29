@@ -280,6 +280,27 @@ abstract class TaskDao {
     @Query("UPDATE tasks SET snoozedUntil = :until, updatedAt = :now WHERE id = :id AND deletedAt IS NULL")
     abstract suspend fun setSnooze(id: Long, until: Long?, now: Long)
 
+    /**
+     * Moves a task's clock and nothing else — the Day view's drag.
+     *
+     * Its own query rather than going through [updateEditable], for two reasons: that one writes a
+     * whole snapshot, so a drag would clobber a title edited elsewhere between the read and the
+     * write, and it cascades list and heading to subtasks, which is not what a dropped block asked
+     * for.
+     */
+    @Query(
+        "UPDATE tasks SET dueDate = :dueDate, dueMinute = :dueMinute, updatedAt = :now " +
+            "WHERE id = :id AND deletedAt IS NULL",
+    )
+    abstract suspend fun setTime(id: Long, dueDate: Long?, dueMinute: Int?, now: Long)
+
+    /** Sets how long a task takes and nothing else — the Day view's lower-edge drag. */
+    @Query(
+        "UPDATE tasks SET durationMinutes = :durationMinutes, updatedAt = :now " +
+            "WHERE id = :id AND deletedAt IS NULL",
+    )
+    abstract suspend fun setDuration(id: Long, durationMinutes: Int?, now: Long)
+
     /** Gives the new task every tag the old one carries. */
     @Query("INSERT INTO task_tags (taskId, tagId) SELECT :toId, tagId FROM task_tags WHERE taskId = :fromId")
     abstract suspend fun copyTags(fromId: Long, toId: Long)

@@ -84,6 +84,8 @@ internal class FakeTaskDao(
     ): Unit = TODO()
     override fun observeDayIncludingDone(epochDay: Long): Flow<List<TaskWithList>> =
         flowOf(wholeDayByDay[epochDay] ?: emptyList())
+    override suspend fun setTime(id: Long, dueDate: Long?, dueMinute: Int?, now: Long): Unit = TODO()
+    override suspend fun setDuration(id: Long, durationMinutes: Int?, now: Long): Unit = TODO()
     override suspend fun followParent(parentId: Long, now: Long): Unit = TODO()
     override suspend fun markDone(id: Long, done: Boolean, completedAt: Long?, now: Long): Unit = TODO()
     override suspend fun completedAtOf(id: Long): Long? = TODO()

@@ -514,6 +514,97 @@ class TaskRepositoryTest {
         assertTrue("and the done one, which observeDueBetween hides", all.contains(done))
     }
 
+    /**
+     * The grid's two writers. Each touches only the clock columns and hands back what it replaced,
+     * which is what the undo puts back — the grid is the one screen where a slip of the thumb
+     * rewrites data.
+     */
+    @Test fun aRescheduleSetsTheDayAndTheMinuteAndReturnsTheOldOnes() = runBlocking {
+        val id = repo.add("Porada", inbox, today, 9 * 60, 4, durationMinutes = 60)
+
+        val previous = repo.reschedule(id, today.plusDays(1), 15 * 60)
+
+        assertEquals(TaskWhen(today, 9 * 60, 60), previous)
+        val task = repo.getTask(id)!!
+        assertEquals(today.plusDays(1).toEpochDay(), task.dueDate)
+        assertEquals(15 * 60, task.dueMinute)
+    }
+
+    @Test fun aRescheduleLeavesTheTitleAndTheLengthAlone() = runBlocking {
+        val id = repo.add("Porada", inbox, today, 9 * 60, 2, durationMinutes = 90)
+
+        repo.reschedule(id, today, 15 * 60)
+
+        val task = repo.getTask(id)!!
+        assertEquals("Porada", task.title)
+        assertEquals(90, task.durationMinutes)
+        assertEquals(2, task.priority)
+    }
+
+    @Test fun aResizeSetsOnlyTheLength() = runBlocking {
+        val id = repo.add("Porada", inbox, today, 9 * 60, 4, durationMinutes = 60)
+
+        val previous = repo.resize(id, 45)
+
+        assertEquals(TaskWhen(today, 9 * 60, 60), previous)
+        val task = repo.getTask(id)!!
+        assertEquals(45, task.durationMinutes)
+        assertEquals(today.toEpochDay(), task.dueDate)
+        assertEquals(9 * 60, task.dueMinute)
+    }
+
+    @Test fun aRescheduleOfAMissingOrDeletedTaskReturnsNullAndWritesNothing() = runBlocking {
+        assertNull("no such task", repo.reschedule(9999, today, 600))
+
+        val deleted = repo.add("Smazaný", inbox, today, 9 * 60, 4)
+        repo.softDelete(deleted)
+        assertNull("a deleted task", repo.reschedule(deleted, today, 15 * 60))
+        assertEquals(9 * 60, repo.getTask(deleted)?.dueMinute ?: 9 * 60)
+        assertNull("and a resize of one", repo.resize(deleted, 45))
+    }
+
+    @Test fun putBackRestoresTheDayTheMinuteAndTheLength() = runBlocking {
+        val id = repo.add("Porada", inbox, today, 9 * 60, 4, durationMinutes = 60)
+        val previous = repo.reschedule(id, today.plusDays(1), 15 * 60)!!
+
+        repo.putBack(id, previous)
+
+        val task = repo.getTask(id)!!
+        assertEquals(today.toEpochDay(), task.dueDate)
+        assertEquals(9 * 60, task.dueMinute)
+        assertEquals(60, task.durationMinutes)
+    }
+
+    /** The Anytime strip's case: a task with no time at all gets one. */
+    @Test fun schedulingATaskThatHadNoTimeReturnsANullMinute() = runBlocking {
+        val id = repo.add("Nakoupit", inbox, today, null, 4, durationMinutes = 90)
+
+        val previous = repo.reschedule(id, today, 10 * 60)
+
+        assertEquals(TaskWhen(today, null, 90), previous)
+        assertEquals(10 * 60, repo.getTask(id)!!.dueMinute)
+        assertEquals("its length is its own", 90, repo.getTask(id)!!.durationMinutes)
+    }
+
+    @Test fun putBackCanTakeATaskBackToHavingNoTime() = runBlocking {
+        val id = repo.add("Nakoupit", inbox, today, null, 4)
+        val previous = repo.reschedule(id, today, 10 * 60)!!
+
+        repo.putBack(id, previous)
+
+        assertNull(repo.getTask(id)!!.dueMinute)
+    }
+
+    @Test fun aRescheduleBumpsUpdatedAtSoASyncPicksItUp() = runBlocking {
+        val id = repo.add("Porada", inbox, today, 9 * 60, 4)
+        val before = repo.getTask(id)!!.updatedAt
+
+        repo.reschedule(id, today, 15 * 60)
+
+        assertTrue("updatedAt moved", repo.getTask(id)!!.updatedAt >= before)
+        assertTrue("and is a real stamp", repo.getTask(id)!!.updatedAt > 0)
+    }
+
     @Test fun restoringATaskThatNeverWentToGoogleIsUnchangedBehaviour() = runBlocking {
         val id = add("Koupit zimní kabát")
         repo.softDelete(id)
