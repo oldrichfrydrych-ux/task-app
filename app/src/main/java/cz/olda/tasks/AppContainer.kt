@@ -15,6 +15,7 @@ import cz.olda.tasks.data.sync.KtorGoogleTasksApi
 import cz.olda.tasks.data.sync.SyncEngine
 import cz.olda.tasks.data.sync.SyncReset
 import cz.olda.tasks.data.sync.TokenSource
+import cz.olda.tasks.platform.DatabaseBackup
 import cz.olda.tasks.platform.GoogleAuth
 import cz.olda.tasks.platform.ReminderScheduler
 import cz.olda.tasks.platform.SyncScheduling
@@ -31,7 +32,13 @@ import java.time.Clock
 class AppContainer(context: Context, dbName: String = "tasks.db") {
     private val appContext = context.applicationContext
 
+    /** Backing up to a file Olda chose, and putting one back. */
+    val databaseBackup: DatabaseBackup by lazy { DatabaseBackup(appContext, dbName) }
+
     val database: AppDatabase by lazy {
+        // A restore staged before the last restart is swapped in **here**, before Room opens
+        // anything — which is the whole reason a restore stages a file instead of replacing one.
+        databaseBackup.applyPendingRestore()
         Room.databaseBuilder(appContext, AppDatabase::class.java, dbName)
             .addCallback(AppDatabase.seedInbox(appContext.getString(R.string.inbox)))
             // Never fallbackToDestructiveMigration: Olda's tasks live only on this phone.

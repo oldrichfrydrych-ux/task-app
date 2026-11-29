@@ -29,7 +29,7 @@ import cz.olda.tasks.ui.theme.toHex
         TaskEntity::class,
         SettingEntity::class,
     ],
-    version = 4,
+    version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -41,6 +41,14 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun settingDao(): SettingDao
 
     companion object {
+        /**
+         * The schema version, beside the `@Database` annotation that must agree with it.
+         *
+         * Named rather than repeated, because the backup code has to know which versions it can
+         * open and a second hand-written `4` somewhere else is a bug waiting for a migration.
+         */
+        const val SCHEMA_VERSION = 4
+
         /**
          * Seeds the undeletable Inbox list when the database is first created.
          *
