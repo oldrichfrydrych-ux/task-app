@@ -128,6 +128,14 @@ class TaskRepository(
     fun observeDoneCount(day: LocalDate): Flow<Int> = taskDao.observeDoneCount(day.toEpochDay())
 
     /**
+     * Everything dated to [day], **done and repeating included**, which is what free time has to
+     * be counted from: an hour spent this morning is gone whether or not the task is ticked, and
+     * flipping the repeats chip must not make the day look emptier than it is.
+     */
+    fun observeDayIncludingDone(day: LocalDate): Flow<List<TaskWithList>> =
+        taskDao.observeDayIncludingDone(day.toEpochDay())
+
+    /**
      * The one ring to book: the earliest moment a reminder is due, with every task that shares it.
      *
      * Room re-runs the query behind this on every write to `tasks`, so adding a task, moving its

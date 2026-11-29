@@ -158,6 +158,7 @@ fun TodayContent(
             DayGlance(
                 open = sections.timed + sections.anytime + sections.hiddenRepeats,
                 doneCount = state.doneCount,
+                freeMinutes = state.freeMinutes,
             )
             RepeatsChip(hidden = state.hideRepeats, onToggle = onHideRepeats)
         }

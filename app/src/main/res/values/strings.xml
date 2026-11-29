@@ -35,6 +35,8 @@
     <string name="view_switch">View</string>
     <string name="view_day_unavailable">The day view is not ready yet</string>
     <string name="glance_done">%1$d of %2$d done</string>
+    <!-- The right-hand half of the glance line. %1$s is a length like "2 h 30" or "45 min". -->
+    <string name="glance_free">%1$s free</string>
     <string name="now">Now</string>
     <string name="tomorrow_row">Tomorrow · %1$s</string>
     <plurals name="task_count">

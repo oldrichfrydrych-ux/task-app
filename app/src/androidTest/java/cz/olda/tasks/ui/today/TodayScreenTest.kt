@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
@@ -384,6 +385,65 @@ class TodayScreenTest {
 
         hideRepeats()
 
+        rule.onNodeWithTag("glance-done").assertTextContains("0 of 2 done")
+    }
+
+    /**
+     * The second number the mockups asked for. The window is 08:00-20:00, so one hour-long task
+     * leaves eleven: "11 h free".
+     */
+    @Test fun theGlanceLineSaysHowMuchOfTheDayIsFree() {
+        runBlocking { repo.add("Porada", inbox, today, 10 * 60, 4, durationMinutes = 60) }
+        show()
+        awaitShownTag("glance-free")
+        rule.onNodeWithTag("glance-free").assertTextContains("11 h free")
+    }
+
+    /** Most of his tasks have no time, and one of those cannot occupy a span of the day. */
+    @Test fun aTaskWithNoTimeDoesNotTakeUpTheDay() {
+        runBlocking { repo.add("Zavolat", inbox, today, null, 4, durationMinutes = 120) }
+        show()
+        awaitShownTag("glance-free")
+        rule.onNodeWithTag("glance-free").assertTextContains("12 h free")
+    }
+
+    /** An hour spent this morning is not free time this afternoon. */
+    @Test fun aDoneTaskStillTakesItsHour() {
+        val id = runBlocking { repo.add("Porada", inbox, today, 10 * 60, 4, durationMinutes = 60) }
+        show()
+        awaitShownTag("glance-free")
+        rule.onNodeWithTag("glance-free").assertTextContains("11 h free")
+
+        runBlocking { repo.setDone(id, true) }
+
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodes(hasText("1 of 1 done", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        rule.onNodeWithTag("glance-free").assertTextContains("11 h free")
+    }
+
+    /** And a hidden repeat still occupies its block, so the chip cannot move the free time. */
+    @Test fun aHiddenRepeatStillTakesItsHour() {
+        runBlocking {
+            repo.add("Vynest kose", inbox, today, 9 * 60, 4, recurrence = "FREQ=DAILY", durationMinutes = 60)
+            repo.add("Zavolat", inbox, today, 15 * 60, 4, durationMinutes = 60)
+        }
+        show()
+        awaitShownTag("glance-free")
+        rule.onNodeWithTag("glance-free").assertTextContains("10 h free")
+
+        hideRepeats()
+
+        rule.onNodeWithTag("glance-free").assertTextContains("10 h free")
+    }
+
+    @Test fun theDoneCountIsUnchangedByLengths() {
+        runBlocking {
+            repo.add("Porada", inbox, today, 10 * 60, 4, durationMinutes = 60)
+            add("Zavolat", today)
+        }
+        show()
+        awaitShownTag("glance-done")
         rule.onNodeWithTag("glance-done").assertTextContains("0 of 2 done")
     }
 

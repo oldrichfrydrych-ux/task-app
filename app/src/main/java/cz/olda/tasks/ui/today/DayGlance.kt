@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
 import cz.olda.tasks.data.TaskWithList
+import cz.olda.tasks.ui.task.formatLength
 import cz.olda.tasks.ui.theme.parseHex
 
 /** The bar is a shape, not a row of numbers, so it stays thin. */
@@ -31,9 +32,10 @@ private val BarHeight = 8.dp
  * Today at a glance: one bar split by list colour across the day's [open] tasks, and under it how
  * many of the day's tasks are already done.
  *
- * The mockups show a second number here - how much of the day is still free. That one needs a
- * length for every task, and nothing in the app writes one yet, so it is left out rather than
- * invented (`docs/superpowers/plans/2026-11-26-look-redesign.md`).
+ * Beside the done count, [freeMinutes] is how much of the day's planning hours nothing is booked
+ * in — the second number the mockups asked for, which the Phase 1 look plan had to park because
+ * nothing in the app wrote a length yet. It is null before the first emission, and then the line
+ * is the done count alone.
  *
  * Nothing is drawn on a day with no tasks at all: there would be nothing to glance at, and the
  * empty state already says so.
@@ -42,6 +44,7 @@ private val BarHeight = 8.dp
 fun DayGlance(
     open: List<TaskWithList>,
     doneCount: Int,
+    freeMinutes: Int? = null,
     modifier: Modifier = Modifier,
 ) {
     if (open.isEmpty() && doneCount == 0) return
@@ -75,11 +78,24 @@ fun DayGlance(
                 }
             }
         }
-        Text(
-            text = stringResource(R.string.glance_done, doneCount, doneCount + open.size),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("glance-done"),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = stringResource(R.string.glance_done, doneCount, doneCount + open.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("glance-done"),
+            )
+            if (freeMinutes != null) {
+                Text(
+                    text = stringResource(R.string.glance_free, formatLength(freeMinutes)),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("glance-free"),
+                )
+            }
+        }
     }
 }

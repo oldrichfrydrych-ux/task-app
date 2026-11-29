@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.olda.tasks.data.DaySections
 import cz.olda.tasks.data.SettingsRepository
+import cz.olda.tasks.data.day.busySpans
+import cz.olda.tasks.data.day.freeMinutes
 import cz.olda.tasks.data.TaskRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -41,6 +43,12 @@ data class TodayState(
      * the glance line's "2 of 7 done" possible.
      */
     val doneCount: Int = 0,
+    /**
+     * How many of the day's planning hours nothing is booked in, or null before the first
+     * emission. Counted from every task dated to the day, done and repeating included: an hour
+     * spent this morning is gone whether or not it is ticked.
+     */
+    val freeMinutes: Int? = null,
     /**
      * False only for the placeholder state before the database's first emission. Without it an
      * empty day and a not-yet-loaded one look the same, and "Nothing due today" flashes on start.
@@ -85,8 +93,19 @@ class TodayViewModel(
                 // not by what is currently on screen.
                 repository.observeDots(weekStart, weekStart.plusDays(6)),
                 repository.observeDoneCount(shown),
-            ) { sections, dots, doneCount ->
-                TodayState(shown, shown == today, sections, dots, weekStart, doneCount, hideRepeats = hide)
+                // Free time is counted from the whole day, not from what is on screen.
+                repository.observeDayIncludingDone(shown),
+            ) { sections, dots, doneCount, wholeDay ->
+                TodayState(
+                    shownDay = shown,
+                    isToday = shown == today,
+                    sections = sections,
+                    dots = dots,
+                    weekStart = weekStart,
+                    doneCount = doneCount,
+                    freeMinutes = freeMinutes(wholeDay.map { it.task }.busySpans()),
+                    hideRepeats = hide,
+                )
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), initialState())

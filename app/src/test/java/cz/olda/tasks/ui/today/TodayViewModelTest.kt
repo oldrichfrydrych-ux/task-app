@@ -53,6 +53,8 @@ internal class FakeTaskDao(
     private val overdue: List<TaskWithList>,
     /** Done tasks per epoch day, for the glance line's "N of M done". */
     private val doneByDay: Map<Long, Int> = emptyMap(),
+    /** Everything dated to a day, done and repeating included, for the free-time sum. */
+    private val wholeDayByDay: Map<Long, List<TaskWithList>> = emptyMap(),
 ) : TaskDao() {
     val dayQueries = mutableListOf<Pair<Long, Long>>()
 
@@ -80,7 +82,8 @@ internal class FakeTaskDao(
         listId: Long, headingId: Long?, dueDate: Long?, dueMinute: Int?, priority: Int,
         recurrence: String?, durationMinutes: Int?, now: Long,
     ): Unit = TODO()
-    override fun observeDayIncludingDone(epochDay: Long): Flow<List<TaskWithList>> = TODO()
+    override fun observeDayIncludingDone(epochDay: Long): Flow<List<TaskWithList>> =
+        flowOf(wholeDayByDay[epochDay] ?: emptyList())
     override suspend fun followParent(parentId: Long, now: Long): Unit = TODO()
     override suspend fun markDone(id: Long, done: Boolean, completedAt: Long?, now: Long): Unit = TODO()
     override suspend fun completedAtOf(id: Long): Long? = TODO()
@@ -273,6 +276,46 @@ class TodayViewModelTest {
         vm.showDay(today)
         runCurrent()
         assertTrue(vm.state.value.isToday)
+    }
+
+    private fun dayRow(dueMinute: Int?, durationMinutes: Int?, done: Boolean = false) = TaskWithList(
+        task = TaskEntity(
+            id = 2, title = "x", titleNormalised = "x", notesNormalised = "", listId = 1,
+            dueDate = today.toEpochDay(), dueMinute = dueMinute,
+            durationMinutes = durationMinutes, done = done,
+        ),
+        listName = "Inbox",
+        listColorHex = "#E85A4F",
+    )
+
+    private fun TestScope.freeMinutesWith(vararg rows: TaskWithList): Int? {
+        val clock = MutableClock(startOfDay("2026-11-23T10:00"), zone)
+        val dao = FakeTaskDao(
+            overdue = emptyList(),
+            wholeDayByDay = mapOf(today.toEpochDay() to rows.toList()),
+        )
+        return viewModel(clock, dao).state.value.freeMinutes
+    }
+
+    @Test fun theDayWithNothingOnItIsTwelveHoursFree() = runTest {
+        assertEquals(12 * 60, freeMinutesWith())
+    }
+
+    @Test fun anHourLongTaskLeavesElevenHours() = runTest {
+        assertEquals(11 * 60, freeMinutesWith(dayRow(10 * 60, 60)))
+    }
+
+    /** The whole reason the read includes them: an hour spent this morning is still gone. */
+    @Test fun aDoneTaskStillTakesItsHour() = runTest {
+        assertEquals(11 * 60, freeMinutesWith(dayRow(10 * 60, 60, done = true)))
+    }
+
+    @Test fun aTaskWithNoTimeTakesNothing() = runTest {
+        assertEquals(12 * 60, freeMinutesWith(dayRow(null, 120)))
+    }
+
+    @Test fun aTaskWithNoLengthTakesHalfAnHour() = runTest {
+        assertEquals(12 * 60 - 30, freeMinutesWith(dayRow(10 * 60, null)))
     }
 }
 
