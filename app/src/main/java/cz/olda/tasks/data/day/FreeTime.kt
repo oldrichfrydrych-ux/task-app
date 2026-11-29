@@ -42,21 +42,17 @@ fun dayWindow(busy: List<Busy>): DayWindow {
 data class Busy(val startMinute: Int, val lengthMinutes: Int)
 
 /**
- * How many minutes of the window nothing is booked in.
+ * The spans of [busy] that fall inside the window, clipped to it, overlaps joined into one, in
+ * time order. Two tasks at 10:00 and 10:30, an hour each, come back as one 90-minute span.
  *
- * Overlaps count once: two tasks at 10:00 and 10:30, an hour each, take 90 minutes and not 120.
- * Anything outside the window is clipped to it, so a task from 07:30 to 08:30 takes 30. An
- * overbooked day comes back as 0, never negative.
+ * Both halves of the Day view go through here: [freeMinutes] sums what it returns, and the grid's
+ * dashed slots are the gaps between what it returns. One merge over two inputs — the true spans
+ * for the number, the drawn ones for the slots — is what stops a second traversal drifting from
+ * the first.
  */
-fun freeMinutes(
-    busy: List<Busy>,
-    windowStart: Int = DAY_START_MINUTE,
-    windowEnd: Int = DAY_END_MINUTE,
-): Int {
-    // An inverted window is an empty one. Without this, coerceIn below throws on it, so the
-    // defence a line later would never have run.
-    if (windowEnd <= windowStart) return 0
-    val window = windowEnd - windowStart
+fun mergedBusy(busy: List<Busy>, windowStart: Int, windowEnd: Int): List<Busy> {
+    // An inverted window holds nothing. Without this, coerceIn below throws on it.
+    if (windowEnd <= windowStart) return emptyList()
     val clipped = busy
         .map { span ->
             span.startMinute.coerceIn(windowStart, windowEnd) to
@@ -66,17 +62,38 @@ fun freeMinutes(
         .sortedBy { it.first }
 
     // Walk them in order, growing one run while they touch or overlap, and bank it when they stop.
-    var taken = 0
+    val merged = mutableListOf<Busy>()
     var runStart: Int? = null
     var runEnd = 0
     clipped.forEach { (start, end) ->
         when {
             runStart == null -> { runStart = start; runEnd = end }
-            start > runEnd -> { taken += runEnd - runStart!!; runStart = start; runEnd = end }
+            start > runEnd -> { merged += Busy(runStart!!, runEnd - runStart!!); runStart = start; runEnd = end }
             else -> runEnd = maxOf(runEnd, end)
         }
     }
-    runStart?.let { taken += runEnd - it }
+    runStart?.let { merged += Busy(it, runEnd - it) }
+    return merged
+}
 
-    return (window - taken).coerceAtLeast(0)
+/**
+ * How many minutes of the window nothing is booked in.
+ *
+ * Overlaps count once: two tasks at 10:00 and 10:30, an hour each, take 90 minutes and not 120.
+ * Anything outside the window is clipped to it, so a task from 07:30 to 08:30 takes 30. An
+ * overbooked day comes back as 0, never negative.
+ *
+ * This is counted from the tasks' **true** lengths, so a fifteen-minute task costs fifteen
+ * minutes. The grid's blocks have a floor and its dashed slots come from the floored ranges, so on
+ * a day of very short tasks the slots total slightly less than this. That is the right way round:
+ * the number is what the day really costs, and the picture is approximate where it has to be.
+ */
+fun freeMinutes(
+    busy: List<Busy>,
+    windowStart: Int = DAY_START_MINUTE,
+    windowEnd: Int = DAY_END_MINUTE,
+): Int {
+    if (windowEnd <= windowStart) return 0
+    val taken = mergedBusy(busy, windowStart, windowEnd).sumOf { it.lengthMinutes }
+    return (windowEnd - windowStart - taken).coerceAtLeast(0)
 }
