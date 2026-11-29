@@ -76,6 +76,10 @@
     <string name="delete_heading_keeps_tasks">The tasks under this heading are not deleted. They stay in the list, without a heading.</string>
 
     <!-- Colour picker and settings -->
+    <string name="length">Length</string>
+    <string name="length_choose">How long will it take?</string>
+    <string name="length_none">No length</string>
+    <string name="remove_length">Remove the length</string>
     <string name="settings_backup">Backup</string>
     <string name="backup_why">Tags, priorities, groups and headings never reach Google. A backup is the only copy of them.</string>
     <string name="back_up_now">Back up now</string>

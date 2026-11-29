@@ -157,6 +157,12 @@ class TaskDetailViewModel(
      */
     fun setRecurrence(rule: String?) = edit { it.copy(recurrence = rule) }
 
+    /**
+     * How long the task takes, in minutes, or null for no length at all — the picker's "No length"
+     * row and the ✕ beside the chip both send null.
+     */
+    fun setLength(minutes: Int?) = edit { it.copy(durationMinutes = minutes) }
+
     fun addTag(name: String) {
         val cleaned = name.trim().removePrefix("@")
         if (cleaned.isBlank()) return

@@ -197,6 +197,7 @@ private fun TaskFields(
             onPick = viewModel::setRecurrence,
             onClear = viewModel::clearRecurrence,
         )
+        LengthRow(minutes = task.durationMinutes, onPick = viewModel::setLength)
         TagRow(state, viewModel)
 
         // One level only: a subtask has no subtasks section and nothing to add one with.
@@ -451,6 +452,47 @@ private fun RepeatRow(rule: String?, anchor: LocalDate, onPick: (String?) -> Uni
             onPick = onPick,
             onDismiss = { pickerOpen = false },
         )
+    }
+}
+
+/**
+ * How long the task takes, or "No length".
+ *
+ * Always here, like the Repeat row above it and for the same reason: this is where a length is
+ * **set** as well as read, and a row that appeared only for a task that already had one would
+ * leave no way to start. The ✕ clears it in one tap; the picker's own None does the same.
+ */
+@Composable
+private fun LengthRow(minutes: Int?, onPick: (Int?) -> Unit) {
+    var pickerOpen by rememberSaveable { mutableStateOf(false) }
+    val text = if (minutes == null) stringResource(R.string.length_none) else formatLength(minutes)
+    val removeLabel = stringResource(R.string.remove_length)
+
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            text = stringResource(R.string.length),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AssistChip(
+                onClick = { pickerOpen = true },
+                label = { Text(text) },
+                modifier = Modifier.testTag("task-length"),
+            )
+            if (minutes != null) {
+                IconButton(
+                    onClick = { onPick(null) },
+                    modifier = Modifier
+                        .testTag("task-length-clear")
+                        .semantics { contentDescription = removeLabel },
+                ) { Text("✕") }
+            }
+        }
+    }
+
+    if (pickerOpen) {
+        LengthPickerSheet(current = minutes, onPick = onPick, onDismiss = { pickerOpen = false })
     }
 }
 

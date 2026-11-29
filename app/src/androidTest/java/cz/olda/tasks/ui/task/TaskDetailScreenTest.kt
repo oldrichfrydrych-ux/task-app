@@ -22,7 +22,9 @@ import androidx.compose.ui.test.isOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -301,13 +303,18 @@ class TaskDetailScreenTest {
     @Test fun aTagCanBeAddedAndRemoved() {
         val id = runBlocking { repo.add("Call the office", work, null, null, 4) }
         show(id)
-        rule.onNodeWithTag("task-tag-add").performClick()
+        // The Length row pushed the tag chips below the fold on a short phone, and a tap at a
+        // clipped node's centre lands outside it and does nothing. performScrollTo() cannot help:
+        // a chip's nearest scrollable parent is the tags Row, which scrolls sideways, so it scrolls
+        // that and leaves the chip off the bottom. Fire each chip's own click instead — reaching
+        // them is the vertical Column's job, which Olda's finger does.
+        rule.onNodeWithTag("task-tag-add").performSemanticsAction(SemanticsActions.OnClick)
         awaitShown("task-tag-field")
         rule.onNodeWithTag("task-tag-field").performTextInput("telefon")
         rule.onNodeWithTag("task-tag-save").performClick()
         awaitShown("task-tag-telefon")
 
-        rule.onNodeWithTag("task-tag-telefon").performClick()
+        rule.onNodeWithTag("task-tag-telefon").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitUntil(timeoutMillis = 10_000) {
             rule.onAllNodes(hasTestTag("task-tag-telefon")).fetchSemanticsNodes().isEmpty()
         }
@@ -386,6 +393,66 @@ class TaskDetailScreenTest {
             rule.onAllNodes(hasTestTag("task-repeat-clear")).fetchSemanticsNodes().isEmpty()
         }
         assertNull(task(id)!!.recurrence)
+    }
+
+    /**
+     * Like the Repeat row above it, the Length row is always here: this is where a length is set as
+     * well as read, so a row that only appeared for a task that already had one would leave Olda no
+     * way to start.
+     */
+    @Test fun theLengthRowShowsNoneWhenThereIsNoLength() {
+        val plain = runBlocking { repo.add("Call the office", work, null, null, 4) }
+        show(plain)
+        awaitShown("task-length")
+        rule.onNodeWithTag("task-length").assertTextContains("No length", substring = true)
+        rule.onAllNodes(hasTestTag("task-length-clear")).assertCountEquals(0)
+    }
+
+    @Test fun theLengthRowShowsTheLengthWhenThereIsOne() {
+        val id = runBlocking { repo.add("Write the report", work, null, null, 4, durationMinutes = 90) }
+        show(id)
+        awaitShown("task-length")
+        rule.onNodeWithTag("task-length").assertTextContains("1 h 30", substring = true)
+    }
+
+    @Test fun tappingTheLengthRowOpensThePicker() {
+        val plain = runBlocking { repo.add("Call the office", work, null, null, 4) }
+        show(plain)
+        awaitShown("task-length")
+
+        rule.onNodeWithTag("task-length").performClick()
+
+        awaitShown("length-picker")
+    }
+
+    /**
+     * The three tests above would all pass with a row whose picker wrote nothing, so this one
+     * follows the length all the way to the database.
+     */
+    @Test fun pickingALengthWritesItToTheTask() {
+        val id = runBlocking { repo.add("Write the report", work, null, null, 4) }
+        show(id)
+        awaitShown("task-length")
+        rule.onNodeWithTag("task-length").performClick()
+        awaitShown("length-picker")
+
+        rule.onNodeWithTag("length-45").performClick()
+
+        rule.waitUntil(timeoutMillis = 10_000) { task(id)?.durationMinutes == 45 }
+        assertEquals(45, task(id)!!.durationMinutes)
+    }
+
+    @Test fun theLengthCanBeCleared() {
+        val id = runBlocking { repo.add("Write the report", work, null, null, 4, durationMinutes = 45) }
+        show(id)
+        awaitShown("task-length-clear")
+
+        rule.onNodeWithTag("task-length-clear").performClick()
+
+        rule.waitUntil(timeoutMillis = 10_000) {
+            rule.onAllNodes(hasTestTag("task-length-clear")).fetchSemanticsNodes().isEmpty()
+        }
+        assertNull(task(id)!!.durationMinutes)
     }
 
     /** The title field here is literal: nothing on this screen is parsed. */
