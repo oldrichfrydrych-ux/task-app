@@ -113,6 +113,11 @@ internal class FakeSettingDao(val stored: MutableMap<String, String> = mutableMa
         stored[setting.key] = setting.value
         values.value = stored.toMap()
     }
+
+    override suspend fun remove(key: String) {
+        stored.remove(key)
+        values.value = stored.toMap()
+    }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

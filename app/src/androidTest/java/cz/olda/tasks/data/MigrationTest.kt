@@ -97,6 +97,55 @@ class MigrationTest {
         }
     }
 
+    /**
+     * One version on again. Version 3 is what is on Olda's phone with his 31 tasks, so this is the
+     * run that stands between `MIGRATION_3_4` and them: the task must come through with its repeat
+     * and its date, carrying no shadow and rolled from nothing, and its list must keep its name
+     * while gaining a shadow of its own.
+     *
+     * A null shadow is not an empty one — it is how the engine knows this row has never been
+     * agreed on with Google, which is true of all 31 of his tasks before the first sync.
+     */
+    @Test
+    fun aTaskWrittenAtVersionThreeSurvivesWithNoShadow() {
+        helper.createDatabase(DB, 3).use { db ->
+            db.execSQL(
+                "INSERT INTO lists (name, colorHex, position, isInbox, updatedAt) " +
+                    "VALUES ('🌊Práce', '#3D6BE0', 0, 1, 0)",
+            )
+            db.execSQL(
+                "INSERT INTO tasks (title, notes, titleNormalised, notesNormalised, listId, " +
+                    "priority, done, position, dueDate, dueMinute, recurrence, snoozedUntil, updatedAt) " +
+                    "VALUES ('Číst při Týdenním resetu (pondělí).', '', " +
+                    "'cist pri tydennim resetu (pondeli).', '', 1, 2, 0, 0, 20785, 900, " +
+                    "'FREQ=WEEKLY;BYDAY=MO', NULL, 7)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB, 4, true, MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).use { db ->
+            db.query(
+                "SELECT title, dueDate, dueMinute, recurrence, syncShadow, rolledFromTaskId, " +
+                    "googleId FROM tasks",
+            ).use { row ->
+                assertTrue("the task is gone", row.moveToFirst())
+                assertEquals("Číst při Týdenním resetu (pondělí).", row.getString(0))
+                assertEquals(20785L, row.getLong(1))
+                assertEquals(900, row.getInt(2))
+                assertEquals("FREQ=WEEKLY;BYDAY=MO", row.getString(3))
+                assertTrue("a migrated task must have no shadow", row.isNull(4))
+                assertTrue("a migrated task was rolled from nothing", row.isNull(5))
+                assertTrue("and has never been to Google", row.isNull(6))
+                assertEquals("exactly one task", 1, row.count)
+            }
+            db.query("SELECT name, syncShadow, googleListId FROM lists").use { row ->
+                assertTrue("the list is gone", row.moveToFirst())
+                assertEquals("🌊Práce", row.getString(0))
+                assertTrue("a migrated list must have no shadow", row.isNull(1))
+                assertTrue("and no Google list id", row.isNull(2))
+            }
+        }
+    }
+
     private companion object {
         const val DB = "migration-test.db"
     }

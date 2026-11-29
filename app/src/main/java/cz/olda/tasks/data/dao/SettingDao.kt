@@ -29,4 +29,14 @@ abstract class SettingDao {
     /** Writing a key that already exists replaces it: a setting has one value, not a history. */
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     abstract suspend fun put(setting: SettingEntity)
+
+    /**
+     * Deletes the key, so the next read gets its caller's default rather than a blank value.
+     *
+     * Phase 4's account reset drops every high-water mark this way: an absent mark means "read the
+     * whole list next time", which is what a fresh account needs, while a mark holding an empty
+     * string would be a value the engine then had to interpret.
+     */
+    @Query("DELETE FROM settings WHERE `key` = :key")
+    abstract suspend fun remove(key: String)
 }

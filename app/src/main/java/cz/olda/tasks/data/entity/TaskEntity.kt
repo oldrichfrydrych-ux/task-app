@@ -43,9 +43,35 @@ data class TaskEntity(
      * `dueMinute` are what the task is due at, whatever this says. Phase 4 does not sync it.
      */
     val snoozedUntil: Long? = null,
+    /**
+     * **The last version of this task that the phone and Google agreed on**, as the JSON of its
+     * five synced fields — or null when they never have, which is true of every task before the
+     * first sync.
+     *
+     * Written only by the sync engine, and only after the call it describes has returned. It is
+     * what answers both of sync's questions without comparing two clocks: the task changed here if
+     * its five fields differ from this, and changed in Google if what Google holds differs from it.
+     *
+     * Why a shadow and not a timestamp: [updatedAt] moves when `priority`, `headingId`,
+     * `recurrence` or [snoozedUntil] change, and Google has never heard of any of them. Detecting
+     * local change by timestamp would let raising a priority here un-tick a task Olda ticked in
+     * Gmail. See the design doc's "How one sync run works: the shadow".
+     */
+    val syncShadow: String? = null,
+    /**
+     * The id of the completion that created this occurrence, or null for a task Olda made himself.
+     *
+     * Phase 3 held this link in memory on `TaskRepository`, because only the on-screen undo
+     * snackbar needed it. Phase 4's sync runs in another process, so it needs a column, and that
+     * closes two ways of ending up with the same task twice: a completion replayed by the
+     * one-minute pull overlap finds its occurrence already here and creates nothing, and un-ticking
+     * a repeat in Gmail can find the occurrence to take back.
+     */
+    val rolledFromTaskId: Long? = null,
     // Reserved for later phases so they need no migration; nothing writes these in Phase 1.
     val durationMinutes: Int? = null,
     val goalId: Long? = null,
+    /** Which Google task this row is, once it has been to Google. Phase 4 writes it. */
     val googleId: String? = null,
     val updatedAt: Long = 0,
 )

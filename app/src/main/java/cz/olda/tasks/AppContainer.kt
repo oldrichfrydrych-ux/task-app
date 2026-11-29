@@ -6,6 +6,7 @@ import cz.olda.tasks.data.AppDatabase
 import cz.olda.tasks.data.ListRepository
 import cz.olda.tasks.data.MIGRATION_1_2
 import cz.olda.tasks.data.MIGRATION_2_3
+import cz.olda.tasks.data.MIGRATION_3_4
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TagRepository
 import cz.olda.tasks.data.liveZoneClock
@@ -27,7 +28,7 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
         Room.databaseBuilder(appContext, AppDatabase::class.java, dbName)
             .addCallback(AppDatabase.seedInbox(appContext.getString(R.string.inbox)))
             // Never fallbackToDestructiveMigration: Olda's tasks live only on this phone.
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
             .build()
     }
 

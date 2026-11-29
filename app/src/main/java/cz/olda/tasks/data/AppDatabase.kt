@@ -29,7 +29,7 @@ import cz.olda.tasks.ui.theme.toHex
         TaskEntity::class,
         SettingEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

@@ -43,3 +43,30 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
         )
     }
 }
+
+/**
+ * Version 3 → 4: the three columns Google Tasks sync needs.
+ *
+ * Additive once more, and for the same reason as every migration before it: version 3 is what is on
+ * Olda's phone with his 31 tasks, there is no destructive-migration fallback anywhere in this app
+ * and there must never be one, and `MigrationTest` runs this against the committed version 3 schema
+ * before it is allowed near them.
+ *
+ * Every task comes out with no shadow and rolled from nothing, and every list with no shadow — all
+ * of which read as "this row has never been agreed on with Google", which is exactly true before
+ * the first sync. No `CREATE TABLE` this time, so unlike `MIGRATION_2_3` there is no `createSql`
+ * to copy: Room validates three added nullable columns against the schema it generated, and
+ * `ALTER TABLE ... ADD COLUMN ... DEFAULT NULL` is what it expects for each.
+ *
+ * - `tasks.syncShadow` — the last state the phone and Google agreed on, as JSON.
+ * - `tasks.rolledFromTaskId` — which completion created this occurrence, so a repeat cannot be
+ *   created twice and an untick arriving from Google can find its successor from any process.
+ * - `lists.syncShadow` — the same, holding a list's title.
+ */
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN syncShadow TEXT DEFAULT NULL")
+        db.execSQL("ALTER TABLE tasks ADD COLUMN rolledFromTaskId INTEGER DEFAULT NULL")
+        db.execSQL("ALTER TABLE lists ADD COLUMN syncShadow TEXT DEFAULT NULL")
+    }
+}

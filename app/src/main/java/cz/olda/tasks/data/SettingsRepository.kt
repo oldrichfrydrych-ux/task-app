@@ -24,6 +24,23 @@ class SettingsRepository(private val settingDao: SettingDao) {
     suspend fun setBoolean(key: String, value: Boolean) =
         settingDao.put(SettingEntity(key, value.toString()))
 
+    /** The stored text, or [default] while the key has never been written. */
+    fun observeString(key: String, default: String?): Flow<String?> =
+        settingDao.observe(key).map { it ?: default }
+
+    /** One read, without opening a flow: for the sync engine, which is not a screen. */
+    suspend fun getString(key: String): String? = settingDao.get(key)
+
+    /**
+     * Writes [value], or **removes the setting** when it is null.
+     *
+     * Removing matters: Task 13's account reset drops every high-water mark rather than blanking
+     * each one, and a mark that reads as absent is what makes the next sync a full read of that
+     * list — which is exactly right after switching accounts.
+     */
+    suspend fun setString(key: String, value: String?) =
+        if (value == null) settingDao.remove(key) else settingDao.put(SettingEntity(key, value))
+
     companion object {
         /** Whether Today and Upcoming hide repeating tasks; one choice, shared by both screens. */
         const val HIDE_REPEATS = "hideRepeats"
@@ -33,5 +50,26 @@ class SettingsRepository(private val settingDao: SettingDao) {
          * showing that dialog itself after two refusals, so "asked once" has to be our own memory.
          */
         const val NOTIFICATIONS_ASKED = "notificationsAsked"
+
+        /**
+         * The Google account sync is signed in to. Compared on every sign-in: a different address
+         * means every stored Google id belongs to someone else's account, so the sync state is
+         * reset before anything is pushed. One wrong tap in the account picker would otherwise put
+         * Olda's 31 tasks in a stranger's account and then in his own as well.
+         */
+        const val SYNC_ACCOUNT = "sync.account"
+
+        /** When the last sync run finished, as epoch millis. Settings shows it. */
+        const val SYNC_LAST_RUN_AT = "sync.lastRunAt"
+
+        /** What went wrong with the last run, or absent when it succeeded. Settings shows it. */
+        const val SYNC_LAST_ERROR = "sync.lastError"
+
+        /**
+         * The high-water mark for one Google task list: the latest `updated` this app has seen in
+         * it. The next read asks for changes since then, less a minute of overlap. Per list,
+         * because `tasks.list` is per list and Google has no sync token.
+         */
+        fun syncMarkKey(googleListId: String) = "sync.mark.$googleListId"
     }
 }

@@ -8,7 +8,10 @@ import cz.olda.tasks.data.entity.SettingEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -61,5 +64,42 @@ class SettingsRepositoryTest {
         db.settingDao().put(SettingEntity(SettingsRepository.HIDE_REPEATS, "perhaps"))
         assertTrue(repo.observeBoolean(SettingsRepository.HIDE_REPEATS, default = true).first())
         assertFalse(repo.observeBoolean(SettingsRepository.HIDE_REPEATS, default = false).first())
+    }
+
+    // Phase 4. Sync keeps four kinds of thing here: a high-water mark per Google list, the
+    // signed-in account, and when the last run happened and what went wrong with it.
+
+    @Test
+    fun anAbsentStringReadsAsItsDefault() = runBlocking {
+        assertNull(repo.observeString(SettingsRepository.SYNC_ACCOUNT, default = null).first())
+        assertEquals("x", repo.observeString("whatever", default = "x").first())
+    }
+
+    @Test
+    fun aStringIsRememberedAndCanBeReplaced() = runBlocking {
+        repo.setString(SettingsRepository.SYNC_ACCOUNT, "a@example.com")
+        assertEquals("a@example.com", repo.getString(SettingsRepository.SYNC_ACCOUNT))
+        repo.setString(SettingsRepository.SYNC_ACCOUNT, "b@example.com")
+        assertEquals("b@example.com", repo.getString(SettingsRepository.SYNC_ACCOUNT))
+    }
+
+    /** Clearing matters: Task 13's account reset drops every mark rather than blanking each one. */
+    @Test
+    fun aNullValueRemovesTheSetting() = runBlocking {
+        repo.setString(SettingsRepository.SYNC_ACCOUNT, "a@example.com")
+        repo.setString(SettingsRepository.SYNC_ACCOUNT, null)
+        assertNull(repo.getString(SettingsRepository.SYNC_ACCOUNT))
+    }
+
+    @Test
+    fun stringsAndBooleansDoNotCollide() = runBlocking {
+        repo.setBoolean(SettingsRepository.HIDE_REPEATS, true)
+        assertNull(repo.getString(SettingsRepository.SYNC_ACCOUNT))
+        assertTrue(repo.observeBoolean(SettingsRepository.HIDE_REPEATS, default = false).first())
+    }
+
+    @Test
+    fun aMarkKeyIsPerList() {
+        assertNotEquals(SettingsRepository.syncMarkKey("a"), SettingsRepository.syncMarkKey("b"))
     }
 }
