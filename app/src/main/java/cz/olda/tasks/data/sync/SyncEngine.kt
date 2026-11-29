@@ -27,6 +27,7 @@ class SyncEngine(
     private val clock: Clock,
 ) {
     private val lists = ListSync(api, listDao, clock)
+    private val tasks = TaskSync(api, taskDao, listDao, taskRepository, settings, clock)
 
     /**
      * Runs once and reports what happened. **It does not throw.**
@@ -38,7 +39,12 @@ class SyncEngine(
      */
     suspend fun runOnce(): SyncOutcome = try {
         val created = lists.run()
-        SyncOutcome(listsCreated = created)
+        val pull = tasks.pull()
+        SyncOutcome(
+            listsCreated = created,
+            pulled = pull.pulled,
+            deletedHere = pull.deletedHere,
+        )
     } catch (_: NotSignedInException) {
         SyncOutcome.NOTHING
     } catch (failure: SyncHttpException) {

@@ -302,6 +302,57 @@ abstract class TaskDao {
     abstract suspend fun setSyncState(id: Long, googleId: String?, shadow: String?)
 
     /**
+     * The row that is this Google task, **soft-deleted ones included**.
+     *
+     * Deleted ones included on purpose: a deletion arriving from Google has to find the row it
+     * refers to even when the phone deleted it first, or it would be mistaken for a task this app
+     * has never seen and created afresh.
+     */
+    @Query("SELECT * FROM tasks WHERE googleId = :googleId LIMIT 1")
+    abstract suspend fun withGoogleId(googleId: String): TaskEntity?
+
+    /**
+     * Every live row of a list, done ones included, read once.
+     *
+     * Named `liveIn` and not `dirtyIn`: SQL cannot compare a row against its own JSON shadow, and
+     * the phase's central decision does not belong in an untested SQL expression. The engine reads
+     * these and filters in Kotlin, where [diff] is tested.
+     */
+    @Query("SELECT * FROM tasks WHERE listId = :listId AND deletedAt IS NULL ORDER BY position, id")
+    abstract suspend fun liveIn(listId: Long): List<TaskEntity>
+
+    /** Live rows deleted here that Google still has, so the deletion can be pushed. */
+    @Query("SELECT * FROM tasks WHERE deletedAt IS NOT NULL AND googleId IS NOT NULL")
+    abstract suspend fun deletedWithGoogleId(): List<TaskEntity>
+
+    /**
+     * Writes what Google won, and **nothing else**.
+     *
+     * `done` is absent on purpose: a completion goes through `TaskRepository.setDone`, the one door
+     * every completion in this app uses, so a repeat ticked in Gmail creates its next occurrence
+     * here. Priority, tags, the heading, the duration, the goal link, the repeat rule, the snooze
+     * and the order are absent too, because Google has never heard of them.
+     */
+    @Query(
+        "UPDATE tasks SET title = :title, titleNormalised = :titleNormalised, notes = :notes, " +
+            "notesNormalised = :notesNormalised, listId = :listId, dueDate = :dueDate, " +
+            "dueMinute = :dueMinute, parentTaskId = :parentTaskId, updatedAt = :now " +
+            "WHERE id = :id AND deletedAt IS NULL",
+    )
+    abstract suspend fun applyFromGoogle(
+        id: Long,
+        title: String,
+        titleNormalised: String,
+        notes: String,
+        notesNormalised: String,
+        listId: Long,
+        dueDate: Long?,
+        dueMinute: Int?,
+        parentTaskId: Long?,
+        now: Long,
+    )
+
+    /**
      * Forgets which Google task this row is, so the next push inserts it afresh.
      *
      * A soft delete here is a real delete in Google, so once that delete has been pushed the stored
