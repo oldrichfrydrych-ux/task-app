@@ -383,6 +383,13 @@ abstract class TaskDao {
     abstract suspend fun clearSyncIdentity(id: Long)
 
     /**
+     * The same for every task, for when Olda signs in to a different Google account: his tasks are
+     * his whichever account he uses, but the record of what Google knows about them is not.
+     */
+    @Query("UPDATE tasks SET googleId = NULL, syncShadow = NULL")
+    abstract suspend fun clearAllSyncState()
+
+    /**
      * Removes a row outright, which nothing else in this app does - every other delete is a soft
      * one. It exists for undoing a completion that created the next occurrence of a repeat: from
      * Olda's point of view that row never existed, and a soft-deleted sibling would sit in the way

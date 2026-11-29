@@ -41,6 +41,9 @@ class SettingsRepository(private val settingDao: SettingDao) {
     suspend fun setString(key: String, value: String?) =
         if (value == null) settingDao.remove(key) else settingDao.put(SettingEntity(key, value))
 
+    /** Drops every list's high-water mark, so the next run reads each list in full. */
+    suspend fun removeSyncMarks() = settingDao.removeByPrefix(SYNC_MARK_PREFIX)
+
     companion object {
         /** Whether Today and Upcoming hide repeating tasks; one choice, shared by both screens. */
         const val HIDE_REPEATS = "hideRepeats"
@@ -66,10 +69,18 @@ class SettingsRepository(private val settingDao: SettingDao) {
         const val SYNC_LAST_ERROR = "sync.lastError"
 
         /**
+         * The id of Google's own default task list, which is **stable per account** and so is the
+         * account fingerprint that works when Play services will not name the address.
+         */
+        const val SYNC_DEFAULT_LIST = "sync.defaultList"
+
+        private const val SYNC_MARK_PREFIX = "sync.mark."
+
+        /**
          * The high-water mark for one Google task list: the latest `updated` this app has seen in
          * it. The next read asks for changes since then, less a minute of overlap. Per list,
          * because `tasks.list` is per list and Google has no sync token.
          */
-        fun syncMarkKey(googleListId: String) = "sync.mark.$googleListId"
+        fun syncMarkKey(googleListId: String) = "$SYNC_MARK_PREFIX$googleListId"
     }
 }

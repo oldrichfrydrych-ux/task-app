@@ -5,7 +5,8 @@ import cz.olda.tasks.data.entity.ListEntity
 import java.time.Clock
 
 /** Google's alias for the signed-in user's own default task list. */
-private const val DEFAULT_LIST = "@default"
+// Shared with SyncEngine, which fetches it to fingerprint the account.
+const val DEFAULT_TASK_LIST = "@default"
 
 /**
  * One list per Google task list, lined up before any task can be placed.
@@ -26,12 +27,12 @@ class ListSync(
      *
      * Deletions are **not** here: see [pushDeletions], which the engine runs last.
      */
-    suspend fun reconcile(): Int {
+    suspend fun reconcile(default: GoogleTaskList): Int {
         // The Inbox adopts @default **before** Google's lists are read, not after. Reading first
         // and adopting second leaves the adopted list out of that snapshot, and reconcileTitles
         // then sees the Inbox pointing at a list it cannot find and treats it as vanished - undoing
         // the adoption on every single run.
-        adoptDefaultListForInbox()
+        adoptDefaultListForInbox(default)
         val remote = api.listTaskLists().filter { it.id != null }
         val created = createLocalListsFor(remote)
         reconcileTitles(remote)
@@ -62,11 +63,10 @@ class ListSync(
      * `listTaskLists()` would report that id as a list this app has never seen and create a
      * duplicate local list for it.
      */
-    private suspend fun adoptDefaultListForInbox() {
+    private suspend fun adoptDefaultListForInbox(default: GoogleTaskList) {
         val inboxId = listDao.inboxId()
         val inbox = listDao.getList(inboxId) ?: return
         if (inbox.googleListId != null) return
-        val default = api.getTaskList(DEFAULT_LIST)
         val realId = default.id ?: return
         // The shadow is Google's title, not ours, so the next step sees the local name as the
         // changed side and pushes "Inbox" up. The phone is the source of truth for a name too.

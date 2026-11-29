@@ -26,6 +26,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.olda.tasks.R
 import cz.olda.tasks.platform.openNotificationSettings
@@ -40,22 +44,23 @@ import cz.olda.tasks.ui.theme.toHex
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val googleProof by viewModel.googleProof.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // He may have changed Android's own switch while the app was away.
     LaunchedEffect(Unit) { viewModel.refresh() }
-    // Temporary, Task 1 only: the consent screen comes back as an activity result we ignore - the
-    // next tap on the button asks again and now gets a token.
-    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
+    // The consent screen comes back as an activity result; signing in again then finds the grant
+    // already given and gets a token without showing anything.
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
+        viewModel.signIn { }
+    }
     SettingsContent(
         state = state,
         onOpenSystemSettings = { openNotificationSettings(context) },
-        googleProof = googleProof,
-        onCheckGoogle = {
-            viewModel.checkGoogleConnection { pendingIntent ->
+        onSignIn = {
+            viewModel.signIn { pendingIntent ->
                 consent.launch(IntentSenderRequest.Builder(pendingIntent).build())
             }
         },
+        onSignOut = viewModel::signOut,
         modifier = modifier,
     )
 }
@@ -64,8 +69,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
 internal fun SettingsContent(
     state: SettingsState,
     onOpenSystemSettings: () -> Unit,
-    googleProof: String? = null,
-    onCheckGoogle: () -> Unit = {},
+    onSignIn: () -> Unit = {},
+    onSignOut: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var colour by rememberSaveable { mutableStateOf(ListPalette.first().light.toHex()) }
@@ -79,18 +84,86 @@ internal fun SettingsContent(
     ) {
         if (state.remindersBlocked) RemindersBlocked(onOpenSystemSettings)
 
-        // Temporary, Phase 4 Task 1 only. Task 13 puts the real Google section here.
-        OutlinedButton(onClick = onCheckGoogle, modifier = Modifier.testTag("settings-check-google")) {
-            Text(stringResource(R.string.check_google_connection))
-        }
-        googleProof?.let {
-            Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("settings-google-proof"))
-        }
+        GoogleSection(state = state, onSignIn = onSignIn, onSignOut = onSignOut)
 
         Text(stringResource(R.string.settings_colours), style = MaterialTheme.typography.titleMedium)
         ColorPicker(selected = colour, onPick = { colour = it })
     }
 }
+
+/**
+ * The Google section: who is signed in, when the last sync was, how much there is, and — only when
+ * the last run failed — one line saying so.
+ *
+ * No "sync now" button: pull-to-refresh on the task screens is where that lives, and a second way
+ * to do the same thing is exactly the clutter `docs/design.md` names as an anti-goal.
+ */
+@Composable
+private fun GoogleSection(state: SettingsState, onSignIn: () -> Unit, onSignOut: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth().testTag("settings-google"),
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(stringResource(R.string.settings_google), style = MaterialTheme.typography.titleMedium)
+
+            if (!state.signedIn) {
+                Text(
+                    text = stringResource(R.string.google_not_signed_in),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = onSignIn, modifier = Modifier.testTag("settings-google-sign-in")) {
+                    Text(stringResource(R.string.google_sign_in))
+                }
+                return@Column
+            }
+
+            Text(
+                // The address when Play services named it, and an honest "signed in" when it did
+                // not: the accessor for it is deprecated and may simply decline.
+                text = state.googleAccount?.let { stringResource(R.string.google_signed_in_as, it) }
+                    ?: stringResource(R.string.google_signed_in),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.testTag("settings-google-account"),
+            )
+            state.lastSyncedAt?.let { at ->
+                Text(
+                    text = stringResource(R.string.google_last_synced, formatTimeOfDay(at)),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("settings-google-last-run"),
+                )
+            }
+            Text(
+                text = stringResource(R.string.google_counts, state.taskCount, state.listCount),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("settings-google-counts"),
+            )
+            state.lastSyncError?.let { error ->
+                Text(
+                    text = stringResource(R.string.google_last_run_failed, error),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.testTag("settings-google-error"),
+                )
+            }
+            OutlinedButton(onClick = onSignOut, modifier = Modifier.testTag("settings-google-sign-out")) {
+                Text(stringResource(R.string.google_sign_out))
+            }
+        }
+    }
+}
+
+/** Just the hour and minute, in the phone's own 12- or 24-hour preference. */
+private fun formatTimeOfDay(epochMillis: Long): String =
+    DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
+        .format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
 
 @Composable
 private fun RemindersBlocked(onOpenSystemSettings: () -> Unit) {

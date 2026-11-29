@@ -13,6 +13,7 @@ import cz.olda.tasks.data.liveZoneClock
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.data.sync.KtorGoogleTasksApi
 import cz.olda.tasks.data.sync.SyncEngine
+import cz.olda.tasks.data.sync.SyncReset
 import cz.olda.tasks.data.sync.TokenSource
 import cz.olda.tasks.platform.GoogleAuth
 import cz.olda.tasks.platform.ReminderScheduler
@@ -89,6 +90,14 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
      * only `googleTasksHttpClient()`.
      */
     private val httpClient: HttpClient by lazy { googleTasksHttpClient() }
+
+    /**
+     * The guard against a different Google account inheriting this one's ids. Shared, because both
+     * the sign-in path and every sync run consult it.
+     */
+    val syncReset: SyncReset by lazy {
+        SyncReset(database.taskDao(), database.listDao(), settingsRepository)
+    }
 
     val syncEngine: SyncEngine by lazy {
         SyncEngine(

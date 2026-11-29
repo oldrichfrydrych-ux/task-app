@@ -27,6 +27,7 @@ class SyncEngine(
     private val clock: Clock,
 ) {
     private val lists = ListSync(api, listDao, clock)
+    private val reset = SyncReset(taskDao, listDao, settings)
     private val tasks = TaskSync(api, taskDao, listDao, taskRepository, settings, clock)
 
     /**
@@ -38,10 +39,16 @@ class SyncEngine(
      * keeps its shadows, so the next run resumes rather than starting over.
      */
     suspend fun runOnce(): SyncOutcome = try {
+        // Google's own default list first, and for two reasons. Its id is stable per account, so a
+        // different one means Olda has signed in somewhere else and every stored id belongs to that
+        // other account — the one guard against a mis-tap in the account picker that works even
+        // when Play services declines to name the address. And the Inbox adopts it.
+        val default = api.getTaskList(DEFAULT_TASK_LIST)
+        reset.forDefaultList(default.id)
         // The order matters in one place: list deletions come last. Deleting a Google task list
         // takes its tasks with it, and deleting a list here re-homes its tasks in the Inbox, so the
         // push has to move them in Google before the list goes.
-        val created = lists.reconcile()
+        val created = lists.reconcile(default)
         val pull = tasks.pull()
         val push = tasks.push()
         lists.pushDeletions()

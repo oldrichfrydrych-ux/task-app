@@ -85,6 +85,10 @@ abstract class ListDao {
     @Query("UPDATE lists SET googleListId = :googleListId, syncShadow = :shadow WHERE id = :id")
     abstract suspend fun setSyncState(id: Long, googleListId: String?, shadow: String?)
 
+    /** Every list forgets Google, for a sign-in to a different account. See `TaskDao`'s. */
+    @Query("UPDATE lists SET googleListId = NULL, syncShadow = NULL")
+    abstract suspend fun clearAllSyncState()
+
     /** A null [colorHex] takes the next preset, chosen by position; a non-null one is stored as given. */
     @Transaction
     open suspend fun create(name: String, colorHex: String?, groupId: Long?, now: Long): Long {

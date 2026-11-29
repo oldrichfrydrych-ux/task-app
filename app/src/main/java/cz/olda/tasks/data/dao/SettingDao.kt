@@ -39,4 +39,11 @@ abstract class SettingDao {
      */
     @Query("DELETE FROM settings WHERE `key` = :key")
     abstract suspend fun remove(key: String)
+
+    /**
+     * Removes every key starting with [prefix]. One caller: dropping every list's high-water mark
+     * when Olda signs in to a different Google account, where the marks belong to the old one.
+     */
+    @Query("DELETE FROM settings WHERE `key` LIKE :prefix || '%'")
+    abstract suspend fun removeByPrefix(prefix: String)
 }

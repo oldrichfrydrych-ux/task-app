@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import cz.olda.tasks.AppContainer
 import cz.olda.tasks.TasksApplication
+import cz.olda.tasks.platform.SyncScheduling
 import cz.olda.tasks.platform.notificationsEnabled
 import cz.olda.tasks.ui.inbox.InboxViewModel
 import cz.olda.tasks.ui.settings.SettingsViewModel
@@ -45,9 +46,16 @@ object AppViewModelProvider {
         // The notification switch is Android's, not ours, so it is read when asked for.
         initializer {
             val application = this[APPLICATION_KEY] as Application
-            SettingsViewModel(container().settingsRepository, container().googleAuth) {
-                notificationsEnabled(application)
-            }
+            SettingsViewModel(
+                settings = container().settingsRepository,
+                googleAuth = container().googleAuth,
+                syncReset = container().syncReset,
+                tasks = container().taskRepository,
+                lists = container().listRepository,
+                onSyncNow = { SyncScheduling.enqueueNow(application) },
+                onSyncStop = { SyncScheduling.cancelAll(application) },
+                notificationsEnabled = { notificationsEnabled(application) },
+            )
         }
         initializer { ListsViewModel(container().listRepository, container().taskRepository) }
         // The list id is the route argument, which the nav back stack puts in the saved state.

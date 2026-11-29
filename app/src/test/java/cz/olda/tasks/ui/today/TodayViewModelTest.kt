@@ -103,6 +103,7 @@ internal class FakeTaskDao(
     override suspend fun occurrenceRolledFrom(completedTaskId: Long): Long? = TODO()
     override suspend fun setSyncState(id: Long, googleId: String?, shadow: String?): Unit = TODO()
     override suspend fun clearSyncIdentity(id: Long): Unit = TODO()
+    override suspend fun clearAllSyncState(): Unit = TODO()
     override suspend fun subtaskIdsOf(parentId: Long): List<Long> = TODO()
     override suspend fun withGoogleId(googleId: String): TaskEntity? = TODO()
     override suspend fun moveToList(id: Long, listId: Long, now: Long): Unit = TODO()
@@ -141,6 +142,11 @@ internal class FakeSettingDao(val stored: MutableMap<String, String> = mutableMa
 
     override suspend fun remove(key: String) {
         stored.remove(key)
+        values.value = stored.toMap()
+    }
+
+    override suspend fun removeByPrefix(prefix: String) {
+        stored.keys.filter { it.startsWith(prefix) }.forEach { stored.remove(it) }
         values.value = stored.toMap()
     }
 }
