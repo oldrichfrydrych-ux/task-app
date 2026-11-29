@@ -16,10 +16,11 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. 5 / "0.5" is the Day view; Phase 4's sync is in it
-        // too, since 0.4 was never published. 1.0 is for when it has replaced TickTick.
-        versionCode = 5
-        versionName = "0.5"
+        // each new APK installs over the last. 6 / "0.6" is the Day view finished — the gestures
+        // behaving as they should, and the parser no longer eating clock times. 1.0 is for when it
+        // has replaced TickTick.
+        versionCode = 6
+        versionName = "0.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
