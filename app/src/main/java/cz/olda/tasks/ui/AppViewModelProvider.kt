@@ -45,7 +45,9 @@ object AppViewModelProvider {
         // The notification switch is Android's, not ours, so it is read when asked for.
         initializer {
             val application = this[APPLICATION_KEY] as Application
-            SettingsViewModel(container().settingsRepository) { notificationsEnabled(application) }
+            SettingsViewModel(container().settingsRepository, container().googleAuth) {
+                notificationsEnabled(application)
+            }
         }
         initializer { ListsViewModel(container().listRepository, container().taskRepository) }
         // The list id is the route argument, which the nav back stack puts in the saved state.

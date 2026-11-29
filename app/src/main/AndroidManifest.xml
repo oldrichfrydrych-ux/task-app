@@ -12,6 +12,14 @@
       this one is granted automatically; below API 31 an exact alarm needs no permission at all.
       Olda chose this route on 28 Nov.
     -->
+    <!--
+      Phase 4's one new permission, and the first time CLAUDE.md allows it ("No INTERNET permission
+      before Phase 4"). Normal, granted at install: no dialog, no refusal path to handle. It is here
+      for the Google Tasks API and nothing else - the app talks to tasks.googleapis.com and to
+      Google's own sign-in, and to no other host.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />

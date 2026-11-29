@@ -3,6 +3,8 @@ package cz.olda.tasks.ui.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.olda.tasks.data.SettingsRepository
+import cz.olda.tasks.platform.AuthResult
+import cz.olda.tasks.platform.GoogleAuth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -32,10 +34,36 @@ data class SettingsState(
  */
 class SettingsViewModel(
     private val settings: SettingsRepository,
+    private val googleAuth: GoogleAuth,
     private val notificationsEnabled: () -> Boolean,
 ) : ViewModel() {
 
     private val enabled = MutableStateFlow(notificationsEnabled())
+
+    /**
+     * **Temporary, Task 1 only.** What the Google connection check last said, as plain text for
+     * Olda to read off his phone. Task 13 replaces the button behind it with real sign-in and
+     * deletes this.
+     */
+    private val _googleProof = MutableStateFlow<String?>(null)
+    val googleProof: StateFlow<String?> = _googleProof
+
+    /**
+     * **Temporary, Task 1 only.** Proves the Cloud project, the consent screen and the token work
+     * before eleven tasks of sync engine rest on them. Never shows any part of the token.
+     */
+    fun checkGoogleConnection(launchConsent: (android.app.PendingIntent) -> Unit) {
+        viewModelScope.launch {
+            _googleProof.value = when (val result = googleAuth.authorize()) {
+                is AuthResult.Token -> "Connected as ${result.address ?: "(account not named)"}"
+                is AuthResult.NeedsConsent -> {
+                    launchConsent(result.intent)
+                    "Asking for consent…"
+                }
+                is AuthResult.Failed -> "Failed: ${result.message}"
+            }
+        }
+    }
 
     val state: StateFlow<SettingsState> = combine(
         settings.observeBoolean(SettingsRepository.NOTIFICATIONS_ASKED, default = false),

@@ -1,5 +1,8 @@
 package cz.olda.tasks.ui.settings
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,12 +40,22 @@ import cz.olda.tasks.ui.theme.toHex
 @Composable
 fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val googleProof by viewModel.googleProof.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // He may have changed Android's own switch while the app was away.
     LaunchedEffect(Unit) { viewModel.refresh() }
+    // Temporary, Task 1 only: the consent screen comes back as an activity result we ignore - the
+    // next tap on the button asks again and now gets a token.
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {}
     SettingsContent(
         state = state,
         onOpenSystemSettings = { openNotificationSettings(context) },
+        googleProof = googleProof,
+        onCheckGoogle = {
+            viewModel.checkGoogleConnection { pendingIntent ->
+                consent.launch(IntentSenderRequest.Builder(pendingIntent).build())
+            }
+        },
         modifier = modifier,
     )
 }
@@ -51,6 +64,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
 internal fun SettingsContent(
     state: SettingsState,
     onOpenSystemSettings: () -> Unit,
+    googleProof: String? = null,
+    onCheckGoogle: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var colour by rememberSaveable { mutableStateOf(ListPalette.first().light.toHex()) }
@@ -63,6 +78,14 @@ internal fun SettingsContent(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (state.remindersBlocked) RemindersBlocked(onOpenSystemSettings)
+
+        // Temporary, Phase 4 Task 1 only. Task 13 puts the real Google section here.
+        OutlinedButton(onClick = onCheckGoogle, modifier = Modifier.testTag("settings-check-google")) {
+            Text(stringResource(R.string.check_google_connection))
+        }
+        googleProof?.let {
+            Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("settings-google-proof"))
+        }
 
         Text(stringResource(R.string.settings_colours), style = MaterialTheme.typography.titleMedium)
         ColorPicker(selected = colour, onPick = { colour = it })

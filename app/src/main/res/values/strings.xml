@@ -148,6 +148,8 @@
     <string name="reminder_channel_description">A notification when a task is due</string>
     <string name="reminders_blocked">Reminders are off: Android is blocking this app\'s notifications.</string>
     <string name="open_notification_settings">Open notification settings</string>
+    <!-- Temporary, Phase 4 Task 1 only: proves the Google connection works. Task 13 removes it. -->
+    <string name="check_google_connection">Check the Google connection</string>
     <string name="reminder_done">Done</string>
     <string name="reminder_snooze">Snooze</string>
     <plurals name="reminder_summary">

@@ -10,6 +10,8 @@ import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TagRepository
 import cz.olda.tasks.data.liveZoneClock
 import cz.olda.tasks.data.TaskRepository
+import cz.olda.tasks.data.sync.TokenSource
+import cz.olda.tasks.platform.GoogleAuth
 import cz.olda.tasks.platform.ReminderScheduler
 import cz.olda.tasks.platform.ReminderSync
 import kotlinx.coroutines.CoroutineScope
@@ -63,4 +65,14 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
     val reminderSync: ReminderSync by lazy {
         ReminderSync(appScope, taskRepository, ReminderScheduler(appContext))
     }
+
+    /**
+     * Phase 4's sign-in. One instance, because it caches the access token for the process.
+     *
+     * [tokenSource] is the same object seen through the one-function interface that `data/` knows:
+     * the sync engine is handed that, never this, so nothing below it can reach Play services.
+     */
+    val googleAuth: GoogleAuth by lazy { GoogleAuth(appContext) }
+
+    val tokenSource: TokenSource get() = googleAuth
 }

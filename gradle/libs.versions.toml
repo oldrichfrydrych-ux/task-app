@@ -18,6 +18,9 @@ coroutinesTest = "1.10.2"
 # the two halves of one library disagree and Room's schema reader dies with an AbstractMethodError.
 # This aligns them. See the Task 9 ruling in the phase 2 ledger.
 serialization = "1.8.1"
+# Phase 4. AuthorizationClient only - the one call that turns Olda's consent into an access token
+# for the Tasks API. GoogleSignIn was removed from this library in 22.x and is not used here.
+playServicesAuth = "22.0.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -43,6 +46,7 @@ androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "l
 androidx-lifecycle-runtime-compose = { group = "androidx.lifecycle", name = "lifecycle-runtime-compose", version.ref = "lifecycle" }
 kotlinx-coroutines-test = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-test", version.ref = "coroutinesTest" }
 kotlinx-serialization-bom = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-bom", version.ref = "serialization" }
+play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
