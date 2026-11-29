@@ -303,18 +303,21 @@ class TaskDetailScreenTest {
     @Test fun aTagCanBeAddedAndRemoved() {
         val id = runBlocking { repo.add("Call the office", work, null, null, 4) }
         show(id)
-        // The Length row pushed the tag chips below the fold on a short phone, and a tap at a
-        // clipped node's centre lands outside it and does nothing. performScrollTo() cannot help:
-        // a chip's nearest scrollable parent is the tags Row, which scrolls sideways, so it scrolls
-        // that and leaves the chip off the bottom. Fire each chip's own click instead — reaching
-        // them is the vertical Column's job, which Olda's finger does.
-        rule.onNodeWithTag("task-tag-add").performSemanticsAction(SemanticsActions.OnClick)
+        // **A real tap, not the chip's own handler.** The Length row pushed the tag chips below
+        // the fold on a short phone, and firing `OnClick` directly was the way round it — but that
+        // stopped proving a tap reaches them at all. `performScrollTo()` on a chip cannot help,
+        // because a chip's nearest scrollable parent is the tags Row, which scrolls sideways;
+        // scrolling to the delete button first moves the vertical Column, which is what Olda's
+        // finger moves, and brings the chips into view with it.
+        rule.onNodeWithTag("task-delete").performScrollTo()
+        rule.onNodeWithTag("task-tag-add").performClick()
         awaitShown("task-tag-field")
         rule.onNodeWithTag("task-tag-field").performTextInput("telefon")
         rule.onNodeWithTag("task-tag-save").performClick()
         awaitShown("task-tag-telefon")
 
-        rule.onNodeWithTag("task-tag-telefon").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("task-delete").performScrollTo()
+        rule.onNodeWithTag("task-tag-telefon").performClick()
         rule.waitUntil(timeoutMillis = 10_000) {
             rule.onAllNodes(hasTestTag("task-tag-telefon")).fetchSemanticsNodes().isEmpty()
         }

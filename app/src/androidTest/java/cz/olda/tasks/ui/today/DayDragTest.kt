@@ -73,6 +73,7 @@ class DayDragTest {
     }
 
     private var shown: TodayViewModel? = null
+    private var opened: Long? = null
 
     /**
      * The drop writes from the ViewModel's own scope, so a write can still be in flight when the
@@ -114,7 +115,11 @@ class DayDragTest {
                 CompositionLocalProvider(LocalSnackbarHostState provides snackbars) {
                     Scaffold(snackbarHost = { SnackbarHost(snackbars) }) { padding ->
                         Box(Modifier.padding(padding)) {
-                            TodayScreen(viewModel = viewModel, onOpenTask = {}, now = LocalTime.of(14, 10))
+                            TodayScreen(
+                                viewModel = viewModel,
+                                onOpenTask = { opened = it },
+                                now = LocalTime.of(14, 10),
+                            )
                         }
                     }
                 }
@@ -320,6 +325,54 @@ class DayDragTest {
 
         rule.waitUntil(timeoutMillis = 10_000) { task(id)?.dueMinute == null }
         assertNull(task(id)!!.dueMinute)
+    }
+
+    /**
+     * Review Focus 4 of the grid's own plan, which was never written down as a test: the ruler is
+     * not a drop target. `overGrid` requires the thumb to be right of the grid body's left edge,
+     * and the body is measured after the 26dp of hour labels — so a release over them lands
+     * nowhere.
+     */
+    @Test fun aDropOnTheHourRulerChangesNothing() {
+        val id = runBlocking { timed("Porada", 10 * 60, 60) }
+        showDayView()
+        val ruler = rule.onNodeWithTag("grid-ruler").getUnclippedBoundsInRoot()
+        val block = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
+        // From the block's **centre**, which is where the press lands — not from its left edge.
+        val centreX = (block.left + block.right) / 2f
+        val leftwards = with(rule.density) { (ruler.left - centreX).toPx() } - 8f
+
+        rule.onNodeWithTag("grid-block-$id").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, 1f), delayMillis = 700)
+            // Sideways onto the ruler, and down a little so it is a real drag.
+            moveBy(Offset(leftwards, 120f))
+            up()
+        }
+
+        rule.waitForIdle()
+        assertEquals("unmoved", 10 * 60, task(id)!!.dueMinute)
+    }
+
+    /**
+     * A long press that goes nowhere must not also open the task. `DayBlock`'s `clickable` sits
+     * inside the `liftable` chain and nothing consumes the up, so whether the tap falls through
+     * was unknown — cheaper to pin than to wonder.
+     */
+    @Test fun aLongPressReleasedWithoutMovingOpensNothing() {
+        val id = runBlocking { timed("Porada", 10 * 60, 60) }
+        showDayView()
+
+        rule.onNodeWithTag("grid-block-$id").performTouchInput {
+            down(center)
+            // Past the long-press threshold, then straight up without moving.
+            moveBy(Offset(0f, 0f), delayMillis = 800)
+            up()
+        }
+
+        rule.waitForIdle()
+        assertNull("a press that went nowhere opened the task", opened)
+        assertEquals("and moved nothing", 10 * 60, task(id)!!.dueMinute)
     }
 }
 

@@ -160,7 +160,10 @@ fun DayGrid(
                     ) {
                         DayBlock(
                             row = row,
-                            onOpenTask = onOpenTask,
+                            // A long press that went nowhere must not also open the task.
+                            onOpenTask = { opening ->
+                                if (drag?.consumeLift(opening) != true) onOpenTask(opening)
+                            },
                             lifted = lifted,
                             modifier = if (drag == null) {
                                 Modifier

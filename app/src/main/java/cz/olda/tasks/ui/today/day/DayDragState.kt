@@ -96,6 +96,7 @@ class DayDragState {
         thumbX = rootX
         thumbY = rootY
         grabOffsetY = grabY
+        justLifted = id
     }
 
     fun moveTo(rootX: Float, rootY: Float) {
@@ -106,6 +107,23 @@ class DayDragState {
     /** Puts the block back where it was. Nothing was written, so there is nothing to undo. */
     fun abandon() {
         liftedTaskId = null
+    }
+
+    /** The task a long press last picked up, until something asks about it. */
+    private var justLifted: Long? = null
+
+    /**
+     * Whether [id] was just lifted — true once, then forgotten.
+     *
+     * A block's own tap handler asks before opening the task. The lift and the tap are separate
+     * gesture detectors on the same block, so a long press that went nowhere ended with a release
+     * the tap handler read as an ordinary tap: he pressed, thought better of dragging, let go, and
+     * got the detail screen.
+     */
+    fun consumeLift(id: Long): Boolean {
+        val wasLifted = justLifted == id
+        if (wasLifted) justLifted = null
+        return wasLifted
     }
 
     /**
