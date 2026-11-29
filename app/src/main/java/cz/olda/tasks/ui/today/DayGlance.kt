@@ -31,7 +31,7 @@ import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.day.DayLayout
 import cz.olda.tasks.data.day.DayWindow
 import cz.olda.tasks.ui.components.formatMinuteOfDay
-import cz.olda.tasks.ui.task.formatLength
+import cz.olda.tasks.ui.components.formatLength
 import cz.olda.tasks.ui.theme.parseHex
 
 /** The bar is a shape, not a row of numbers, so it stays thin. */

@@ -23,7 +23,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
 import cz.olda.tasks.data.day.FreeSlot
-import cz.olda.tasks.ui.task.formatLength
+import cz.olda.tasks.ui.components.formatLength
 
 /**
  * A gap in the day: dashed, labelled with how long it is, and saying what it is for.

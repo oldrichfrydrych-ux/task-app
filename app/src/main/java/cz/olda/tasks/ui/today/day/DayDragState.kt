@@ -32,6 +32,18 @@ class DayDragState {
     var thumbY: Float by mutableFloatStateOf(0f)
         private set
 
+    /** The task whose lower edge is being dragged, or null when no resize is in flight. */
+    var resizingTaskId: Long? by mutableStateOf(null)
+        private set
+
+    /**
+     * How long the block being resized would be if it were let go now, so the grid can draw it at
+     * that height. Null when no resize is in flight — and cleared the moment one ends, so a stale
+     * preview can never leave a block drawn at a length its task does not have.
+     */
+    var previewLengthMinutes: Int? by mutableStateOf(null)
+        private set
+
     private var thumbX = 0f
 
     /**
@@ -79,7 +91,7 @@ class DayDragState {
      * the first release wrote its own task to the *other* finger.s minute.
      */
     fun lift(id: Long, rootX: Float, rootY: Float, grabY: Float) {
-        if (liftedTaskId != null) return
+        if (liftedTaskId != null || resizingTaskId != null) return
         liftedTaskId = id
         thumbX = rootX
         thumbY = rootY
@@ -94,6 +106,41 @@ class DayDragState {
     /** Puts the block back where it was. Nothing was written, so there is nothing to undo. */
     fun abandon() {
         liftedTaskId = null
+    }
+
+    /**
+     * Begins a resize of [id], unless a lift or another resize is already live — one gesture at a
+     * time, the same rule [lift] follows. False means the caller must not go on.
+     */
+    fun startResize(id: Long): Boolean {
+        if (liftedTaskId != null || resizingTaskId != null) return false
+        resizingTaskId = id
+        previewLengthMinutes = null
+        return true
+    }
+
+    /** What the block would be if let go now. Ignored from anything but the task being resized. */
+    fun previewResize(id: Long, lengthMinutes: Int) {
+        if (resizingTaskId != id) return
+        previewLengthMinutes = lengthMinutes
+    }
+
+    /**
+     * Ends the resize and hands back the length to write, clearing the preview — or null if [id]
+     * is not the task being resized, or nothing was ever previewed.
+     */
+    fun endResize(id: Long): Int? {
+        if (resizingTaskId != id) return null
+        val length = previewLengthMinutes
+        resizingTaskId = null
+        previewLengthMinutes = null
+        return length
+    }
+
+    /** Puts the edge back where it was, writing nothing — Back, or a release that cannot land. */
+    fun abandonResize() {
+        resizingTaskId = null
+        previewLengthMinutes = null
     }
 
     /** How far down the grid the lifted thing's **top** now is, for drawing it under the thumb. */

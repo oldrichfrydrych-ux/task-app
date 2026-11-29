@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
+import cz.olda.tasks.ui.components.formatLength
 
 /**
  * The lengths offered, in minutes. Six of them, which the design names: a handful covers nearly
@@ -35,22 +36,6 @@ val LengthChoices: List<Int> = listOf(15, 30, 45, 60, 90, 120)
 
 /** The longest a length may be. A block that cannot fit in a day is a typo, not a plan. */
 const val MaxLengthMinutes = 24 * 60
-
-/**
- * A length said the way Olda would say it: "45 min", "1 h", "1 h 30".
- *
- * Deliberately not "90 min" past the hour — the Day view writes these on blocks an hour or two
- * tall, and "1 h 30" is read at a glance where "90 min" has to be converted.
- */
-fun formatLength(minutes: Int): String {
-    val hours = minutes / 60
-    val rest = minutes % 60
-    return when {
-        hours == 0 -> "$rest min"
-        rest == 0 -> "$hours h"
-        else -> "$hours h $rest"
-    }
-}
 
 /**
  * How long a task takes, set and cleared.

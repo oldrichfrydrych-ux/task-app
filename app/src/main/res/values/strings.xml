@@ -97,6 +97,10 @@
     <string name="length_choose">How long will it take?</string>
     <string name="length_none">No length</string>
     <string name="remove_length">Remove the length</string>
+    <!-- The three ways a length is written. %1$d is hours or minutes, %2$d the minutes left over. -->
+    <string name="length_minutes">%1$d min</string>
+    <string name="length_hours">%1$d h</string>
+    <string name="length_hours_minutes">%1$d h %2$d</string>
     <string name="length_custom">Custom…</string>
     <!-- The Custom row when it is the one in use. %1$s is a length like "20 min". -->
     <string name="length_custom_value">Custom · %1$s</string>

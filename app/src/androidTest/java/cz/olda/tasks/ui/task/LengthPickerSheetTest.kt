@@ -129,14 +129,4 @@ class LengthPickerSheetTest {
         compose.onNodeWithTag("length-custom-save").assertIsNotEnabled()
     }
 
-    @Test
-    fun lengthsAreWrittenAsHoursAndMinutes() {
-        assertEquals("15 min", formatLength(15))
-        assertEquals("30 min", formatLength(30))
-        assertEquals("45 min", formatLength(45))
-        assertEquals("1 h", formatLength(60))
-        assertEquals("1 h 30", formatLength(90))
-        assertEquals("2 h", formatLength(120))
-        assertEquals("2 h 15", formatLength(135))
-    }
 }

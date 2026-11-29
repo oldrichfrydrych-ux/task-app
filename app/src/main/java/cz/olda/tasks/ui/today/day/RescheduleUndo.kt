@@ -13,7 +13,7 @@ import androidx.compose.ui.res.stringResource
 import cz.olda.tasks.R
 import cz.olda.tasks.data.TaskWhen
 import cz.olda.tasks.ui.LocalSnackbarHostState
-import cz.olda.tasks.ui.task.formatLength
+import cz.olda.tasks.ui.components.formatLength
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Date
@@ -52,8 +52,16 @@ fun rememberResizeUndo(
     onPutBack: (Long, TaskWhen) -> Unit,
 ): (Long, Int) -> Unit {
     val template = stringResource(R.string.task_resized)
+    // The three length templates are resolved here, at composition, because the message is built
+    // inside a stored lambda where a `@Composable` cannot be called — the same reason the clock
+    // format above is read once rather than per drop.
+    val minutesOnly = stringResource(R.string.length_minutes)
+    val wholeHours = stringResource(R.string.length_hours)
+    val hoursAndMinutes = stringResource(R.string.length_hours_minutes)
     return rememberWhenUndo(
-        message = { minutes -> template.format(formatLength(minutes)) },
+        message = { minutes ->
+            template.format(formatLength(minutes, minutesOnly, wholeHours, hoursAndMinutes))
+        },
         onWrite = onResize,
         onPutBack = onPutBack,
     )

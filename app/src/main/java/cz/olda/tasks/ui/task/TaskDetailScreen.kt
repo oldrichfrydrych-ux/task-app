@@ -58,6 +58,7 @@ import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.ui.AppIcons
 import cz.olda.tasks.ui.components.formatMinuteOfDay
 import cz.olda.tasks.ui.components.ConfirmDeleteDialog
+import cz.olda.tasks.ui.components.formatLength
 import cz.olda.tasks.ui.components.ScreenHeader
 import kotlinx.coroutines.launch
 import java.time.LocalDate

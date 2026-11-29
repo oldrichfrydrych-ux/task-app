@@ -22,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewModelScope
+import androidx.test.espresso.Espresso
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import cz.olda.tasks.R
@@ -140,6 +141,73 @@ class DayResizeTest {
             moveBy(Offset(0f, travelPx / 4f))
             up()
         }
+    }
+
+    /** Drags [id]'s handle most of the way towards [minute] and **holds**, without letting go. */
+    private fun resizeAndHold(id: Long, minute: Int, windowStart: Int = 8 * 60, windowEnd: Int = 20 * 60) {
+        val body = rule.onNodeWithTag("grid-body").getUnclippedBoundsInRoot()
+        val edge = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot().bottom
+        val hours = (windowEnd - windowStart) / 60f
+        val hourDp = (body.bottom - body.top) / hours
+        val wantedDp = body.top + hourDp * ((minute - windowStart) / 60f)
+        val travelPx = with(rule.density) { (wantedDp - edge).toPx() }
+
+        rule.onNodeWithTag("grid-block-$id-resize").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, travelPx / 2f))
+            moveBy(Offset(0f, travelPx / 2f))
+        }
+    }
+
+    /**
+     * The block follows the edge while it is being dragged, rather than jumping on release.
+     *
+     * The earlier version of this test measured the block only **after** the write had landed, so
+     * it proved the write and said nothing about the drag.
+     */
+    @Test fun theBlockGrowsOnScreenAsItIsDragged() {
+        val id = runBlocking { timed("Porada", 10 * 60, 60) }
+        showDayView()
+        val before = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
+
+        resizeAndHold(id, 13 * 60)
+
+        val during = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
+        assertTrue(
+            "mid-drag the block is ${during.bottom - during.top}, was ${before.bottom - before.top}",
+            (during.bottom - during.top) > (before.bottom - before.top),
+        )
+        assertEquals("and nothing is written yet", 60, task(id)!!.durationMinutes)
+    }
+
+    /** Review Focus 1: Back mid-resize puts the edge back and leaves no preview behind. */
+    @Test fun backMidResizeLeavesNoPreviewBehind() {
+        val id = runBlocking { timed("Porada", 10 * 60, 60) }
+        showDayView()
+        val before = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
+        resizeAndHold(id, 13 * 60)
+
+        Espresso.pressBack()
+
+        rule.waitUntil(timeoutMillis = 10_000) {
+            val now = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
+            (now.bottom - now.top) == (before.bottom - before.top)
+        }
+        assertEquals("and nothing was written", 60, task(id)!!.durationMinutes)
+    }
+
+    @Test fun theBlockReturnsToItsOwnHeightWhenAbandoned() {
+        val id = runBlocking { timed("Porada", 10 * 60, 60) }
+        showDayView()
+        val before = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
+
+        resizeAndHold(id, 13 * 60)
+        Espresso.pressBack()
+        rule.waitForIdle()
+
+        val after = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
+        assertEquals(before.top, after.top)
+        assertEquals(before.bottom, after.bottom)
     }
 
     @Test fun aBlockHasAGrabHandleOnItsLowerEdge() {
@@ -270,7 +338,8 @@ class DayResizeTest {
         }
     }
 
-    @Test fun theBlockGrowsOnScreenAsItIsDragged() {
+    /** The block keeps its new height after the write, not only during the drag. */
+    @Test fun theBlockKeepsItsNewHeightAfterTheWrite() {
         val id = runBlocking { timed("Porada", 10 * 60, 60) }
         showDayView()
         val before = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
@@ -281,6 +350,31 @@ class DayResizeTest {
         val after = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
         assertTrue("taller than $before", (after.bottom - after.top) > (before.bottom - before.top))
         rule.onNodeWithTag("grid-block-$id").assertIsDisplayed()
+    }
+
+    /**
+     * **A release always writes what the preview showed; Back is the one way out of a resize.**
+     *
+     * The plan asked for a release outside the grid to abandon as well, which cannot hold: a drag
+     * downwards past 20:00 leaves the grid too, and `aResizeCannotBeDraggedPastTheEndOfTheGrid`
+     * rightly expects that to mean "to the end of the day", while
+     * `aResizeNeverGoesToZeroOrNegative` expects a drag above the block's own start to floor at
+     * five minutes rather than vanish. With a live preview the edge always shows exactly what a
+     * release will write, and every resize has an Undo — so the release commits, and Back cancels.
+     */
+    @Test fun aReleaseAboveTheGridWritesTheFlooredLength() {
+        val id = runBlocking { timed("Porada", 10 * 60, 60) }
+        showDayView()
+
+        rule.onNodeWithTag("grid-block-$id-resize").performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -600f))
+            moveBy(Offset(0f, -1400f))
+            up()
+        }
+
+        rule.waitUntil(timeoutMillis = 10_000) { task(id)?.durationMinutes != 60 }
+        assertEquals("floored, not abandoned", 5, task(id)!!.durationMinutes)
     }
 }
 

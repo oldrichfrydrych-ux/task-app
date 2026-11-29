@@ -70,7 +70,7 @@ private data class RepeatPin(val pinned: Boolean, val rule: String?) {
 }
 
 /** Olda has not touched the repeat chip; what he typed decides. */
-private const val UNPINNED = ""
+internal const val UNPINNED = ""
 
 /** He picked "Does not repeat"; no rule, and the parser no longer gets a say. */
 private const val NO_REPEAT = "none"
@@ -80,18 +80,23 @@ private const val NO_REPEAT = "none"
  * not touched the chip and the parser still decides, NO_LENGTH means he picked "No length", and
  * anything else is the minutes.
  */
-private data class LengthPin(val pinned: Boolean, val minutes: Int?) {
+internal data class LengthPin(val pinned: Boolean, val minutes: Int?) {
     companion object {
         fun of(stored: String): LengthPin = when (stored) {
             UNPINNED -> LengthPin(pinned = false, minutes = null)
             NO_LENGTH -> LengthPin(pinned = true, minutes = null)
-            else -> LengthPin(pinned = true, minutes = stored.toIntOrNull())
+            // A value that is neither a number nor "none" is one nobody meant to store. Falling
+            // back to *pinned with no length* made it indistinguishable from "No length" and
+            // locked the parser out of the field; falling back to unpinned lets it decide.
+            else -> stored.toIntOrNull()
+                ?.let { LengthPin(pinned = true, minutes = it) }
+                ?: LengthPin(pinned = false, minutes = null)
         }
     }
 }
 
 /** He picked "No length"; no minutes, and the parser no longer gets a say. */
-private const val NO_LENGTH = "none"
+internal const val NO_LENGTH = "none"
 
 /** The fields Olda has taken over from the parser, carried through the flow together. */
 private data class Pins(

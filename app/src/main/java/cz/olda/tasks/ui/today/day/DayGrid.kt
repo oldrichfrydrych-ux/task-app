@@ -81,7 +81,11 @@ fun DayGrid(
 ) {
     // Back while a block is in the air puts it down where it was: a drag can always be abandoned,
     // and the system's own back gesture is the obvious way to say so.
-    BackHandler(enabled = drag?.liftedTaskId != null) { drag?.abandon() }
+    // Back puts down whichever gesture is in the air - a lifted block or a dragged edge.
+    BackHandler(enabled = drag?.liftedTaskId != null || drag?.resizingTaskId != null) {
+        drag?.abandon()
+        drag?.abandonResize()
+    }
 
     val hours = (window.endMinute - window.startMinute).coerceAtLeast(60) / 60f
     // Its own height, from the screen's — not whatever a Column has left over. Measuring the
@@ -127,7 +131,14 @@ fun DayGrid(
                 rows.forEach { row ->
                     val block = row.block
                     val lifted = drag?.liftedTaskId == block.id
-                    val tall = window.heightOf(block.drawnStartMinute, block.drawnEndMinute, hourHeight)
+                    // While its edge is being dragged the block is drawn at the length it would
+                    // get if let go now, so the picture and the number agree before the write.
+                    val drawnEnd = if (drag?.resizingTaskId == block.id) {
+                        block.startMinute + (drag.previewLengthMinutes ?: 0)
+                    } else {
+                        block.drawnEndMinute
+                    }
+                    val tall = window.heightOf(block.drawnStartMinute, drawnEnd, hourHeight)
                     Box(
                         modifier = Modifier
                             .offset(
@@ -174,7 +185,13 @@ fun DayGrid(
                     rows.forEach { row ->
                         val block = row.block
                         if (drag.liftedTaskId == block.id) return@forEach
-                        val tall = window.heightOf(block.drawnStartMinute, block.drawnEndMinute, hourHeight)
+                        // The handle rides the previewed edge, so it stays on the block it moves.
+                        val handleEnd = if (drag.resizingTaskId == block.id) {
+                            block.startMinute + (drag.previewLengthMinutes ?: 0)
+                        } else {
+                            block.drawnEndMinute
+                        }
+                        val tall = window.heightOf(block.drawnStartMinute, handleEnd, hourHeight)
                         Box(
                             modifier = Modifier
                                 .offset(

@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import cz.olda.tasks.ui.components.blockInputWhile
 import cz.olda.tasks.ui.components.SyncRefreshBox
 import cz.olda.tasks.ui.components.RepeatsChip
 import cz.olda.tasks.ui.components.FoldedRepeatsRow
@@ -246,6 +247,8 @@ fun TodayContent(
             Column(
                 modifier = Modifier
                     .graphicsLayer { alpha = bodyAlpha }
+                    // Alpha gates what is drawn, not what is touched.
+                    .blockInputWhile(bodyAlpha < VISIBLE_ENOUGH)
                     .padding(horizontal = SideMargin)
                     .padding(top = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -284,6 +287,8 @@ fun TodayContent(
             Box(
                 modifier = Modifier
                     .graphicsLayer { alpha = bodyAlpha }
+                    // Alpha gates what is drawn, not what is touched.
+                    .blockInputWhile(bodyAlpha < VISIBLE_ENOUGH)
                     .padding(horizontal = SideMargin)
                     .padding(top = 10.dp),
             ) {
@@ -346,3 +351,6 @@ fun TodayContent(
         }
     }
 }
+
+/** Below this the body is still fading in and is not ready to be tapped. */
+private const val VISIBLE_ENOUGH = 0.9f

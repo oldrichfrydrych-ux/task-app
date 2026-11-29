@@ -78,6 +78,7 @@ fun ResizeHandle(
     // it. The edge moves *with* the finger instead, from wherever it really was.
     var originTop by remember(block.id) { mutableFloatStateOf(0f) }
     var originBottom by remember(block.id) { mutableFloatStateOf(0f) }
+    var anchorTop by remember(block.id) { mutableFloatStateOf(0f) }
     var grabToEdge by remember(block.id) { mutableFloatStateOf(0f) }
     var edgeY by remember(block.id) { mutableFloatStateOf(0f) }
 
@@ -96,18 +97,29 @@ fun ResizeHandle(
             .pointerInput(block.id) {
                 detectDragGestures(
                     onDragStart = { local ->
+                        // Refused while anything else is in the air; then the edge is where it is.
+                        if (!drag.startResize(block.id)) return@detectDragGestures
+                        // **Snapshotted, not read live.** The handle follows the previewed edge,
+                        // so its own position moves during the drag; reading it live would feed
+                        // each report back into the next one.
+                        anchorTop = originTop
                         grabToEdge = originBottom - (originTop + local.y)
                         edgeY = originBottom
                     },
                     onDrag = { change, _ ->
-                        edgeY = originTop + change.position.y + grabToEdge
-                    },
-                    onDragEnd = {
+                        edgeY = anchorTop + change.position.y + grabToEdge
+                        // The block follows the edge as it moves, rather than jumping on release.
                         drag.minuteAtRoot(edgeY)?.let { minute ->
-                            onResize(block.id, lengthFromDrag(block.startMinute, minute))
+                            drag.previewResize(block.id, lengthFromDrag(block.startMinute, minute))
                         }
                     },
-                    onDragCancel = {},
+                    onDragEnd = {
+                        // Only what was previewed is written, and only if this gesture owns it.
+                        // A release the grid cannot place — outside it, or before it was measured
+                        // — leaves nothing to write, which is what makes abandoning work.
+                        drag.endResize(block.id)?.let { length -> onResize(block.id, length) }
+                    },
+                    onDragCancel = { drag.abandonResize() },
                 )
             },
         // The bar sits at the bottom of the grab area, which is the edge it moves.
