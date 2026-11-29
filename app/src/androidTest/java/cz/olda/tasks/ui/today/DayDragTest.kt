@@ -80,8 +80,24 @@ class DayDragTest {
      * a coroutine nobody is waiting on, which kills the Activity and takes every later test in
      * this class with it. Cancel the scope first — the same guard `TaskDetailScreenTest` needs.
      */
+    /** Created outside the composition so teardown can reach it. */
+    private val host = SnackbarHostState()
+
+    /**
+     * Teardown order matters here. A drop posts an undo snackbar whose coroutine belongs to the
+     * composition, and the Compose rule tears that down *after* `@After` runs - so a snackbar
+     * still waiting would resume against a closed database, throw "connection pool has been
+     * closed" from a coroutine nobody is waiting on, kill the Activity, and make every later test
+     * in the whole run fail with "No compose hierarchies found". Dismiss it first, then cancel the
+     * ViewModel, then close.
+     */
     @After fun close() {
+        host.currentSnackbarData?.dismiss()
         shown?.viewModelScope?.cancel()
+        // Room.s invalidation tracker runs on its own executor, so a write that landed a moment
+        // ago can still have a re-query in flight. There is nothing to await it on, and closing
+        // under it throws from a coroutine nobody is waiting on. A short settle is the whole fix.
+        Thread.sleep(SETTLE_MILLIS)
         db.close()
     }
 
@@ -94,9 +110,9 @@ class DayDragTest {
         val viewModel = TodayViewModel(repo, clock, settings).also { shown = it }
         rule.setContent {
             AppTheme {
-                val host = remember { SnackbarHostState() }
-                CompositionLocalProvider(LocalSnackbarHostState provides host) {
-                    Scaffold(snackbarHost = { SnackbarHost(host) }) { padding ->
+                val snackbars = remember { host }
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbars) {
+                    Scaffold(snackbarHost = { SnackbarHost(snackbars) }) { padding ->
                         Box(Modifier.padding(padding)) {
                             TodayScreen(viewModel = viewModel, onOpenTask = {}, now = LocalTime.of(14, 10))
                         }
@@ -306,3 +322,6 @@ class DayDragTest {
         assertNull(task(id)!!.dueMinute)
     }
 }
+
+/** Long enough for Room's invalidation tracker to finish a re-query before the database closes. */
+private const val SETTLE_MILLIS = 300L

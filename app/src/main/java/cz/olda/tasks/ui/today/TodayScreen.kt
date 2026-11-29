@@ -38,6 +38,7 @@ import cz.olda.tasks.ui.today.day.DayDragState
 import cz.olda.tasks.ui.today.day.DayGrid
 import cz.olda.tasks.ui.today.day.rememberDayDragState
 import cz.olda.tasks.ui.today.day.rememberRescheduleUndo
+import cz.olda.tasks.ui.today.day.rememberResizeUndo
 import cz.olda.tasks.ui.today.day.OverdueBanner
 import cz.olda.tasks.ui.components.EmptyStateText
 import cz.olda.tasks.ui.components.RailCentre
@@ -83,6 +84,10 @@ fun TodayScreen(
         onMove = viewModel::reschedule,
         onPutBack = viewModel::putBack,
     )
+    val resize = rememberResizeUndo(
+        onResize = viewModel::resize,
+        onPutBack = viewModel::putBack,
+    )
     // Pull down to sync. Wrapped here and not inside TodayContent, so the stateless body stays
     // free of WorkManager and its existing tests keep testing just the screen.
     SyncRefreshBox {
@@ -95,6 +100,7 @@ fun TodayScreen(
             onHideRepeats = viewModel::setHideRepeats,
             onShowDay = viewModel::setDayShown,
             onDrop = drop,
+            onResize = resize,
             drag = drag,
             now = now,
             modifier = modifier,
@@ -118,6 +124,7 @@ fun TodayContent(
     onHideRepeats: (Boolean) -> Unit = {},
     onShowDay: (Boolean) -> Unit = {},
     onDrop: (Long, Int) -> Unit = { _, _ -> },
+    onResize: ((Long, Int) -> Unit)? = null,
     drag: DayDragState? = null,
     modifier: Modifier = Modifier,
     now: LocalTime = LocalTime.now(),
@@ -234,6 +241,7 @@ fun TodayContent(
                     slots = state.dayLayout?.freeSlots.orEmpty(),
                     drag = drag,
                     onDrop = onDrop,
+                    onResize = onResize,
                     // No now line on a day that is not today: it would mark a moment that has
                     // nothing to do with what is on screen.
                     nowMinute = if (state.isToday) nowMinute else null,

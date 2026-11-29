@@ -56,6 +56,7 @@ fun DayGrid(
     modifier: Modifier = Modifier,
     drag: DayDragState? = null,
     onDrop: (Long, Int) -> Unit = { _, _ -> },
+    onResize: ((Long, Int) -> Unit)? = null,
 ) {
     // Back while a block is in the air puts it down where it was: a drag can always be abandoned,
     // and the system's own back gesture is the obvious way to say so.
@@ -130,6 +131,29 @@ fun DayGrid(
                                 Modifier.liftable(id = block.id, drag = drag, onDrop = onDrop)
                             },
                         )
+                    }
+                }
+
+                // The handles go on last and outside the blocks, so each can straddle its own
+                // lower edge and hang into the free space below it. Inside a block it would be
+                // clamped to that block's height — which on a dense grid covered a short block
+                // whole and left no way to long-press and lift one.
+                if (onResize != null && drag != null) {
+                    rows.forEach { row ->
+                        val block = row.block
+                        if (drag.liftedTaskId == block.id) return@forEach
+                        val centre = block.column + 0.5f
+                        Box(
+                            modifier = Modifier
+                                .offset(
+                                    x = lane * (centre / block.columns) - HandleTouchHeight / 2,
+                                    y = window.offsetOf(block.drawnEndMinute, hourHeight) -
+                                        HandleTouchHeight / 2,
+                                )
+                                .zIndex(2f),
+                        ) {
+                            ResizeHandle(block = block, drag = drag, onResize = onResize)
+                        }
                     }
                 }
 

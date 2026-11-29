@@ -99,6 +99,16 @@ class DayDragState {
         return if (!overGrid) null else minuteAt(topInGrid(), hourPx, window)
     }
 
+    /**
+     * The minute of the day at [rootY] pixels down the window, or null before the grid has been
+     * measured. What the resize handle converts with: the edge goes where the finger is.
+     */
+    fun minuteAtRoot(rootY: Float): Int? {
+        val window = gridWindow ?: return null
+        val hourPx = hourPx() ?: return null
+        return minuteAt(rootY - gridTop, hourPx, window)
+    }
+
     /** The slot the lifted thing's top is over, so it can light up. */
     fun litSlot(slots: List<FreeSlot>): FreeSlot? {
         val minute = droppedMinute() ?: return null

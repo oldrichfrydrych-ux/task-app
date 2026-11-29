@@ -45,6 +45,7 @@
     <string name="task_rescheduled">Moved to %1$s</string>
     <!-- After a block's lower edge is dragged. %1$s is the new length, like "1 h 30". -->
     <string name="task_resized">Now %1$s long</string>
+    <string name="resize_block">Drag to set how long this takes</string>
     <string name="glance_done">%1$d of %2$d done</string>
     <!-- The right-hand half of the glance line. %1$s is a length like "2 h 30" or "45 min". -->
     <string name="glance_free">%1$s free</string>
