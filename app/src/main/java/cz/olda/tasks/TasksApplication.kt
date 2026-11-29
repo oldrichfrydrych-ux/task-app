@@ -12,5 +12,7 @@ class TasksApplication : Application() {
         Notifications.ensureChannel(this)
         // From here the booked alarm follows the tasks table on its own; see ReminderSync.
         container.reminderSync.start()
+        // And from here an edit asks for a sync a minute later, without any screen saying so.
+        container.syncTrigger.start()
     }
 }

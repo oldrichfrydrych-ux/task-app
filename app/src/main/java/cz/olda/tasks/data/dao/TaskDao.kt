@@ -312,6 +312,16 @@ abstract class TaskDao {
     abstract suspend fun withGoogleId(googleId: String): TaskEntity?
 
     /**
+     * The latest local change to any task, so something can notice the table was written to.
+     *
+     * Room invalidates per table, so this re-emits on every write to `tasks` whatever the value
+     * does — which is exactly what a sync trigger wants. The same shape Phase 3 used for
+     * `observeReminderInputs`.
+     */
+    @Query("SELECT MAX(updatedAt) FROM tasks")
+    abstract fun observeLastChange(): Flow<Long?>
+
+    /**
      * Every live row of a list, done ones included, read once.
      *
      * Named `liveIn` and not `dirtyIn`: SQL cannot compare a row against its own JSON shadow, and

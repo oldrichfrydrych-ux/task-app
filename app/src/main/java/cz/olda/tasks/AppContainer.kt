@@ -11,9 +11,15 @@ import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TagRepository
 import cz.olda.tasks.data.liveZoneClock
 import cz.olda.tasks.data.TaskRepository
+import cz.olda.tasks.data.sync.KtorGoogleTasksApi
+import cz.olda.tasks.data.sync.SyncEngine
 import cz.olda.tasks.data.sync.TokenSource
 import cz.olda.tasks.platform.GoogleAuth
 import cz.olda.tasks.platform.ReminderScheduler
+import cz.olda.tasks.platform.SyncScheduling
+import cz.olda.tasks.platform.SyncTrigger
+import cz.olda.tasks.platform.googleTasksHttpClient
+import io.ktor.client.HttpClient
 import cz.olda.tasks.platform.ReminderSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,4 +82,33 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
     val googleAuth: GoogleAuth by lazy { GoogleAuth(appContext) }
 
     val tokenSource: TokenSource get() = googleAuth
+
+    /**
+     * One Ktor client for the life of the process. Built here, in the Android half of the app, and
+     * handed to the engine as an `HttpClient` — so `data/` never names an engine and Phase 8 swaps
+     * only `googleTasksHttpClient()`.
+     */
+    private val httpClient: HttpClient by lazy { googleTasksHttpClient() }
+
+    val syncEngine: SyncEngine by lazy {
+        SyncEngine(
+            api = KtorGoogleTasksApi(httpClient, tokenSource),
+            taskDao = database.taskDao(),
+            listDao = database.listDao(),
+            taskRepository = taskRepository,
+            settings = settingsRepository,
+            clock = clock,
+        )
+    }
+
+    /**
+     * Asks for a sync about a minute after the database is written to. Started by
+     * [TasksApplication], in the same process-long scope [reminderSync] uses: a change made and
+     * then the phone put down still reaches Google.
+     */
+    val syncTrigger: SyncTrigger by lazy {
+        SyncTrigger(appScope, database.taskDao(), database.listDao()) {
+            SyncScheduling.enqueueAfterEdit(appContext)
+        }
+    }
 }

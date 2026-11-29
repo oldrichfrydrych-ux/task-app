@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.lifecycleScope
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.platform.Notifications
+import cz.olda.tasks.platform.SyncScheduling
 import cz.olda.tasks.ui.AppShell
 import cz.olda.tasks.ui.theme.AppTheme
 import kotlinx.coroutines.flow.first
@@ -37,6 +38,10 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         openTask.value = taskIdOf(intent)
         askAboutNotificationsOnce()
+        // Opening the app syncs, and makes sure the hourly run is booked. Both are unique work, so
+        // opening the app twice does not stack two runs or reset the schedule.
+        SyncScheduling.enqueueNow(this)
+        SyncScheduling.ensurePeriodic(this)
         enableEdgeToEdge()
         setContent {
             AppTheme {

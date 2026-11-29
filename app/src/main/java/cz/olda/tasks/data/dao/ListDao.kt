@@ -50,6 +50,10 @@ abstract class ListDao {
     // Phase 4. Sync reads lists once per run rather than collecting a flow, and needs to see the
     // soft-deleted ones so it can tell Google about a deletion.
 
+    /** The latest change to any list; re-emits on every write to the table. See `TaskDao`'s. */
+    @Query("SELECT MAX(updatedAt) FROM lists")
+    abstract fun observeLastChange(): Flow<Long?>
+
     /** Every live list, in the order [observeAll] gives, read once. */
     @Query("SELECT * FROM lists WHERE deletedAt IS NULL ORDER BY isInbox DESC, position, id")
     abstract suspend fun allLive(): List<ListEntity>

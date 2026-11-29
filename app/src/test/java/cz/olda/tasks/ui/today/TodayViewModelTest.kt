@@ -107,6 +107,7 @@ internal class FakeTaskDao(
     override suspend fun withGoogleId(googleId: String): TaskEntity? = TODO()
     override suspend fun moveToList(id: Long, listId: Long, now: Long): Unit = TODO()
     override suspend fun liveIn(listId: Long): List<TaskEntity> = TODO()
+    override fun observeLastChange(): Flow<Long?> = TODO()
     override suspend fun deletedWithGoogleId(): List<TaskEntity> = TODO()
     override suspend fun applyFromGoogle(
         id: Long,
