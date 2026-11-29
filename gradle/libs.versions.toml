@@ -21,6 +21,10 @@ serialization = "1.8.1"
 # Phase 4. AuthorizationClient only - the one call that turns Olda's consent into an access token
 # for the Tasks API. GoogleSignIn was removed from this library in 22.x and is not used here.
 playServicesAuth = "22.0.0"
+# Ktor is multiplatform, so Phase 8 inherits the networking instead of rewriting it. One BOM, the
+# way this project already takes Compose and kotlinx-serialization, so the four client artifacts
+# move together.
+ktor = "3.6.1"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -49,6 +53,14 @@ kotlinx-serialization-bom = { group = "org.jetbrains.kotlinx", name = "kotlinx-s
 # Version comes from the BOM above, which is already on the classpath.
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json" }
 play-services-auth = { group = "com.google.android.gms", name = "play-services-auth", version.ref = "playServicesAuth" }
+ktor-bom = { group = "io.ktor", name = "ktor-bom", version.ref = "ktor" }
+ktor-client-core = { group = "io.ktor", name = "ktor-client-core" }
+ktor-client-okhttp = { group = "io.ktor", name = "ktor-client-okhttp" }
+ktor-client-content-negotiation = { group = "io.ktor", name = "ktor-client-content-negotiation" }
+ktor-serialization-kotlinx-json = { group = "io.ktor", name = "ktor-serialization-kotlinx-json" }
+# Test only: lets every URL, query parameter and PATCH body be pinned on the PC, with no network
+# and no phone.
+ktor-client-mock = { group = "io.ktor", name = "ktor-client-mock" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
