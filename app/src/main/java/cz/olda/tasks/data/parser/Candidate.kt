@@ -4,7 +4,7 @@ import java.time.LocalDate
 import java.time.Period
 
 /** The one value each kind of phrase fills in. Tags are the only one that may repeat. */
-internal enum class Field { DATE, TIME, LIST, TAG, PRIORITY, RECURRENCE }
+internal enum class Field { DATE, TIME, LIST, TAG, PRIORITY, RECURRENCE, DURATION }
 
 /**
  * One phrase a pattern family recognised, before resolution decides whether it wins.
@@ -28,6 +28,7 @@ internal data class Candidate(
     val tagName: String? = null,
     val priority: Int? = null,
     val recurrence: String? = null,
+    val durationMinutes: Int? = null,
     val impliedDate: LocalDate? = null,
     val rollOn: Period? = null,
 )
@@ -43,6 +44,7 @@ internal val Candidate.fields: Set<Field>
         if (tagName != null) add(Field.TAG)
         if (priority != null) add(Field.PRIORITY)
         if (recurrence != null) add(Field.RECURRENCE)
+        if (durationMinutes != null) add(Field.DURATION)
     }
 
 /**

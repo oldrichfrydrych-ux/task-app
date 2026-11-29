@@ -3,7 +3,7 @@ package cz.olda.tasks.data.parser
 import java.time.LocalDate
 
 /** What kind of thing a recognised phrase turned out to be. */
-enum class TokenKind { DATE, TIME, LIST, TAG, PRIORITY, RECURRENCE }
+enum class TokenKind { DATE, TIME, LIST, TAG, PRIORITY, RECURRENCE, DURATION }
 
 /**
  * Where a recognised phrase sat in the original input, with [end] exclusive and [text] as
@@ -29,5 +29,6 @@ data class ParsedInput(
     val tagNames: List<String> = emptyList(),
     val priority: Int? = null,
     val recurrence: String? = null,
+    val durationMinutes: Int? = null,
     val tokens: List<ParsedToken> = emptyList(),
 )

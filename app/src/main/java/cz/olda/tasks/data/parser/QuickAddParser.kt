@@ -29,6 +29,7 @@ fun parseQuickAdd(input: String, now: LocalDateTime, knownLists: List<String>): 
         tagNames = accepted.mapNotNull { it.tagName },
         priority = accepted.firstNotNullOfOrNull { it.priority },
         recurrence = accepted.firstNotNullOfOrNull { it.recurrence },
+        durationMinutes = accepted.firstNotNullOfOrNull { it.durationMinutes },
         tokens = accepted.map {
             ParsedToken(it.start, it.end, it.kind, input.substring(it.start, it.end))
         },
@@ -81,5 +82,6 @@ private fun candidatesIn(
         timeCandidates(folded, today) +
         relativeCandidates(folded, now) +
         recurrenceCandidates(folded, today) +
+        durationCandidates(folded) +
         symbolCandidates(folded, knownLists)
 }
