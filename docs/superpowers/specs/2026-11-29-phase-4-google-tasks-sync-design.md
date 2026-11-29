@@ -461,13 +461,22 @@ notion of recurrence, which this app never creates, so it does not bite.
 
 ### Restoring a task whose delete has already been pushed
 
-`deletedAt` is both the soft delete and the undo record. Once a run has pushed that delete, Google
-considers the task gone, and the local row still carries its `googleId`.
+`deletedAt` is both the soft delete and the undo record.
 
-So **restoring clears `googleId` and the shadow**, and the next push inserts the task as a new
-Google task. The dead id is never patched, and the old Google task stays deleted there, harmlessly.
-The matching pull rule: a `deleted: true` arriving for a task whose local `deletedAt` is now null is
-ignored rather than obeyed — the restore is the later word.
+**Corrected on 29 November, after the whole-branch review.** This section originally said restoring
+should clear `googleId` and the shadow. That is the wrong way round, because pushing a deletion
+already clears both the moment Google is told. So:
+
+- A soft-deleted row that **still has** a `googleId` is one whose deletion has **not** been pushed.
+  Google still has that task, so restoring **keeps** the id — clearing it would orphan the task in
+  Google while the next push inserted a second copy.
+- Once the deletion **has** been pushed there is no id left, so the restored task is simply inserted
+  afresh. Nothing special is needed.
+
+The pull rule falls out of the same fact rather than needing to be written: a deletion this app
+pushed cannot come back round and undo a restore, because the row no longer has an id for the pull
+to match it against. A `deleted: true` arriving for a task that is live here therefore means Google
+deleted it, and is obeyed.
 
 ### Signing out, and the wrong account
 
