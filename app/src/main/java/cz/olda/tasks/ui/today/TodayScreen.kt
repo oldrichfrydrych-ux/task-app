@@ -176,6 +176,11 @@ fun TodayContent(
                 open = sections.timed + sections.anytime + sections.hiddenRepeats,
                 doneCount = state.doneCount,
                 freeMinutes = state.freeMinutes,
+                // In Day view the bar changes meaning: the same hours as the grid, compressed to
+                // one line. Fed from the same layout, so the two cannot disagree.
+                layout = if (state.dayShown) state.dayLayout else null,
+                rows = state.dayRows,
+                nowMinute = if (state.isToday) nowMinute else null,
             )
             RepeatsChip(hidden = state.hideRepeats, onToggle = onHideRepeats)
         }
