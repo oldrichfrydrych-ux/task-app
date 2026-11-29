@@ -18,11 +18,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import cz.olda.tasks.ui.components.SyncRefreshBox
@@ -33,6 +38,8 @@ import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.day.DAY_END_MINUTE
 import cz.olda.tasks.data.day.DAY_START_MINUTE
 import cz.olda.tasks.data.day.DayWindow
+import cz.olda.tasks.ui.theme.AppMotion
+import cz.olda.tasks.ui.theme.LocalAnimationsEnabled
 import cz.olda.tasks.ui.today.day.AnytimeStrip
 import cz.olda.tasks.ui.today.day.DayDragState
 import cz.olda.tasks.ui.today.day.DayGrid
@@ -214,6 +221,24 @@ fun TodayContent(
 
         val gridWindow = state.dayLayout?.window ?: DayWindow(DAY_START_MINUTE, DAY_END_MINUTE)
 
+        // **Not a cut.** The body that arrives fades in rather than appearing, so the change reads
+        // as one thing becoming another instead of the screen being replaced.
+        //
+        // A fade on the arriving body rather than a cross-fade of both, because the two have
+        // different layout contracts and cannot share one animated container: the grid has to be
+        // given a bounded height to divide into hours, while the list has to be free to outgrow
+        // the screen and scroll. `docs/design.md`'s per-row morph - each row visibly becoming its
+        // own block - would need both laid out at once and is not what this does.
+        //
+        // With Android's "remove animations" on, the fade is instant and everything still works.
+        var arrived by remember(state.dayShown) { mutableStateOf(false) }
+        LaunchedEffect(state.dayShown) { arrived = true }
+        val bodyAlpha by animateFloatAsState(
+            targetValue = if (arrived) 1f else 0f,
+            animationSpec = if (LocalAnimationsEnabled.current) AppMotion.effects() else snap(),
+            label = "view-morph",
+        )
+
         if (state.dayShown) {
             Column(
                 // weight(1f) is what makes "it fits the screen" true: the grid gets whatever the
@@ -221,6 +246,7 @@ fun TodayContent(
                 // into hours rather than demanding a height of its own.
                 modifier = Modifier
                     .weight(1f)
+                    .graphicsLayer { alpha = bodyAlpha }
                     .padding(horizontal = SideMargin)
                     .padding(top = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -257,7 +283,12 @@ fun TodayContent(
                 )
             }
         } else {
-            Box(modifier = Modifier.padding(horizontal = SideMargin).padding(top = 10.dp)) {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { alpha = bodyAlpha }
+                    .padding(horizontal = SideMargin)
+                    .padding(top = 10.dp),
+            ) {
                 // Drawn before the rows and so behind them. An open ring is filled with the page
                 // colour, which is what stops the line showing through the middle of a circle.
                 Box(
