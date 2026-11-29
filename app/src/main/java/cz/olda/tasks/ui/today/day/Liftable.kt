@@ -56,14 +56,19 @@ fun Modifier.liftable(
                 onDrag = { _, delta: Offset ->
                     thumb[0] += delta.x
                     thumb[1] += delta.y
-                    drag.moveTo(thumb[0], thumb[1])
+                    // Only the thing in the air moves the shared position; a second finger that
+                    // was refused a lift would otherwise drag the first one around.
+                    if (drag.liftedTaskId == id) drag.moveTo(thumb[0], thumb[1])
                 },
                 onDragEnd = {
+                    // Only the thing actually in the air is written: a second finger that was
+                    // refused a lift must not write this one to its position.
+                    val mine = drag.liftedTaskId == id
                     val minute = drag.droppedMinute()
-                    drag.abandon()
-                    if (minute != null) onDrop(id, minute)
+                    if (mine) drag.abandon()
+                    if (mine && minute != null) onDrop(id, minute)
                 },
-                onDragCancel = { drag.abandon() },
+                onDragCancel = { if (drag.liftedTaskId == id) drag.abandon() },
             )
         }
 }

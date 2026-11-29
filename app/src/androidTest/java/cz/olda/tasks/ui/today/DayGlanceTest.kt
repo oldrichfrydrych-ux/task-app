@@ -181,13 +181,19 @@ class DayGlanceTest {
         assertTrue("the line has not moved", doneInList.top.value > 0f)
     }
 
-    /** The same window as the grid, so an early task is at the very left of both. */
+    /**
+     * The same window as the grid, so an early task is at the very left of both.
+     *
+     * 06:00 rather than 06:30 on purpose: the ruler only labels hours that really are on the grid,
+     * so a window starting at 06:30 has no "06" to point at — it would be pointing at 06:30 and
+     * saying six o'clock.
+     */
     @Test fun theMiniatureUsesTheSameWindowAsTheGrid() {
-        runBlocking { timed("Rozcvička", 6 * 60 + 30, 60) }
+        runBlocking { timed("Rozcvička", 6 * 60, 60) }
         show()
         toDayView()
 
-        rule.onNodeWithTag("glance-miniature").assertContentDescriptionContains("06:30 Práce")
+        rule.onNodeWithTag("glance-miniature").assertContentDescriptionContains("06:00 Práce")
         rule.onNodeWithTag("grid-hour-6").assertExists()
     }
 }

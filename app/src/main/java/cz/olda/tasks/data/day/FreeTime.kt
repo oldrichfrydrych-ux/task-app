@@ -23,10 +23,17 @@ data class DayWindow(val startMinute: Int, val endMinute: Int)
 fun dayWindow(busy: List<Busy>): DayWindow {
     val real = busy.filter { it.lengthMinutes > 0 }
     val start = real.minOfOrNull { it.startMinute } ?: DAY_START_MINUTE
-    val end = real.maxOfOrNull { it.startMinute + it.lengthMinutes } ?: DAY_END_MINUTE
+    // Room for how tall each task is **drawn**, not just how long it is. A ten-minute task at
+    // 19:50 ends at 20:00 but is drawn to the block floor, and a window that stopped at its true
+    // end would clip it back to a few pixels — a sliver that cannot be read, tapped, lifted or
+    // resized, in the one case the floor exists to prevent. Never past the day, though: a
+    // `dueMinute` beyond midnight is not a time.
+    val end = real.maxOfOrNull {
+        it.startMinute + maxOf(it.lengthMinutes, BLOCK_FLOOR_MINUTES)
+    } ?: DAY_END_MINUTE
     return DayWindow(
         startMinute = minOf(DAY_START_MINUTE, start),
-        endMinute = maxOf(DAY_END_MINUTE, end),
+        endMinute = maxOf(DAY_END_MINUTE, minOf(end, 24 * 60)),
     )
 }
 

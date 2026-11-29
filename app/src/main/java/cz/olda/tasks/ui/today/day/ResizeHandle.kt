@@ -18,7 +18,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -28,17 +27,24 @@ import cz.olda.tasks.R
 import cz.olda.tasks.data.day.PlacedBlock
 
 /**
- * How tall the grab area is, and how much of it sits **inside** the block.
+ * How tall the grab area is.
  *
- * 20dp rather than the 44dp the touch-target rule asks for, and only 8dp of it over the block:
- * the grid is a dense surface, and a 44dp handle is taller than an hour here — it would cover a
- * short block completely and there would be no way left to long-press and lift one. Most of the
- * handle hangs below the edge into the free space under it, where nothing else is listening.
+ * 20dp rather than the 44dp the touch-target rule asks for: the grid is a dense surface and a
+ * 44dp handle is taller than an hour here, so it would cover a short block completely and leave no
+ * way to long-press and lift one.
+ *
+ * It sits **wholly inside its own block**, in the bottom-right corner. An earlier version
+ * straddled the lower edge and hung below it, which on a planned day put it over the next block.s
+ * title - tapping that task did nothing, and dragging it resized the one above. Bottom-centred
+ * instead, it covered the middle of a block two lines tall and tapping a block to open it stopped
+ * working. The corner is the one place that is this block.s and nothing else.s.
  */
-val HandleTouchHeight = 20.dp
-val HandleInsideBlock = 8.dp
+val HandleTouchHeight = 16.dp
 
-/** What is actually drawn: a small bar, centred in that area. */
+/** How wide, so the grid can tuck it into the block.s bottom-right corner. */
+val HandleWidth = 40.dp
+
+/** What is actually drawn: a small bar at the bottom of that area. */
 private val HandleBarWidth = 28.dp
 private val HandleBarHeight = 4.dp
 
@@ -74,18 +80,18 @@ fun ResizeHandle(
     var originBottom by remember(block.id) { mutableFloatStateOf(0f) }
     var grabToEdge by remember(block.id) { mutableFloatStateOf(0f) }
     var edgeY by remember(block.id) { mutableFloatStateOf(0f) }
-    val insidePx = with(LocalDensity.current) { HandleInsideBlock.toPx() }
 
     Box(
         modifier = modifier
-            .size(width = HandleBarWidth + 16.dp, height = HandleTouchHeight)
+            .size(width = HandleWidth, height = HandleTouchHeight)
             .semantics { contentDescription = label }
             .testTag("grid-block-${block.id}-resize")
             .onGloballyPositioned {
+                // The handle ends where its block ends, so its own bottom *is* the edge being
+                // dragged. One source for it, rather than a second constant that can disagree -
+                // which is what made every resize land one snap step short of the finger.
                 originTop = it.boundsInRoot().top
-                // The handle straddles the block.s lower edge: HandleInsideBlock of it is over
-                // the block, so the edge itself is that far down from its top.
-                originBottom = it.boundsInRoot().top + insidePx
+                originBottom = it.boundsInRoot().bottom
             }
             .pointerInput(block.id) {
                 detectDragGestures(
@@ -104,11 +110,12 @@ fun ResizeHandle(
                     onDragCancel = {},
                 )
             },
-        contentAlignment = Alignment.TopCenter,
+        // The bar sits at the bottom of the grab area, which is the edge it moves.
+        contentAlignment = Alignment.BottomCenter,
     ) {
         Box(
             modifier = Modifier
-                .padding(top = HandleInsideBlock - HandleBarHeight)
+                .padding(bottom = 3.dp)
                 .size(width = HandleBarWidth, height = HandleBarHeight)
                 .clip(RoundedCornerShape(HandleBarHeight / 2))
                 .background(MaterialTheme.colorScheme.onSurfaceVariant),

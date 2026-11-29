@@ -72,7 +72,14 @@ class DayDragState {
             thumbY in gridTop..gridBottom &&
             thumbX in gridLeft..gridRight
 
+    /**
+     * Lifts [id], unless something is already in the air.
+     *
+     * One thing at a time: two fingers could each long-press a block, and with one shared position
+     * the first release wrote its own task to the *other* finger.s minute.
+     */
     fun lift(id: Long, rootX: Float, rootY: Float, grabY: Float) {
+        if (liftedTaskId != null) return
         liftedTaskId = id
         thumbX = rootX
         thumbY = rootY

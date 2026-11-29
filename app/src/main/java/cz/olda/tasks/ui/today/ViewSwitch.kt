@@ -1,7 +1,7 @@
 package cz.olda.tasks.ui.today
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.heightIn
@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
@@ -62,7 +63,12 @@ fun ViewSwitch(dayShown: Boolean, onShowDay: (Boolean) -> Unit, modifier: Modifi
     }
 }
 
-/** The ripple is clipped by taking the click *after* the clip, which is why it lives in here. */
+/**
+ * The ripple is clipped by taking the click *after* the clip, which is why it lives in here.
+ *
+ * Which segment is chosen is said out loud as well as drawn: it is a tab whose selected state a
+ * screen reader can read, because the only other sign of it is a colour.
+ */
 @Composable
 private fun Segment(
     label: String,
@@ -74,7 +80,7 @@ private fun Segment(
         modifier = modifier
             .clip(CircleShape)
             .background(if (selected) MaterialTheme.colorScheme.onBackground else Color.Transparent)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .heightIn(min = SegmentHeight)
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center,

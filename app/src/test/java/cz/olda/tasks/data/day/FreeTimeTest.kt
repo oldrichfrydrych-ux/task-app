@@ -1,6 +1,7 @@
 package cz.olda.tasks.data.day
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -80,6 +81,26 @@ class DayWindowTest {
 
     @Test fun bothEndsCanStretchAtOnce() =
         assertEquals(DayWindow(6 * 60, 23 * 60), dayWindow(listOf(Busy(6 * 60, 60), Busy(22 * 60, 60))))
+
+    /**
+     * A short task at the end of the day needs room for the **floor** its block is drawn at, not
+     * just for its own ten minutes. Without this the block is clipped back to the window's end and
+     * drawn a few pixels tall — a sliver that cannot be read, tapped, lifted or resized, which is
+     * the one case the floor exists to prevent.
+     */
+    @Test fun theWindowLeavesRoomForAFlooredBlockAtTheEnd() {
+        // 19:50 for ten minutes: true end 20:00, but it is drawn 50 minutes tall, to 20:40.
+        val window = dayWindow(listOf(Busy(19 * 60 + 50, 10)))
+        assertEquals(19 * 60 + 50 + BLOCK_FLOOR_MINUTES, window.endMinute)
+    }
+
+    @Test fun aLongTaskAtTheEndNeedsNoExtraRoom() =
+        assertEquals(22 * 60, dayWindow(listOf(Busy(20 * 60, 120))).endMinute)
+
+    @Test fun theStretchForAFloorNeverLeavesTheDay() {
+        // 23:30 for five minutes would floor to past midnight; the day is the limit.
+        assertTrue(dayWindow(listOf(Busy(23 * 60 + 30, 5))).endMinute <= 24 * 60)
+    }
 
     /**
      * The point of stretching: a task outside the working hours used to be invisible to the sum,

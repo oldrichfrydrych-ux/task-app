@@ -52,6 +52,38 @@ class DropTargetTest {
         assertTrue("never past midnight", at(hourPx * 999) <= 24 * 60)
     }
 
+    /**
+     * A task late enough stretches the window past midnight — 23:30 with no length ends at 1440,
+     * and 23:00 with an hour and a half ends at 1470. A drop must still land inside the day:
+     * `ReminderPlan` builds a `LocalTime` from these minutes and `atTime(24, 30)` throws, inside a
+     * flow that is collected for the life of the process and re-run on every write.
+     *
+     * The previous version of this test used the 08:00-20:00 window, so it could not fail.
+     */
+    @Test fun aDropIntoAWindowThatRunsPastMidnightStaysInsideTheDay() {
+        listOf(DayWindow(480, 24 * 60), DayWindow(480, 1470)).forEach { late ->
+            val minute = minuteAt(hourPx * 999, hourPx, late)
+            assertTrue("$late gave $minute", minute < 24 * 60)
+            assertEquals("and is still a real clock time", 0, minute % SNAP_MINUTES)
+        }
+    }
+
+    @Test fun theLastMinuteOfTheDayIsAValidTime() {
+        val minute = minuteAt(hourPx * 999, hourPx, DayWindow(480, 1470))
+        assertTrue("an hour can be built from it", minute / 60 <= 23)
+        assertTrue("and a minute", minute % 60 <= 59)
+    }
+
+    /**
+     * The length is snapped, not the edge: a task that starts at 10:07 — which a typed `v 10:07`
+     * gives — should come out of a drag with a round length, not 33 minutes.
+     */
+    @Test fun aResizeSnapsTheLengthRatherThanTheEdge() {
+        assertEquals(30, lengthFromDrag(startMinute = 607, edgeMinute = 638))
+        assertEquals(60, lengthFromDrag(startMinute = 607, edgeMinute = 666))
+        assertEquals(0, lengthFromDrag(startMinute = 607, edgeMinute = 666) % SNAP_MINUTES)
+    }
+
     @Test fun aStretchedWindowIsRespected() {
         val stretched = DayWindow(6 * 60, 22 * 60)
         assertEquals(6 * 60, minuteAt(0f, hourPx, stretched))

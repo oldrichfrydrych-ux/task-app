@@ -157,13 +157,16 @@ fun TodayContent(
         modifier = modifier
             .fillMaxSize()
             .testTag("screen-Today")
-            // **Day view does not scroll.** The whole day, the Anytime strip and the Tomorrow row
-            // are meant to be on one screen, and the grid can only fit the space it is given if
-            // that space is bounded — inside a scroll it would be handed infinite height, insist
-            // on its own, and be clipped. The list still scrolls, because a list has to.
-            .then(
-                if (state.dayShown) Modifier else Modifier.verticalScroll(rememberScrollState()),
-            ),
+            // **The screen always scrolls, in both views.** Day view aims to fit on one screen
+            // and usually does, but it cannot be *made* to: four overdue rows above the grid, a
+            // wrapped Anytime strip, landscape, or a large font scale each take height the grid
+            // then has to give up. Without a scroll the grid was squeezed towards nothing — and at
+            // zero height it has no hours, so dropping a block silently did nothing — while the
+            // Tomorrow row was pushed off the bottom with no way to reach it. The grid keeps a
+            // floor instead (see DayGrid's MinGridHeight) and the screen scrolls if the day needs
+            // more room than the phone has. It is also what pull-to-refresh hangs off, which in
+            // Day view would otherwise have had nothing to pull.
+            .verticalScroll(rememberScrollState()),
     ) {
         ScreenHeader(
             title = if (state.isToday) {
@@ -241,11 +244,7 @@ fun TodayContent(
 
         if (state.dayShown) {
             Column(
-                // weight(1f) is what makes "it fits the screen" true: the grid gets whatever the
-                // header, the glance line, the strip and the Tomorrow row leave, and divides it
-                // into hours rather than demanding a height of its own.
                 modifier = Modifier
-                    .weight(1f)
                     .graphicsLayer { alpha = bodyAlpha }
                     .padding(horizontal = SideMargin)
                     .padding(top = 10.dp),
@@ -261,7 +260,6 @@ fun TodayContent(
                     )
                 }
                 DayGrid(
-                    modifier = Modifier.weight(1f),
                     window = gridWindow,
                     rows = state.dayRows,
                     slots = state.dayLayout?.freeSlots.orEmpty(),

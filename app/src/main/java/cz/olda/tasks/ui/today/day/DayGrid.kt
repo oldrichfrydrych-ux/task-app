@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -25,10 +26,30 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import cz.olda.tasks.data.day.DayWindow
 import cz.olda.tasks.data.day.FreeSlot
+import cz.olda.tasks.ui.components.formatMinuteOfDay
 import cz.olda.tasks.ui.today.DayBlockRow
 
 /** How wide the hour labels down the left are. */
 private val RulerWidth: Dp = 26.dp
+
+/**
+ * How much of the screen's height the grid aims at.
+ *
+ * The rest is the header, the week strip, the glance line, the repeats chip, the Anytime strip and
+ * the Tomorrow row — which is what "it fits the screen" means in practice. It is a share rather
+ * than a fixed height so the grid is right on a small phone and on a large one.
+ */
+private const val GRID_SHARE_OF_SCREEN = 0.45f
+
+/**
+ * The shortest an hour may be drawn. Below this a block is a line with nothing in it.
+ *
+ * It is a floor rather than a target: a day stretched over eighteen hours by one early task would
+ * otherwise squeeze every hour until the whole grid was unreadable. When the floor wins, the grid
+ * is taller than its share of the screen and the screen scrolls — which is the right way round,
+ * since a day that long does not fit on a phone and pretending otherwise just makes it illegible.
+ */
+private val MinHourHeight: Dp = 18.dp
 
 /** Hours are labelled every two, as the mockups show: 08, 10, 12 … */
 private const val LABEL_EVERY_HOURS = 2
@@ -62,11 +83,16 @@ fun DayGrid(
     // and the system's own back gesture is the obvious way to say so.
     BackHandler(enabled = drag?.liftedTaskId != null) { drag?.abandon() }
 
-    Box(modifier = modifier.fillMaxSize().testTag("day-grid")) {
-        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-            val span = (window.endMinute - window.startMinute).coerceAtLeast(60)
-            val hourHeight = maxHeight / (span / 60f)
+    val hours = (window.endMinute - window.startMinute).coerceAtLeast(60) / 60f
+    // Its own height, from the screen's — not whatever a Column has left over. Measuring the
+    // leftovers meant four overdue rows could squeeze the grid to nothing, and at nothing it has
+    // no hours to drop into.
+    val share = (LocalConfiguration.current.screenHeightDp * GRID_SHARE_OF_SCREEN).dp
+    val hourHeight = maxOf(MinHourHeight, share / hours)
+    val height = hourHeight * hours
 
+    Box(modifier = modifier.fillMaxWidth().height(height).testTag("day-grid")) {
+        Box(modifier = Modifier.fillMaxSize()) {
             HourRuler(window, hourHeight)
 
             BoxWithConstraints(
@@ -134,21 +160,32 @@ fun DayGrid(
                     }
                 }
 
-                // The handles go on last and outside the blocks, so each can straddle its own
-                // lower edge and hang into the free space below it. Inside a block it would be
-                // clamped to that block's height — which on a dense grid covered a short block
-                // whole and left no way to long-press and lift one.
+                // The handles go on last and outside the blocks, so a handle is never clamped to
+                // its own block's height — inside one it covered a short block whole and left no
+                // way to long-press and lift it.
+                //
+                // **Each one sits wholly inside its own block, at the bottom.** It used to
+                // straddle the edge and hang 10dp below, which on a planned day — 10:00-11:00
+                // then 11:00-12:00 — put it exactly over the next block's title: tapping that
+                // task did nothing, and dragging it resized the one above instead. A handle that
+                // moves the task next to the one he grabbed is the anti-goal this view is built
+                // around, so the overhang is gone and the handle takes only its own last few dp.
                 if (onResize != null && drag != null) {
                     rows.forEach { row ->
                         val block = row.block
                         if (drag.liftedTaskId == block.id) return@forEach
-                        val centre = block.column + 0.5f
+                        val tall = window.heightOf(block.drawnStartMinute, block.drawnEndMinute, hourHeight)
                         Box(
                             modifier = Modifier
                                 .offset(
-                                    x = lane * (centre / block.columns) - HandleTouchHeight / 2,
-                                    y = window.offsetOf(block.drawnEndMinute, hourHeight) -
-                                        HandleTouchHeight / 2,
+                                    // The bottom-**right** corner of its own block. Bottom-centred
+                                    // it covered the middle of a block only a couple of lines
+                                    // tall, and tapping a block to open it stopped working.
+                                    x = lane * ((block.column + 1f) / block.columns) -
+                                        HandleWidth - 4.dp,
+                                    // Its own bottom edge, never above its own top.
+                                    y = window.offsetOf(block.drawnStartMinute, hourHeight) +
+                                        maxOf(tall - HandleTouchHeight, 0.dp),
                                 )
                                 .zIndex(2f),
                         ) {
@@ -172,22 +209,36 @@ fun DayGrid(
     }
 }
 
-/** The hour numbers down the left, every two hours, each at its own height. */
+/**
+ * The hour numbers down the left, every two hours, each at its own height.
+ *
+ * **Only hours that are really inside the window are labelled.** `offsetOf` coerces into the
+ * window, so an hour outside it used to be clamped to an edge and sit there lying: a day stretched
+ * by a 06:30 task showed "06" pinned to the very top of the grid, which is 06:30. An hour that is
+ * not on the grid is simply not drawn.
+ */
 @Composable
 private fun HourRuler(window: DayWindow, hourHeight: Dp) {
     val first = window.startMinute / 60
     val last = (window.endMinute + 59) / 60
-    val labelled = (first..last).filter { it % LABEL_EVERY_HOURS == 0 }
+    val labelled = (first..last).filter {
+        it % LABEL_EVERY_HOURS == 0 && it * 60 >= window.startMinute && it * 60 <= window.endMinute
+    }
 
     Box(modifier = Modifier.width(RulerWidth).fillMaxHeight().testTag("grid-ruler")) {
         labelled.forEach { hour ->
+            // Midnight reads 00, not 24 — a window stretched to the end of the day would
+            // otherwise label an hour that no clock has.
+            val onTheClock = hour % 24
+            val spoken = formatMinuteOfDay(onTheClock * 60)
             Text(
-                text = "%02d".format(hour),
+                text = "%02d".format(onTheClock),
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .offset(y = window.offsetOf(hour * 60, hourHeight))
-                    .semantics { contentDescription = "%02d:00".format(hour) }
+                    // Said the way his phone says times, as the rest of the app does.
+                    .semantics { contentDescription = spoken }
                     .testTag("grid-hour-$hour"),
             )
         }

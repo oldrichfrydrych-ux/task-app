@@ -14,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
@@ -59,6 +60,7 @@ fun AnytimeStrip(
                 AnytimeChip(
                     row = row,
                     onOpenTask = onOpenTask,
+                    lifted = drag?.liftedTaskId == row.task.id,
                     // The same gesture as a block in the grid, with the same result: that is how
                     // an untimed task gets a time.
                     liftModifier = if (drag != null) {
@@ -77,6 +79,7 @@ private fun AnytimeChip(
     row: TaskWithList,
     onOpenTask: (Long) -> Unit,
     liftModifier: Modifier = Modifier,
+    lifted: Boolean = false,
 ) {
     val task = row.task
     val colour = parseHex(row.listColorHex) ?: MaterialTheme.colorScheme.primary
@@ -89,11 +92,15 @@ private fun AnytimeChip(
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = liftModifier
+            // A lifted chip says so: it rises under the thumb. Without this the headline gesture
+            // of the whole view - dragging an untimed task into the day - was done blind, since a
+            // chip is not one of the grid.s blocks and nothing followed the finger at all.
+            .shadow(if (lifted) 8.dp else 0.dp, RoundedCornerShape(50))
             .clip(RoundedCornerShape(50))
             .background(colour.copy(alpha = 0.12f))
             .border(1.dp, colour.copy(alpha = 0.5f), RoundedCornerShape(50))
             .clickable { onOpenTask(task.id) }
             .padding(horizontal = 12.dp, vertical = 6.dp)
-            .testTag("anytime-chip-${task.id}"),
+            .testTag(if (lifted) "anytime-chip-${task.id}-lifted" else "anytime-chip-${task.id}"),
     )
 }

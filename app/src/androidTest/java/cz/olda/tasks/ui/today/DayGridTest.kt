@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import cz.olda.tasks.R
@@ -34,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import androidx.compose.ui.unit.dp
 import java.time.Clock
 import java.time.LocalDate
 import java.time.LocalTime
@@ -196,7 +198,7 @@ class DayGridTest {
     }
 
     @Test fun theRulerStretchesForAnEarlyTask() {
-        runBlocking { timed("Rozcvička", 6 * 60 + 30, 60) }
+        runBlocking { timed("Rozcvička", 6 * 60, 60) }
         showDayView()
 
         rule.onNodeWithTag("grid-hour-6").assertExists()
@@ -204,19 +206,100 @@ class DayGridTest {
     }
 
     /**
-     * The spec reversed an earlier draft here: the grid fits the screen and does not scroll, so
-     * the strip he drags from is never twelve hours away from the gap he wants.
+     * An hour that is not really on the grid is not labelled. A 06:30 task stretches the window to
+     * 06:30, and "06" pinned to the top of it would be pointing at 06:30 and saying 06:00.
      */
-    @Test fun theGridAndTomorrowFitWithoutScrolling() {
+    @Test fun theRulerDoesNotLabelAnHourOutsideTheWindow() {
+        runBlocking { timed("Rozcvička", 6 * 60 + 30, 60) }
+        showDayView()
+
+        rule.onAllNodesWithTag("grid-hour-6").assertCountEquals(0)
+        rule.onNodeWithTag("grid-hour-8").assertExists()
+    }
+
+    /** A block at the end of the day is drawn at the floor, not clipped to a sliver. */
+    @Test fun aShortTaskLateInTheDayIsStillTallEnoughToGrab() {
+        val id = runBlocking { timed("Zamknout", 19 * 60 + 50, 10) }
+        showDayView()
+
+        val block = rule.onNodeWithTag("grid-block-$id").getUnclippedBoundsInRoot()
+        assertTrue("the block is only ${block.bottom - block.top} tall", (block.bottom - block.top) >= 14.dp)
+    }
+
+    /**
+     * The handle belongs to its own block and nothing else. It used to hang 10dp below the edge,
+     * which on a planned day sat over the next block's title: tapping that task did nothing, and
+     * dragging it resized the one above.
+     */
+    @Test fun aHandleNeverCoversTheBlockBelowIt() {
+        val first = runBlocking { timed("Porada", 10 * 60, 60) }
+        val second = runBlocking { timed("Zavolat", 11 * 60, 60) }
+        showDayView()
+
+        val handle = rule.onNodeWithTag("grid-block-$first-resize").getUnclippedBoundsInRoot()
+        val below = rule.onNodeWithTag("grid-block-$second").getUnclippedBoundsInRoot()
+        assertTrue(
+            "the handle ($handle) reaches into the block below ($below)",
+            handle.bottom <= below.top,
+        )
+    }
+
+    @Test fun theBlockBelowAHandleStillOpensWhenTapped() {
+        runBlocking { timed("Porada", 10 * 60, 60) }
+        val second = runBlocking { timed("Zavolat", 11 * 60, 60) }
+        showDayView()
+
+        rule.onNodeWithTag("grid-block-$second").performClick()
+
+        rule.waitUntil(timeoutMillis = 10_000) { opened == second }
+        assertEquals(second, opened)
+    }
+
+    /**
+     * The grid aims to fit, but it keeps a floor rather than being squeezed to fit.
+     *
+     * The earlier version of this test asserted the grid's own bottom was inside the root, which
+     * `weight(1f)` made true by construction however little height was left — so it passed while
+     * four overdue rows squeezed the grid towards nothing. What matters is that an hour stays big
+     * enough to read and aim at.
+     */
+    @Test fun theGridKeepsAUsableHeightUnderALongOverdueBanner() {
         runBlocking {
             timed("Porada", 10 * 60, 60)
+            repeat(6) { n -> repo.add("Staré $n", work, today.minusDays(1), null, 4) }
+        }
+        showDayView()
+
+        val grid = rule.onNodeWithTag("day-grid").getUnclippedBoundsInRoot()
+        val hour = (grid.bottom - grid.top) / 12f
+        assertTrue("an hour is $hour, too small to read or aim at", hour >= 16.dp)
+    }
+
+    /**
+     * And what the plan actually asked for: the Tomorrow row is reachable. With six overdue tasks
+     * it is past the bottom of the screen, so this needs the scroll that Day view used to drop.
+     */
+    @Test fun theTomorrowRowIsReachableInDayView() {
+        runBlocking {
+            timed("Porada", 10 * 60, 60)
+            repeat(6) { n -> repo.add("Staré $n", work, today.minusDays(1), null, 4) }
             repo.add("Zítřejší", work, today.plusDays(1), 9 * 60, 4)
         }
         showDayView()
 
-        val root = rule.onNodeWithTag("screen-Today").getUnclippedBoundsInRoot()
-        val grid = rule.onNodeWithTag("day-grid").getUnclippedBoundsInRoot()
-        assertTrue("the grid's bottom $grid is inside the screen $root", grid.bottom <= root.bottom)
+        rule.onNodeWithTag("tomorrow-row").performScrollTo().assertIsDisplayed()
+    }
+
+    /** With the grid squeezed to nothing it had no hours, so a drop silently did nothing. */
+    @Test fun theGridStillHasHoursUnderALongOverdueBanner() {
+        runBlocking {
+            timed("Porada", 10 * 60, 60)
+            repeat(6) { n -> repo.add("Staré $n", work, today.minusDays(1), null, 4) }
+        }
+        showDayView()
+
+        rule.onNodeWithTag("grid-hour-10").assertExists()
+        rule.onNodeWithTag("grid-hour-18").assertExists()
     }
 
     @Test fun theSwitchIsShownOnADayThatIsNotToday() {

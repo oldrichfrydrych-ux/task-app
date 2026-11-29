@@ -27,7 +27,12 @@ fun minuteAt(offsetY: Float, hourHeightPx: Float, window: DayWindow): Int {
     if (hourHeightPx <= 0f) return window.startMinute
     val raw = window.startMinute + offsetY / hourHeightPx * 60f
     val snapped = (raw / SNAP_MINUTES).roundToInt() * SNAP_MINUTES
-    return snapped.coerceIn(window.startMinute, window.endMinute)
+    // Never past the day, whatever the window says. A task late enough stretches the window past
+    // midnight — 23:30 with no length ends at 1440 — and a `dueMinute` of 1440 is not a time: it
+    // reads as "01:00" on a task dated today, and `ReminderPlan` throws building `atTime(24, 0)`
+    // inside a flow that is collected for the life of the process.
+    val lastOfDay = 24 * 60 - SNAP_MINUTES
+    return snapped.coerceIn(window.startMinute, minOf(window.endMinute, lastOfDay))
 }
 
 /**
@@ -36,6 +41,9 @@ fun minuteAt(offsetY: Float, hourHeightPx: Float, window: DayWindow): Int {
  * inverting it.
  */
 fun lengthFromDrag(startMinute: Int, edgeMinute: Int): Int {
-    val snapped = (edgeMinute.toFloat() / SNAP_MINUTES).roundToInt() * SNAP_MINUTES
-    return (snapped - startMinute).coerceIn(MIN_LENGTH_MINUTES, MAX_LENGTH_MINUTES)
+    // The **length** is snapped, not the edge: a task that starts at 10:07, which a typed
+    // `v 10:07` gives, should come out of a drag half an hour long rather than 33 minutes.
+    val length = (edgeMinute - startMinute).toFloat()
+    val snapped = (length / SNAP_MINUTES).roundToInt() * SNAP_MINUTES
+    return snapped.coerceIn(MIN_LENGTH_MINUTES, MAX_LENGTH_MINUTES)
 }
