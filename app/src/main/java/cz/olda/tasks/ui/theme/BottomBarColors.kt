@@ -16,22 +16,8 @@ data class BottomBarColors(
     val onAddButton: Color,
 )
 
-internal val LightBottomBarColors = BottomBarColors(
-    container = BottomBarLight,
-    selectedPill = BottomBarSelectedLight,
-    onSelected = WarmTextDark,
-    onUnselected = WarmSecondaryTextDark,
-    addButton = AddButton,
-    onAddButton = OnAddButton,
-)
-
-internal val DarkBottomBarColors = BottomBarColors(
-    container = BottomBarDark,
-    selectedPill = BottomBarSelectedDark,
-    onSelected = WarmTextDark,
-    onUnselected = WarmSecondaryTextDark,
-    addButton = AddButton,
-    onAddButton = OnAddButton,
-)
-
-val LocalBottomBarColors = staticCompositionLocalOf { LightBottomBarColors }
+/**
+ * Paper's light half, so a preview or a test that never names a theme still gets the app's
+ * own bar rather than nothing. [AppTheme] replaces it with the theme in force.
+ */
+val LocalBottomBarColors = staticCompositionLocalOf { bottomBarColorsFrom(ThemeCatalog.paper.light) }

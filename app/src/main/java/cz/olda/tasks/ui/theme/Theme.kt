@@ -58,7 +58,7 @@ fun AppTheme(
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
-        LocalBottomBarColors provides if (darkTheme) DarkBottomBarColors else LightBottomBarColors,
+        LocalBottomBarColors provides bottomBarColorsFrom(ThemeCatalog.paper.half(darkTheme)),
         LocalAnimationsEnabled provides animationsEnabled,
         LocalPriorityColors provides priorityColors,
     ) {
