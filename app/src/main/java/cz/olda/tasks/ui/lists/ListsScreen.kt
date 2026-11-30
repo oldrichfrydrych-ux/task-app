@@ -44,6 +44,7 @@ import cz.olda.tasks.ui.AppIcons
 import cz.olda.tasks.data.entity.GroupEntity
 import cz.olda.tasks.data.entity.ListEntity
 import cz.olda.tasks.ui.theme.parseHex
+import cz.olda.tasks.ui.theme.LocalThemeShading
 import cz.olda.tasks.ui.theme.textShade
 import java.text.BreakIterator
 
@@ -185,13 +186,12 @@ private fun ListRow(
     onOpen: () -> Unit,
     onEdit: () -> Unit,
 ) {
-    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val colour = parseHex(list.colorHex) ?: MaterialTheme.colorScheme.onSurfaceVariant
     // The tile is the list's colour at a sixth of its strength, with the initial in the shade
     // that keeps text readable on it. The mockups put a per-list icon here; `lists.icon` exists
     // but nothing writes it, so every tile would have carried the same glyph.
     val tileColour = colour.copy(alpha = 0.16f)
-    val initialColour = textShade(colour, darkTheme)
+    val initialColour = textShade(colour, LocalThemeShading.current)
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.surface,

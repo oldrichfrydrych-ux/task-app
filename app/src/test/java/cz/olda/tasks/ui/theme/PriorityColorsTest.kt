@@ -11,6 +11,10 @@ import org.junit.Test
  */
 class PriorityColorsTest {
 
+    /** Paper, the theme these cases have always meant. */
+    private val lightShading = shadingFor(ThemeCatalog.paper.light)
+    private val darkShading = shadingFor(ThemeCatalog.paper.dark)
+
     @Test
     fun theDefaultsAreTheOnesTheSpecNames() {
         val red = ListPalette.first { it.name == "Red" }.light.toHex()
@@ -55,22 +59,22 @@ class PriorityColorsTest {
     @Test
     fun inLightModeTheBarIsTheColourItself() {
         val red = ListPalette.first { it.name == "Red" }
-        assertEquals(red.light, priorityShade(red.light, darkTheme = false))
-        assertEquals(Color(0xFF123456), priorityShade(Color(0xFF123456), darkTheme = false))
+        assertEquals(red.light, priorityShade(red.light, lightShading))
+        assertEquals(Color(0xFF123456), priorityShade(Color(0xFF123456), lightShading))
     }
 
     /** In dark mode a preset uses its own dark value, which is what the bar has always done. */
     @Test
     fun inDarkModeAPresetUsesItsOwnDarkShade() {
         val red = ListPalette.first { it.name == "Red" }
-        assertEquals(red.dark, priorityShade(red.light, darkTheme = true))
+        assertEquals(red.dark, priorityShade(red.light, darkShading))
     }
 
     /** And a colour he typed himself gets a lighter shade worked out for it. */
     @Test
     fun inDarkModeACustomColourIsLightened() {
         val navy = Color(0xFF101840)
-        val shade = priorityShade(navy, darkTheme = true)
+        val shade = priorityShade(navy, darkShading)
         assertEquals("it must change", true, shade != navy)
         assertEquals("towards white", true, shade.red >= navy.red && shade.blue >= navy.blue)
     }

@@ -51,6 +51,7 @@ import cz.olda.tasks.platform.suggestedBackupName
 import java.time.LocalDate
 import cz.olda.tasks.ui.components.ColorPicker
 import cz.olda.tasks.ui.theme.parseHex
+import cz.olda.tasks.ui.theme.LocalThemeShading
 import cz.olda.tasks.ui.theme.priorityShade
 
 /**
@@ -205,7 +206,7 @@ private fun PriorityColourRow(
     onToggle: () -> Unit,
     onPick: (String) -> Unit,
 ) {
-    val swatch = parseHex(hex)?.let { priorityShade(it, isSystemInDarkTheme()) }
+    val swatch = parseHex(hex)?.let { priorityShade(it, LocalThemeShading.current) }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,

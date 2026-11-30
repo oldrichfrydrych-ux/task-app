@@ -57,14 +57,17 @@ private fun presetHex(name: String): String = ListPalette.first { it.name == nam
 /**
  * The colour the priority bar is actually drawn in.
  *
- * Light mode is the colour itself: the bar **is** the colour, unlike text in a list's colour, which
- * [textShade] darkens to stay readable on a card. Dark mode reuses [textShade], which already gives
- * a preset its own `dark` value and works a lighter shade out for anything else — so a preset looks
- * exactly as it always has, and a colour Olda typed is lightened rather than left to disappear into
- * a dark background.
+ * On a light paper it is the colour itself: the bar **is** the colour, unlike text in a list's
+ * colour, which [textShade] darkens to stay readable on a card. On a dark paper it reuses
+ * [textShade], which already gives a preset its own `dark` value and works a lighter shade out for
+ * anything else — so a preset looks exactly as it always has, and a colour Olda typed is lightened
+ * rather than left to disappear into the background.
+ *
+ * "Dark" is the theme's own paper, not Android's setting: under Carbon the app is dark while the
+ * phone says light.
  */
-fun priorityShade(color: Color, darkTheme: Boolean): Color =
-    if (darkTheme) textShade(color, darkTheme = true) else color
+fun priorityShade(color: Color, shading: ThemeShading): Color =
+    if (shading.lighten) textShade(color, shading) else color
 
 /**
  * The priority colours in force. Defaults to the presets, so every screen and every test that does

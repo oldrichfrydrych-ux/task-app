@@ -43,6 +43,8 @@ import cz.olda.tasks.ui.theme.ListPalette
 import cz.olda.tasks.ui.theme.LocalPriorityColors
 import cz.olda.tasks.ui.theme.parseHex
 import cz.olda.tasks.ui.theme.priorityShade
+import cz.olda.tasks.ui.theme.LocalThemeShading
+import cz.olda.tasks.ui.theme.ThemeShading
 import cz.olda.tasks.ui.theme.textShade
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -102,15 +104,15 @@ fun TaskRow(
     timeColumn: Dp? = null,
 ) {
     val task = item.task
-    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val shading = LocalThemeShading.current
     // The list colour is its identity; text in it uses a shade that keeps 4.5:1 contrast.
-    val listColor = parseHex(item.listColorHex)?.let { textShade(it, darkTheme) }
+    val listColor = parseHex(item.listColorHex)?.let { textShade(it, shading) }
         ?: MaterialTheme.colorScheme.onSurfaceVariant
     // The ring is a graphic, not text, so it keeps the list's raw colour; only text needs a shade.
     val ringColor = parseHex(item.listColorHex) ?: MaterialTheme.colorScheme.onSurfaceVariant
     // Date and time share the rail's left slot, stacked, so the width maths below covers both.
     val rowTime = rowTime(task, showDate)
-    val priorityColor = priorityBarColor(task.priority, darkTheme)
+    val priorityColor = priorityBarColor(task.priority, shading)
 
     // A row that is folding away has already been written as done, but the copy still being
     // drawn is the one from before the write. showAsDone lets the fold show what happened.
@@ -348,9 +350,9 @@ internal fun rowTime(task: TaskEntity, showDate: Boolean): RowTime = RowTime(
  * that provides nothing looks exactly as it always has.
  */
 @Composable
-private fun priorityBarColor(priority: Int, darkTheme: Boolean): Color? {
+private fun priorityBarColor(priority: Int, shading: ThemeShading): Color? {
     val hex = LocalPriorityColors.current.hexFor(priority) ?: return null
-    return parseHex(hex)?.let { priorityShade(it, darkTheme) }
+    return parseHex(hex)?.let { priorityShade(it, shading) }
 }
 
 /**

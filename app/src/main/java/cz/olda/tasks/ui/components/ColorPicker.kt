@@ -43,15 +43,12 @@ import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
 import cz.olda.tasks.ui.theme.ListColor
 import cz.olda.tasks.ui.theme.ListPalette
-import cz.olda.tasks.ui.theme.TextBackgroundDark
-import cz.olda.tasks.ui.theme.TextBackgroundLight
+import cz.olda.tasks.ui.theme.LocalThemePalette
 import cz.olda.tasks.ui.theme.isReadableAsText
+import cz.olda.tasks.ui.theme.shadingFor
 import cz.olda.tasks.ui.theme.textShade
 import cz.olda.tasks.ui.theme.parseHex
 import cz.olda.tasks.ui.theme.toHex
-
-private val LightCard = TextBackgroundLight
-private val DarkCard = TextBackgroundDark
 
 /** A swatch is its own touch target, so it is a full one. */
 private val SwatchSize = 48.dp
@@ -71,9 +68,14 @@ fun ColorPicker(selected: String, onPick: (String) -> Unit, modifier: Modifier =
     val typed = parseHex(text)
     val shown = typed ?: parseHex(selected)
     val showError = typed == null && (edited || text.isNotEmpty())
+    // Judged against the theme in force, both of its halves — not against all six themes. Under
+    // Carbon that honestly means two dark preview cards rather than one pretending to be light.
+    val theme = LocalThemePalette.current
+    val lightShading = shadingFor(theme.light)
+    val darkShading = shadingFor(theme.dark)
     // Text in the colour is drawn in a derived shade per theme (see [textShade]); warn when a
     // shade still cannot reach 4.5:1 on its card. Presets are judged like any other colour.
-    val lowContrast = typed != null && !(isReadableAsText(typed, false) && isReadableAsText(typed, true))
+    val lowContrast = typed != null && !(isReadableAsText(typed, lightShading) && isReadableAsText(typed, darkShading))
 
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         // One row that scrolls sideways, not three rows that stack. Wrapped, the twelve presets
@@ -127,8 +129,22 @@ fun ColorPicker(selected: String, onPick: (String) -> Unit, modifier: Modifier =
         )
         if (shown != null) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PreviewCard(R.string.color_picker_preview_light, shown, textShade(shown, false), LightCard, Color.Black, Modifier.weight(1f))
-                PreviewCard(R.string.color_picker_preview_dark, shown, textShade(shown, true), DarkCard, Color.White, Modifier.weight(1f))
+                PreviewCard(
+                    R.string.color_picker_preview_light,
+                    shown,
+                    textShade(shown, lightShading),
+                    lightShading.background,
+                    theme.light.ink,
+                    Modifier.weight(1f),
+                )
+                PreviewCard(
+                    R.string.color_picker_preview_dark,
+                    shown,
+                    textShade(shown, darkShading),
+                    darkShading.background,
+                    theme.dark.ink,
+                    Modifier.weight(1f),
+                )
             }
         }
         if (lowContrast) {
