@@ -287,8 +287,13 @@ scrolling row of six cards, each a small, live preview of the Today screen in th
 two rail rows with rings, the now line and the bottom pill with its accent button — with the name
 underneath and a ring around the one in force. Tapping one switches the app immediately.
 
-The previews are the real components wrapped in `AppTheme` with that theme's palette, not drawings.
-That is the benefit of approach A: a preview cannot drift away from the app, because it *is* the app.
+Each preview is a small composable of its own — a rail row, a ring, the now line, the bar — but it
+is wrapped in `AppTheme` with that theme's palette and takes every colour from it, so it cannot
+drift away from the app the way a hand-copied set of hex values would. Drawing six real `TaskRow`s
+at thumbnail width would exercise that row's width-adaptive layout for no gain.
+
+**Each card is drawn in its own theme, whatever theme is on.** That is also the way out of a custom
+theme made unreadable: Paper's card stays legible, so there is always something to tap.
 
 **Tapping any card, Custom included, only switches the theme.** The editor is a separate row
 beneath the cards — *Edit the custom theme* — so a curious tap on Custom is undone by a tap on
