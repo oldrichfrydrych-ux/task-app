@@ -133,7 +133,8 @@ through the card and on past it, because in every theme the card is a step up fr
 | `surfaceContainerHigh` (dialogs) | `card` mixed 6% towards `ink` |
 | `surfaceContainerHighest`, `surfaceBright` | `card` mixed 12% towards `ink` |
 | `inverseSurface` / `inverseOnSurface` | `ink` / `paper` |
-| `onError`, `onPrimary`, `onSecondary`, `onTertiary` | the `onAccent` rule, applied to that colour |
+| `onPrimary`, `onSecondary`, `onTertiary` | the `onAccent` rule, applied to that colour |
+| `onError` | **not** that rule: whichever of white and near-black has more contrast. A Delete button's label is body text, and the `onAccent` rule guarantees only 3:1. Built this way on 30 November and recorded here so nobody corrects the code back to the table. |
 | `errorContainer`, `primaryContainer`, … | the colour mixed 85% towards `card`; the matching `on…` is `textShade` of it |
 | `scrim` | black |
 

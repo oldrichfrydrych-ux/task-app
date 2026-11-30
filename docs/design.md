@@ -248,6 +248,25 @@ Chosen on 23 November: the warm "rail" direction. Today shows the same tasks in 
 
 These are presets: any of them can be swapped for a custom colour (see Colours). Text written in a list's colour uses a darker shade in light mode so it keeps 4.5:1 contrast.
 
+### Themes
+
+**Built on 30 November** (`docs/superpowers/specs/2026-11-30-theming-design.md`). Olda asked for a
+look he can change — "something that will diametrically change the look, but nothing that will
+break the idea of the design" — so a theme is a set of colours and nothing else. The layout, the
+rail, the ink pill, the rings, Manrope and the rounded corners are the same in all of them.
+
+- **Six themes in Settings → Appearance:** Paper (the table above), Sepia, Mist, Forest, Carbon,
+  and Custom, where he sets seven colours himself — paper, cards, text, quiet text, lines, accent,
+  bottom bar — for a light and a dark half. Each is shown as a small live Today screen in its own
+  colours, so a theme he cannot read still has a legible card to tap his way out of.
+- **Theming sits inside light/dark, not instead of it.** Every theme has both halves and the
+  phone's setting keeps choosing; Carbon is simply dark in both.
+- **A list's, a tag's and a priority's colour are his and no theme touches them.** The shade that
+  keeps text in them readable now takes its direction from the theme's own paper rather than from
+  Android's setting, which Carbon breaks.
+- **Stored in the settings table** — one row for the theme, sixteen for the custom one — so the
+  backup file already carries them. None of it reaches Google Tasks.
+
 ### Motion
 
 Olda wants cool, intuitive animations in this app and in the companion calendar; the details are Claude's proposal.
