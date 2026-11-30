@@ -141,6 +141,13 @@
     <string name="theme_role_accent">Accent</string>
     <string name="theme_role_bar">Bottom bar</string>
     <string name="theme_role_error">Warnings</string>
+
+    <!-- The custom theme editor. -->
+    <string name="theme_editor_title">Custom theme</string>
+    <string name="theme_half_light">Light</string>
+    <string name="theme_half_dark">Dark</string>
+    <string name="theme_start_from">Start from…</string>
+    <string name="theme_low_contrast">This text may be hard to read on this background. You can still use it.</string>
     <string name="priority_number">Priority %1$d</string>
     <string name="color_picker_custom">Custom colour</string>
     <string name="color_picker_hex_hint">#RRGGBB</string>

@@ -52,10 +52,10 @@ fun themeFrom(stored: Map<String, String>): ThemePalette {
  */
 fun customSeed(from: ThemePalette): Map<String, String> =
     listOf(false to from.light, true to from.dark).flatMap { (dark, half) ->
-        ThemeRole.entries.map { role -> customThemeKey(dark, role.key) to half.read(role).toHex() }
+        ThemeRole.entries.map { role -> customThemeKey(dark, role.key) to half.colourFor(role).toHex() }
     }.toMap()
 
-private fun AppPalette.read(role: ThemeRole): Color = when (role) {
+fun AppPalette.colourFor(role: ThemeRole): Color = when (role) {
     ThemeRole.Paper -> paper
     ThemeRole.Card -> card
     ThemeRole.Ink -> ink
@@ -69,7 +69,7 @@ private fun AppPalette.read(role: ThemeRole): Color = when (role) {
 private fun customHalf(stored: Map<String, String>, dark: Boolean): AppPalette {
     val fallback = ThemeCatalog.paper.half(dark)
     fun role(role: ThemeRole): Color =
-        stored[customThemeKey(dark, role.key)]?.let { parseHex(it) } ?: fallback.read(role)
+        stored[customThemeKey(dark, role.key)]?.let { parseHex(it) } ?: fallback.colourFor(role)
 
     val paper = role(ThemeRole.Paper)
     val card = role(ThemeRole.Card)

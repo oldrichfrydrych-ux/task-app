@@ -61,7 +61,15 @@ private val SwatchGap = 12.dp
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ColorPicker(selected: String, onPick: (String) -> Unit, modifier: Modifier = Modifier) {
+fun ColorPicker(
+    selected: String,
+    onPick: (String) -> Unit,
+    // The twelve list presets, unless the caller has better suggestions: the theme editor offers
+    // the same role from the five built-in themes, because five papers beat twelve list colours
+    // when the thing being chosen is a paper.
+    swatches: List<Color> = ListPalette.map { it.light },
+    modifier: Modifier = Modifier,
+) {
     var text by rememberSaveable { mutableStateOf(selected) }
     // A blank [selected] means "nothing chosen yet": no error until the person has typed.
     var edited by rememberSaveable { mutableStateOf(false) }
@@ -82,17 +90,17 @@ fun ColorPicker(selected: String, onPick: (String) -> Unit, modifier: Modifier =
         // were 200dp of the sheet, which pushed the group picker and the Save button off the
         // bottom of the phone - and with the keyboard up, off it twice over. Sideways they cost
         // one row, and the sheet fits.
-        val swatches = rememberScrollState()
+        val swatchRow = rememberScrollState()
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .horizontalScroll(swatches)
+                .horizontalScroll(swatchRow)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(SwatchGap),
         ) {
-            ListPalette.forEach { entry ->
-                val hex = entry.light.toHex()
-                Swatch(entry, selected = hex == shown?.toHex()) {
+            swatches.forEach { colour ->
+                val hex = colour.toHex()
+                Swatch(colour, selected = hex == shown?.toHex()) {
                     text = hex
                     onPick(hex)
                 }
@@ -100,11 +108,11 @@ fun ColorPicker(selected: String, onPick: (String) -> Unit, modifier: Modifier =
         }
         // A list already in one of the colours further along the row opens with it in view, not
         // with the row parked at Blue and the chosen one somewhere off to the right.
-        val selectedIndex = ListPalette.indexOfFirst { it.light.toHex() == shown?.toHex() }
+        val selectedIndex = swatches.indexOfFirst { it.toHex() == shown?.toHex() }
         val density = LocalDensity.current
         LaunchedEffect(Unit) {
             if (selectedIndex > 0) {
-                swatches.scrollTo(with(density) { ((SwatchSize + SwatchGap) * selectedIndex).roundToPx() })
+                swatchRow.scrollTo(with(density) { ((SwatchSize + SwatchGap) * selectedIndex).roundToPx() })
             }
         }
         OutlinedTextField(
@@ -158,9 +166,11 @@ fun ColorPicker(selected: String, onPick: (String) -> Unit, modifier: Modifier =
     }
 }
 
+/** One colour to tap. A preset is announced by its name; anything else by its hex. */
 @Composable
-private fun Swatch(entry: ListColor, selected: Boolean, onClick: () -> Unit) {
-    val name = stringResource(colorNameRes(entry.name))
+private fun Swatch(colour: Color, selected: Boolean, onClick: () -> Unit) {
+    val preset = ListPalette.firstOrNull { it.light.toHex() == colour.toHex() }
+    val name = preset?.let { stringResource(colorNameRes(it.name)) } ?: colour.toHex()
     val ring = if (selected) {
         Modifier.border(BorderStroke(3.dp, MaterialTheme.colorScheme.onSurface), CircleShape)
     } else {
@@ -170,11 +180,11 @@ private fun Swatch(entry: ListColor, selected: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .size(SwatchSize)
             .clip(CircleShape)
-            .background(entry.light)
+            .background(colour)
             .then(ring)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .semantics { contentDescription = name }
-            .testTag("swatch-${entry.light.toHex()}"),
+            .testTag("swatch-${colour.toHex()}"),
     )
 }
 

@@ -26,6 +26,7 @@ import cz.olda.tasks.ui.lists.ListDetailScreen
 import cz.olda.tasks.ui.lists.ListsScreen
 import cz.olda.tasks.ui.search.SearchScreen
 import cz.olda.tasks.ui.settings.SettingsScreen
+import cz.olda.tasks.ui.settings.ThemeEditorScreen
 import cz.olda.tasks.ui.task.TaskDetailScreen
 import cz.olda.tasks.ui.today.TodayScreen
 import cz.olda.tasks.ui.upcoming.UpcomingScreen
@@ -35,6 +36,7 @@ object Routes {
     const val TASK = "task/{taskId}"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
+    const val THEME_EDITOR = "theme-editor"
 
     fun list(id: Long) = "list/$id"
     fun task(id: Long) = "task/$id"
@@ -150,7 +152,16 @@ fun AppNavHost(
         }
         // Phase 1: deliberately unreachable — the picker stores nothing yet
         composable(Routes.SETTINGS) {
-            SettingsScreen(viewModel = viewModel(factory = AppViewModelProvider.Factory))
+            SettingsScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                onEditCustomTheme = { navController.navigate(Routes.THEME_EDITOR) },
+            )
+        }
+        composable(Routes.THEME_EDITOR) {
+            ThemeEditorScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                onBack = { navController.popBackStack() },
+            )
         }
         composable(Routes.SEARCH) {
             SearchScreen(
