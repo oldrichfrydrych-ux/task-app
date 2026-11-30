@@ -51,6 +51,7 @@ import cz.olda.tasks.platform.suggestedBackupName
 import java.time.LocalDate
 import cz.olda.tasks.ui.components.ColorPicker
 import cz.olda.tasks.ui.theme.parseHex
+import cz.olda.tasks.ui.theme.ThemeId
 import cz.olda.tasks.ui.theme.LocalThemeShading
 import cz.olda.tasks.ui.theme.priorityShade
 
@@ -59,7 +60,11 @@ import cz.olda.tasks.ui.theme.priorityShade
  * Android is not letting reminders through.
  */
 @Composable
-fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) {
+fun SettingsScreen(
+    viewModel: SettingsViewModel,
+    onEditCustomTheme: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     // He may have changed Android's own switch while the app was away.
@@ -94,6 +99,8 @@ fun SettingsScreen(viewModel: SettingsViewModel, modifier: Modifier = Modifier) 
         },
         onSignOut = viewModel::signOut,
         onPickPriorityColour = viewModel::setPriorityColour,
+        onPickTheme = viewModel::pickTheme,
+        onEditCustomTheme = onEditCustomTheme,
         onBackUp = { backUpPicker.launch(suggestedBackupName(LocalDate.now())) },
         onRestore = { restorePicker.launch(arrayOf("*/*")) },
         modifier = modifier,
@@ -132,6 +139,8 @@ internal fun SettingsContent(
     onSignIn: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onPickPriorityColour: (Int, String) -> Unit = { _, _ -> },
+    onPickTheme: (ThemeId) -> Unit = {},
+    onEditCustomTheme: () -> Unit = {},
     onBackUp: () -> Unit = {},
     onRestore: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -177,6 +186,14 @@ internal fun SettingsContent(
                 },
             )
         }
+
+        AppearanceSection(
+            current = state.themeId,
+            custom = state.customTheme,
+            darkMode = isSystemInDarkTheme(),
+            onPick = onPickTheme,
+            onEditCustom = onEditCustomTheme,
+        )
 
         Text(stringResource(R.string.settings_colours), style = MaterialTheme.typography.titleMedium)
         (1..3).forEach { priority ->

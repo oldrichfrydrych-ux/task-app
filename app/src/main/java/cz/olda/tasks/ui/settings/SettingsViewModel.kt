@@ -14,6 +14,13 @@ import cz.olda.tasks.platform.BackupOutcome
 import cz.olda.tasks.platform.DatabaseBackup
 import cz.olda.tasks.platform.GoogleAuth
 import cz.olda.tasks.ui.theme.PriorityColors
+import cz.olda.tasks.ui.theme.ThemeCatalog
+import cz.olda.tasks.ui.theme.ThemeId
+import cz.olda.tasks.ui.theme.ThemePalette
+import cz.olda.tasks.ui.theme.ThemeRole
+import cz.olda.tasks.ui.theme.customSeed
+import cz.olda.tasks.ui.theme.storedThemeId
+import cz.olda.tasks.ui.theme.themeFrom
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -45,6 +52,10 @@ data class SettingsState(
     val priorityColors: PriorityColors = PriorityColors.Default,
     /** What the last backup or restore said, or null before either has been tried. */
     val backupMessage: String? = null,
+    /** Which of the six themes is on. */
+    val themeId: ThemeId = ThemeId.Paper,
+    /** The custom theme as it stands, for its own card and for the editor. */
+    val customTheme: ThemePalette = ThemeCatalog.paper,
 ) {
     val remindersBlocked: Boolean get() = asked && !notificationsEnabled
 
@@ -96,10 +107,15 @@ class SettingsViewModel(
         settings.observePriorityColour(3, PriorityColors.Default.p3),
     ) { p1, p2, p3 -> PriorityColors(p1, p2, p3) }
 
-    /** The colours and the last backup message together, so the state combine stays within five. */
-    private val coloursAndBackup = combine(priorityColors, _backupMessage) { colours, message ->
-        colours to message
-    }
+    /**
+     * The colours, the last backup message and the theme together, so the state combine stays
+     * within five. The theme arrives as its raw rows; what they mean is `StoredTheme.kt`'s job.
+     */
+    private val coloursAndBackup = combine(
+        priorityColors,
+        _backupMessage,
+        settings.observeTheme(),
+    ) { colours, message, theme -> Triple(colours, message, theme) }
 
     private val notifications = combine(
         settings.observeBoolean(SettingsRepository.NOTIFICATIONS_ASKED, default = false),
@@ -112,7 +128,7 @@ class SettingsViewModel(
         counts,
         lists.observeLists(),
         coloursAndBackup,
-    ) { (asked, isEnabled), (account, lastRun, error), taskCount, allLists, (colours, backupMessage) ->
+    ) { (asked, isEnabled), (account, lastRun, error), taskCount, allLists, (colours, backupMessage, theme) ->
         SettingsState(
             asked = asked,
             notificationsEnabled = isEnabled,
@@ -126,6 +142,10 @@ class SettingsViewModel(
             listCount = allLists.size,
             priorityColors = colours,
             backupMessage = backupMessage,
+            themeId = storedThemeId(theme),
+            // Custom's own rows while they exist, Paper's values for any that do not, so the
+            // Custom card has something to draw before he has ever opened the editor.
+            customTheme = themeFrom(theme + mapOf(SettingsRepository.THEME_ID to ThemeId.Custom.key)),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
 
@@ -157,6 +177,42 @@ class SettingsViewModel(
     /** Remembers the colour Olda picked for a priority; every task row follows at once. */
     fun setPriorityColour(priority: Int, hex: String) {
         viewModelScope.launch { settings.setPriorityColour(priority, hex) }
+    }
+
+    /**
+     * Switches to [id].
+     *
+     * Switching to Custom for the first time seeds it from the theme that was in force **before**
+     * this tap, read before the id is written: afterwards the theme in force is Custom, whose
+     * rows do not exist yet, and it would seed itself from Paper instead of from what he was
+     * looking at.
+     */
+    fun pickTheme(id: ThemeId) {
+        viewModelScope.launch {
+            val stored = settings.readTheme()
+            val hasCustom = stored.keys.any { it.startsWith("${SettingsRepository.THEME_PREFIX}custom.") }
+            if (id == ThemeId.Custom && !hasCustom) writeSeed(themeFrom(stored))
+            settings.setString(SettingsRepository.THEME_ID, id.key)
+        }
+    }
+
+    /** Replaces both halves of the custom theme with [id]'s, leaving it on Custom. */
+    fun seedCustomFrom(id: ThemeId) {
+        viewModelScope.launch {
+            writeSeed(ThemeCatalog.builtIn[id] ?: return@launch)
+            settings.setString(SettingsRepository.THEME_ID, ThemeId.Custom.key)
+        }
+    }
+
+    /** One colour of one half of the custom theme. Writes straight through; there is no Save. */
+    fun setCustomColour(dark: Boolean, role: ThemeRole, hex: String) {
+        viewModelScope.launch {
+            settings.setString(SettingsRepository.customThemeKey(dark, role.key), hex)
+        }
+    }
+
+    private suspend fun writeSeed(from: ThemePalette) {
+        customSeed(from).forEach { (key, value) -> settings.setString(key, value) }
     }
 
     /** Remembers that the question has been put, whatever the answer was. */

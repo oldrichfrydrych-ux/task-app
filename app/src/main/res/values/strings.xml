@@ -123,6 +123,8 @@
     <string name="settings_colours">Colours</string>
 
     <!-- Appearance: the six themes. A theme changes colours only, never the layout. -->
+    <string name="settings_appearance">Appearance</string>
+    <string name="theme_edit_custom">Edit the custom theme</string>
     <string name="theme_paper">Paper</string>
     <string name="theme_sepia">Sepia</string>
     <string name="theme_mist">Mist</string>
