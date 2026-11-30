@@ -6,15 +6,21 @@ import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.ui.graphics.toArgb
+import cz.olda.tasks.platform.applyThemeToWindow
+import kotlinx.coroutines.runBlocking
 import androidx.lifecycle.lifecycleScope
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.platform.Notifications
 import cz.olda.tasks.platform.SyncScheduling
 import cz.olda.tasks.ui.AppShell
 import cz.olda.tasks.ui.theme.AppTheme
+import cz.olda.tasks.ui.theme.themeFrom
 import cz.olda.tasks.ui.theme.PriorityColors
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,12 +62,24 @@ class MainActivity : ComponentActivity() {
         // opening the app twice does not stack two runs or reset the schedule.
         SyncScheduling.enqueueNow(this)
         SyncScheduling.ensurePeriodic(this)
-        enableEdgeToEdge()
+        // Read before the first frame, and blocking, so the app never opens in Paper and flips to
+        // Carbon a moment later. It is one prefix query on a database the first screen is about to
+        // open anyway; `SettingsRepository.readTheme` is a single read, not sixteen.
+        val storedTheme = runBlocking { settings.readTheme() }
         setContent {
             // Collected here rather than inside the theme: the theme says what colours mean, and
             // the settings table says which ones Olda chose.
             val priorityColors by priorityColorsFlow.collectAsStateWithLifecycle(PriorityColors.Default)
-            AppTheme(priorityColors = priorityColors) {
+            val stored by settings.observeTheme().collectAsStateWithLifecycle(storedTheme)
+            val palette = remember(stored) { themeFrom(stored) }
+            val darkTheme = isSystemInDarkTheme()
+            // The window and the system bars are not Compose's to colour, and a dark theme in
+            // light mode would otherwise keep Android's dark status-bar icons on dark paper.
+            LaunchedEffect(palette, darkTheme) {
+                val half = palette.half(darkTheme)
+                applyThemeToWindow(half.paper.toArgb(), half.darkHalf)
+            }
+            AppTheme(palette = palette, priorityColors = priorityColors) {
                 AppShell(
                     openTaskId = openTask.value,
                     onTaskOpened = { openTask.value = null },
