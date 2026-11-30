@@ -22,8 +22,8 @@ class ThemeColorsTest {
 
     @Test
     fun lightTextIsReadable() {
-        assertTrue(contrastRatio(LightColorScheme.onBackground, LightColorScheme.background) >= 4.5f)
-        assertTrue(contrastRatio(LightColorScheme.onSurface, LightColorScheme.surface) >= 4.5f)
+        assertTrue(contrastRatio(materialSchemeFrom(ThemeCatalog.paper.light).onBackground, materialSchemeFrom(ThemeCatalog.paper.light).background) >= 4.5f)
+        assertTrue(contrastRatio(materialSchemeFrom(ThemeCatalog.paper.light).onSurface, materialSchemeFrom(ThemeCatalog.paper.light).surface) >= 4.5f)
     }
 
     /**
@@ -32,15 +32,15 @@ class ThemeColorsTest {
      */
     @Test
     fun secondaryTextIsReadable() {
-        assertTrue(contrastRatio(LightColorScheme.onSurfaceVariant, LightColorScheme.surfaceVariant) >= 4.5f)
-        assertTrue(contrastRatio(LightColorScheme.onSurfaceVariant, LightColorScheme.background) >= 4.5f)
-        assertTrue(contrastRatio(DarkColorScheme.onSurfaceVariant, DarkColorScheme.surfaceVariant) >= 4.5f)
-        assertTrue(contrastRatio(DarkColorScheme.onSurfaceVariant, DarkColorScheme.background) >= 4.5f)
+        assertTrue(contrastRatio(materialSchemeFrom(ThemeCatalog.paper.light).onSurfaceVariant, materialSchemeFrom(ThemeCatalog.paper.light).surfaceVariant) >= 4.5f)
+        assertTrue(contrastRatio(materialSchemeFrom(ThemeCatalog.paper.light).onSurfaceVariant, materialSchemeFrom(ThemeCatalog.paper.light).background) >= 4.5f)
+        assertTrue(contrastRatio(materialSchemeFrom(ThemeCatalog.paper.dark).onSurfaceVariant, materialSchemeFrom(ThemeCatalog.paper.dark).surfaceVariant) >= 4.5f)
+        assertTrue(contrastRatio(materialSchemeFrom(ThemeCatalog.paper.dark).onSurfaceVariant, materialSchemeFrom(ThemeCatalog.paper.dark).background) >= 4.5f)
     }
 
     @Test
     fun darkTextIsReadable() {
-        assertTrue(contrastRatio(DarkColorScheme.onBackground, DarkColorScheme.background) >= 4.5f)
-        assertTrue(contrastRatio(DarkColorScheme.onSurface, DarkColorScheme.surface) >= 4.5f)
+        assertTrue(contrastRatio(materialSchemeFrom(ThemeCatalog.paper.dark).onBackground, materialSchemeFrom(ThemeCatalog.paper.dark).background) >= 4.5f)
+        assertTrue(contrastRatio(materialSchemeFrom(ThemeCatalog.paper.dark).onSurface, materialSchemeFrom(ThemeCatalog.paper.dark).surface) >= 4.5f)
     }
 }

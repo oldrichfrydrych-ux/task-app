@@ -157,6 +157,12 @@ internal class FakeSettingDao(val stored: MutableMap<String, String> = mutableMa
         stored.keys.filter { it.startsWith(prefix) }.forEach { stored.remove(it) }
         values.value = stored.toMap()
     }
+
+    override fun observeByPrefix(prefix: String): Flow<List<SettingEntity>> =
+        values.map { rows -> rows.filterKeys { it.startsWith(prefix) }.map { SettingEntity(it.key, it.value) } }
+
+    override suspend fun getByPrefix(prefix: String): List<SettingEntity> =
+        values.value.filterKeys { it.startsWith(prefix) }.map { SettingEntity(it.key, it.value) }
 }
 
 @OptIn(ExperimentalCoroutinesApi::class)

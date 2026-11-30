@@ -68,19 +68,6 @@ class PaletteDerivationTest {
     }
 
     @Test
-    fun paperStillProducesTheSchemeTheAppShipsWith() {
-        val scheme = materialSchemeFrom(ThemeCatalog.paper.light)
-        assertEquals(LightColorScheme.background, scheme.background)
-        assertEquals(LightColorScheme.surface, scheme.surface)
-        assertEquals(LightColorScheme.onBackground, scheme.onBackground)
-        assertEquals(LightColorScheme.onSurfaceVariant, scheme.onSurfaceVariant)
-        assertEquals(LightColorScheme.outlineVariant, scheme.outlineVariant)
-        assertEquals(LightColorScheme.primary, scheme.primary)
-        assertEquals(LightColorScheme.secondary, scheme.secondary)
-        assertEquals(LightColorScheme.tertiary, scheme.tertiary)
-    }
-
-    @Test
     fun theBarKeepsItsPaperColours() {
         val bar = bottomBarColorsFrom(ThemeCatalog.paper.light)
         assertEquals(Color(0xFF1F1B17), bar.container)

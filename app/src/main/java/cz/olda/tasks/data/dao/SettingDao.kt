@@ -46,4 +46,16 @@ abstract class SettingDao {
      */
     @Query("DELETE FROM settings WHERE `key` LIKE :prefix || '%'")
     abstract suspend fun removeByPrefix(prefix: String)
+
+    /**
+     * Every key starting with [prefix], in one read.
+     *
+     * The theme is sixteen keys, and the app reads them before it draws its first frame: sixteen
+     * round trips would be sixteen chances to be slow at exactly the wrong moment.
+     */
+    @Query("SELECT * FROM settings WHERE `key` LIKE :prefix || '%'")
+    abstract fun observeByPrefix(prefix: String): Flow<List<SettingEntity>>
+
+    @Query("SELECT * FROM settings WHERE `key` LIKE :prefix || '%'")
+    abstract suspend fun getByPrefix(prefix: String): List<SettingEntity>
 }

@@ -45,6 +45,19 @@ class SettingsRepository(private val settingDao: SettingDao) {
     suspend fun removeSyncMarks() = settingDao.removeByPrefix(SYNC_MARK_PREFIX)
 
     /**
+     * Every row the theme owns — which theme is on, and the custom one's colours — as one map.
+     *
+     * One read rather than sixteen, because `MainActivity` reads it before the first frame: the
+     * app must never open in Paper and flip to Carbon a moment later. What the keys mean is
+     * `ui/theme/StoredTheme.kt`'s business; `data/` only moves the strings.
+     */
+    fun observeTheme(): Flow<Map<String, String>> =
+        settingDao.observeByPrefix(THEME_PREFIX).map { rows -> rows.associate { it.key to it.value } }
+
+    suspend fun readTheme(): Map<String, String> =
+        settingDao.getByPrefix(THEME_PREFIX).associate { it.key to it.value }
+
+    /**
      * The colour of the priority bar for p1, p2 and p3, as `docs/design.md` says Olda can set them.
      *
      * A key that has never been written reads as the preset, so a fresh install looks like the
@@ -94,6 +107,20 @@ class SettingsRepository(private val settingDao: SettingDao) {
         const val SYNC_DEFAULT_LIST = "sync.defaultList"
 
         private const val SYNC_MARK_PREFIX = "sync.mark."
+
+        /** Everything theming stores lives under this one prefix, so it reads in a single query. */
+        const val THEME_PREFIX = "theme."
+
+        /** Which of the six themes is on, by its key. Absent means Paper. */
+        const val THEME_ID = "theme.id"
+
+        /**
+         * One colour of the custom theme. Eight roles per half, sixteen keys in all; seven of the
+         * eight are ones Olda sets, and `error` is seeded with the rest but never offered to him,
+         * because a red he cannot read is worse than a red he did not choose.
+         */
+        fun customThemeKey(dark: Boolean, role: String) =
+            "${THEME_PREFIX}custom.${if (dark) "dark" else "light"}.$role"
 
         /**
          * What the last restore did, written before the app restarts and read back after it.

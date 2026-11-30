@@ -3,53 +3,24 @@ package cz.olda.tasks.ui.theme
 import android.provider.Settings
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 
-internal val LightColorScheme = lightColorScheme(
-    primary = AddButton,
-    onPrimary = OnAddButton,
-    secondary = NowLineLight,
-    onSecondary = OnAddButton,
-    tertiary = NowLineTextLight,
-    onTertiary = OnAddButton,
-    background = WarmBackgroundLight,
-    onBackground = WarmTextLight,
-    surface = WarmSurfaceLight,
-    onSurface = WarmTextLight,
-    surfaceVariant = WarmBackgroundLight,
-    onSurfaceVariant = WarmSecondaryTextLight,
-    outline = WarmSecondaryTextLight,
-    outlineVariant = WarmLinesLight,
-)
-
-internal val DarkColorScheme = darkColorScheme(
-    primary = AddButton,
-    onPrimary = OnAddButton,
-    secondary = NowLineDark,
-    onSecondary = WarmBackgroundDark,
-    tertiary = NowLineTextDark,
-    onTertiary = WarmBackgroundDark,
-    background = WarmBackgroundDark,
-    onBackground = WarmTextDark,
-    surface = WarmSurfaceDark,
-    onSurface = WarmTextDark,
-    surfaceVariant = WarmBackgroundDark,
-    onSurfaceVariant = WarmSecondaryTextDark,
-    outline = WarmSecondaryTextDark,
-    outlineVariant = WarmLinesDark,
-)
-
 /**
- * The app has its own palette. Dynamic colour (Material You wallpaper colours) stays
- * off, so the chosen look is the same on every phone.
+ * The app's colours, from the theme in force.
+ *
+ * Dynamic colour (Material You wallpaper colours) stays off, so a theme Olda chose is the theme
+ * he gets. [darkTheme] still decides which half of that theme he sees — theming sits inside
+ * Android's light/dark setting rather than replacing it — and Carbon is simply dark in both.
+ *
+ * [palette] defaults to Paper, so every preview and every test that does not care about theming
+ * gets the look the app shipped with, without being told. `MainActivity` passes Olda's choice.
  */
 @Composable
 fun AppTheme(
+    palette: ThemePalette = ThemeCatalog.paper,
     darkTheme: Boolean = isSystemInDarkTheme(),
     animationsEnabled: Boolean = systemAnimationsEnabled(),
     // Defaulted to the spec's Red, Orange and Blue, so every test and preview that does not care
@@ -57,13 +28,16 @@ fun AppTheme(
     priorityColors: PriorityColors = PriorityColors.Default,
     content: @Composable () -> Unit,
 ) {
+    val half = palette.half(darkTheme)
     CompositionLocalProvider(
-        LocalBottomBarColors provides bottomBarColorsFrom(ThemeCatalog.paper.half(darkTheme)),
+        LocalBottomBarColors provides bottomBarColorsFrom(half),
         LocalAnimationsEnabled provides animationsEnabled,
         LocalPriorityColors provides priorityColors,
+        LocalThemeShading provides shadingFor(half),
+        LocalThemePalette provides palette,
     ) {
         MaterialTheme(
-            colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme,
+            colorScheme = materialSchemeFrom(half),
             typography = Typography,
             content = content,
         )

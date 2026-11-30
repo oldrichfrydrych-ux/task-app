@@ -129,6 +129,16 @@
     <string name="theme_forest">Forest</string>
     <string name="theme_carbon">Carbon</string>
     <string name="theme_custom">Custom</string>
+
+    <!-- The colours a custom theme is made of. Error is stored but never offered. -->
+    <string name="theme_role_paper">Paper</string>
+    <string name="theme_role_card">Cards</string>
+    <string name="theme_role_ink">Text</string>
+    <string name="theme_role_quiet_ink">Quiet text</string>
+    <string name="theme_role_lines">Lines</string>
+    <string name="theme_role_accent">Accent</string>
+    <string name="theme_role_bar">Bottom bar</string>
+    <string name="theme_role_error">Warnings</string>
     <string name="priority_number">Priority %1$d</string>
     <string name="color_picker_custom">Custom colour</string>
     <string name="color_picker_hex_hint">#RRGGBB</string>
