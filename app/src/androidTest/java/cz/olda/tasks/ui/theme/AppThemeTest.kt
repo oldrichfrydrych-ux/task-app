@@ -1,6 +1,7 @@
 package cz.olda.tasks.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -70,6 +71,40 @@ class AppThemeTest {
         }
         composeRule.waitForIdle()
         assertEquals(true, lighten)
+    }
+
+    /** Review Focus 5: with Android's "remove animations" on, a switch lands at once. */
+    @Test
+    fun withAnimationsOffTheNewColourIsThereImmediately() {
+        val palette = mutableStateOf<ThemePalette>(ThemeCatalog.paper)
+        var background: Color? = null
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AppTheme(palette = palette.value, darkTheme = false, animationsEnabled = false) {
+                background = MaterialTheme.colorScheme.background
+            }
+        }
+        palette.value = ThemeCatalog.builtIn.getValue(ThemeId.Carbon)
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(Color(0xFF121416), background)
+    }
+
+    /** And with them on, it is on its way rather than already there. */
+    @Test
+    fun withAnimationsOnTheColourTravels() {
+        val palette = mutableStateOf<ThemePalette>(ThemeCatalog.paper)
+        var background: Color? = null
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            AppTheme(palette = palette.value, darkTheme = false, animationsEnabled = true) {
+                background = MaterialTheme.colorScheme.background
+            }
+        }
+        palette.value = ThemeCatalog.builtIn.getValue(ThemeId.Carbon)
+        composeRule.mainClock.advanceTimeByFrame()
+        assertTrue("it jumped instead of travelling", background != Color(0xFF121416))
+        composeRule.mainClock.advanceTimeBy(2_000)
+        assertEquals(Color(0xFF121416), background)
     }
 
     @Test

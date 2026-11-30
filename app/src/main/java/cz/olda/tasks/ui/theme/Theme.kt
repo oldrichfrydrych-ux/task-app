@@ -1,11 +1,13 @@
 package cz.olda.tasks.ui.theme
 
 import android.provider.Settings
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 /**
@@ -28,7 +30,7 @@ fun AppTheme(
     priorityColors: PriorityColors = PriorityColors.Default,
     content: @Composable () -> Unit,
 ) {
-    val half = palette.half(darkTheme)
+    val half = animated(palette.half(darkTheme), animationsEnabled)
     CompositionLocalProvider(
         LocalBottomBarColors provides bottomBarColorsFrom(half),
         LocalAnimationsEnabled provides animationsEnabled,
@@ -42,6 +44,39 @@ fun AppTheme(
             content = content,
         )
     }
+}
+
+/**
+ * The same half, with every colour on its way to the new one rather than already there.
+ *
+ * Switching a theme is the one moment the whole screen changes at once, and a cut looks like a
+ * fault. The specs are `effects` — critically damped — because an overshooting colour is a
+ * flicker, not a bounce. With [animationsEnabled] false every value is the target itself, so
+ * Android's "remove animations" gets an instant switch and no animation is left running.
+ */
+@Composable
+private fun animated(target: AppPalette, animationsEnabled: Boolean): AppPalette {
+    if (!animationsEnabled) return target
+
+    @Composable
+    fun fade(colour: Color) = animateColorAsState(colour, AppMotion.effects(), label = "theme").value
+
+    return AppPalette(
+        paper = fade(target.paper),
+        card = fade(target.card),
+        ink = fade(target.ink),
+        quietInk = fade(target.quietInk),
+        lines = fade(target.lines),
+        accent = fade(target.accent),
+        onAccent = fade(target.onAccent),
+        error = fade(target.error),
+        nowLine = fade(target.nowLine),
+        nowLineText = fade(target.nowLineText),
+        bar = fade(target.bar),
+        barSelectedPill = fade(target.barSelectedPill),
+        onBar = fade(target.onBar),
+        onBarUnselected = fade(target.onBarUnselected),
+    )
 }
 
 /**
