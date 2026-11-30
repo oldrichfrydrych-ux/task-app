@@ -74,7 +74,12 @@ fun AppearanceSection(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onEditCustom)
+                .clickable {
+                    // Editing a theme he cannot see is pointless, and the first colour written
+                    // would make the next tap on Custom think it had already been seeded.
+                    if (current != ThemeId.Custom) onPick(ThemeId.Custom)
+                    onEditCustom()
+                }
                 .testTag("theme-edit-custom")
                 .padding(vertical = 8.dp),
         )

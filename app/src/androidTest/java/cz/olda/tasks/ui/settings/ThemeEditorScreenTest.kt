@@ -5,6 +5,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cz.olda.tasks.ui.theme.AppTheme
@@ -55,8 +56,8 @@ class ThemeEditorScreenTest {
     fun startingFromAThemeReseedsIt() {
         var seeded: ThemeId? = null
         setEditor(onSeedFrom = { seeded = it })
-        composeRule.onNodeWithTag("theme-start-from").performClick()
-        composeRule.onNodeWithTag("theme-start-from-mist").performClick()
+        composeRule.onNodeWithTag("theme-start-from").performScrollTo().performClick()
+        composeRule.onNodeWithTag("theme-start-from-mist").performScrollTo().performClick()
         assertEquals(ThemeId.Mist, seeded)
     }
 
@@ -70,9 +71,11 @@ class ThemeEditorScreenTest {
         )
         setEditor(custom = unreadable, onSetColour = { _, _, hex -> written += hex })
         composeRule.onNodeWithTag("theme-contrast-warning").assertIsDisplayed()
-        composeRule.onNodeWithTag("theme-role-ink").performClick()
-        composeRule.onNodeWithTag("hex-field").performTextReplacement("#FAF7F3")
-        assertEquals("#FAF7F3", written.last())
+        composeRule.onNodeWithTag("theme-role-ink").performScrollTo().performClick()
+        // A second unreadable colour, not the one the field already holds: a text field asked to
+        // set the value it already has reports no change, so the same hex would prove nothing.
+        composeRule.onNodeWithTag("hex-field").performTextReplacement("#FAF7F2")
+        assertEquals("#FAF7F2", written.last())
     }
 
     @Test

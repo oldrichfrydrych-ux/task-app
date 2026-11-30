@@ -50,6 +50,12 @@ class MainActivity : ComponentActivity() {
         ) { p1, p2, p3 -> PriorityColors(p1, p2, p3) }
     }
 
+    /**
+     * The theme's rows. A field and not an expression inside `setContent`: a new `Flow` on every
+     * recomposition would restart the Room collection on every frame of the cross-fade.
+     */
+    private val themeFlow: Flow<Map<String, String>> by lazy { settings.observeTheme() }
+
     /** Whatever the answer, the question has been put; see [askAboutNotificationsOnce]. */
     private val askForNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { rememberWeAsked() }
@@ -66,15 +72,21 @@ class MainActivity : ComponentActivity() {
         // Carbon a moment later. It is one prefix query on a database the first screen is about to
         // open anyway; `SettingsRepository.readTheme` is a single read, not sixteen.
         val storedTheme = runBlocking { settings.readTheme() }
+        // Before `setContent`, not from an effect inside it: this call is also what turns
+        // edge-to-edge on, and run after the first composition it leaves one frame inset by the
+        // system bars and then expanding. The window background it sets is what Android paints
+        // in the frames before Compose has drawn anything.
+        val startingHalf = themeFrom(storedTheme).half(resources.configuration.isNightModeActive)
+        applyThemeToWindow(startingHalf.paper.toArgb(), startingHalf.darkHalf)
         setContent {
             // Collected here rather than inside the theme: the theme says what colours mean, and
             // the settings table says which ones Olda chose.
             val priorityColors by priorityColorsFlow.collectAsStateWithLifecycle(PriorityColors.Default)
-            val stored by settings.observeTheme().collectAsStateWithLifecycle(storedTheme)
+            val stored by themeFlow.collectAsStateWithLifecycle(storedTheme)
             val palette = remember(stored) { themeFrom(stored) }
             val darkTheme = isSystemInDarkTheme()
-            // The window and the system bars are not Compose's to colour, and a dark theme in
-            // light mode would otherwise keep Android's dark status-bar icons on dark paper.
+            // Again on every later change, because a theme switched while the app is open must
+            // move the bars too. The first run repeats what `onCreate` already did.
             LaunchedEffect(palette, darkTheme) {
                 val half = palette.half(darkTheme)
                 applyThemeToWindow(half.paper.toArgb(), half.darkHalf)

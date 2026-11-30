@@ -2,6 +2,7 @@ package cz.olda.tasks.ui.components
 
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.runtime.mutableStateOf
 import cz.olda.tasks.ui.theme.AppTheme
 import cz.olda.tasks.ui.theme.ListPalette
 import cz.olda.tasks.ui.theme.toHex
@@ -44,6 +46,20 @@ class ColorPickerTest {
         rule.onAllNodes(useUnmergedTree = true, matcher = SemanticsMatcher("tag $tag") {
             it.config.getOrNull(SemanticsProperties.TestTag) == tag
         }).fetchSemanticsNodes().isNotEmpty()
+
+    /**
+     * The theme editor hands the same picker a different colour when the Light/Dark toggle moves
+     * under it. A field still showing the other half's colour would be a colour editor lying
+     * about which colour is being edited.
+     */
+    @Test
+    fun aNewSelectedColourReplacesWhatTheFieldShows() {
+        val selected = mutableStateOf("#3D6BE0")
+        rule.setContent { AppTheme { ColorPicker(selected = selected.value, onPick = {}) } }
+        rule.onNodeWithTag("hex-field").assertTextContains("#3D6BE0")
+        selected.value = "#23865A"
+        rule.onNodeWithTag("hex-field").assertTextContains("#23865A")
+    }
 
     @Test
     fun showsTwelvePresets() {

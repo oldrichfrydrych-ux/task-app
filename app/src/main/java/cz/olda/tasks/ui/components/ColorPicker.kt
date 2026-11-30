@@ -71,6 +71,13 @@ fun ColorPicker(
     modifier: Modifier = Modifier,
 ) {
     var text by rememberSaveable { mutableStateOf(selected) }
+    // The theme editor hands this same picker another colour when the Light/Dark toggle moves
+    // under it, and a field still showing the other half's value would be a colour editor lying
+    // about which colour is being edited. Compared as colours, not as text, so typing `#abcdef`
+    // is not fought by the uppercase `#ABCDEF` that comes back.
+    LaunchedEffect(selected) {
+        if (parseHex(selected)?.toHex() != parseHex(text)?.toHex()) text = selected
+    }
     // A blank [selected] means "nothing chosen yet": no error until the person has typed.
     var edited by rememberSaveable { mutableStateOf(false) }
     val typed = parseHex(text)

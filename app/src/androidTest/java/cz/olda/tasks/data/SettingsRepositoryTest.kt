@@ -116,4 +116,30 @@ class SettingsRepositoryTest {
     fun aMarkKeyIsPerList() {
         assertNotEquals(SettingsRepository.syncMarkKey("a"), SettingsRepository.syncMarkKey("b"))
     }
+
+    /**
+     * The theme is sixteen rows and the app reads them blocking, before its first frame, so they
+     * come back in one query. Against the real SQL, because a fake that filters with Kotlin's
+     * `startsWith` proves nothing about `LIKE`.
+     */
+    @Test
+    fun readsEveryThemeRowInOneGo() = runBlocking {
+        repo.setString(SettingsRepository.THEME_ID, "carbon")
+        repo.setString(SettingsRepository.customThemeKey(dark = false, role = "paper"), "#FFEEDD")
+        repo.setBoolean(SettingsRepository.HIDE_REPEATS, true)
+        assertEquals(
+            mapOf(
+                SettingsRepository.THEME_ID to "carbon",
+                SettingsRepository.customThemeKey(dark = false, role = "paper") to "#FFEEDD",
+            ),
+            repo.readTheme(),
+        )
+    }
+
+    @Test
+    fun theThemeFlowSeesAColourWrittenAfterIt() = runBlocking {
+        assertEquals(emptyMap<String, String>(), repo.observeTheme().first())
+        repo.setString(SettingsRepository.THEME_ID, "mist")
+        assertEquals(mapOf(SettingsRepository.THEME_ID to "mist"), repo.observeTheme().first())
+    }
 }

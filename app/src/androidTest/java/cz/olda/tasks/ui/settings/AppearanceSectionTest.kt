@@ -8,6 +8,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cz.olda.tasks.R
@@ -17,6 +18,7 @@ import cz.olda.tasks.ui.theme.ThemeId
 import cz.olda.tasks.ui.theme.ThemePalette
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -49,11 +51,33 @@ class AppearanceSectionTest {
         var edited = false
         var picked: ThemeId? = null
         setSection(current = ThemeId.Paper, onPick = { picked = it }, onEditCustom = { edited = true })
-        composeRule.onNodeWithTag("theme-card-custom").performClick()
+        composeRule.onNodeWithTag("theme-card-custom").performScrollTo().performClick()
         assertEquals(ThemeId.Custom, picked)
         assertFalse(edited)
+    }
+
+    /**
+     * Editing a theme you cannot see is pointless, and worse than pointless: the first colour
+     * written would make `pickTheme` think Custom had already been seeded, so the next tap on the
+     * Custom card would give Paper's fifteen colours plus that one, instead of the theme he was
+     * looking at.
+     */
+    @Test
+    fun editingTheCustomThemeSwitchesToItFirst() {
+        var picked: ThemeId? = null
+        var edited = false
+        setSection(current = ThemeId.Paper, onPick = { picked = it }, onEditCustom = { edited = true })
         composeRule.onNodeWithTag("theme-edit-custom").performClick()
+        assertEquals(ThemeId.Custom, picked)
         assertTrue(edited)
+    }
+
+    @Test
+    fun editingWhileAlreadyOnCustomSwitchesNothing() {
+        var picked: ThemeId? = null
+        setSection(current = ThemeId.Custom, onPick = { picked = it })
+        composeRule.onNodeWithTag("theme-edit-custom").performClick()
+        assertNull(picked)
     }
 
     @Test
@@ -85,7 +109,8 @@ class AppearanceSectionTest {
                 )
             }
         }
-        composeRule.onNodeWithTag("theme-preview-paper").assertExists()
+        // The card merges its children's semantics, so the preview is only in the unmerged tree.
+        composeRule.onNodeWithTag("theme-preview-paper", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText(InstrumentationRegistry.getInstrumentation().targetContext.getString(R.string.theme_paper)).assertIsDisplayed()
     }
 
