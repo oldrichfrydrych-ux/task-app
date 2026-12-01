@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -19,11 +21,11 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,8 +37,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -50,8 +50,6 @@ import cz.olda.tasks.R
 import cz.olda.tasks.ui.task.LengthPickerSheet
 import cz.olda.tasks.ui.task.RepeatPickerSheet
 import cz.olda.tasks.ui.AppViewModelProvider
-import cz.olda.tasks.ui.theme.AppMotion
-import cz.olda.tasks.ui.theme.LocalAnimationsEnabled
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -68,7 +66,16 @@ fun QuickAddSheet(
     onSaved: (SavedTask) -> Unit = {},
     viewModel: QuickAddViewModel = viewModel(factory = AppViewModelProvider.Factory),
 ) {
-    val sheetState = rememberModalBottomSheetState()
+    // Two states only: there or gone. A half-collapsed strip is the very thing this page replaced,
+    // and allowing it breaks Back outright: Material's `settleToDismiss` collapses instead of
+    // dismissing whenever the sheet is Expanded and a partially-expanded anchor exists, and such an
+    // anchor appears as soon as the sheet is taller than half the screen — which it is, because the
+    // keyboard's height is inside the content as `imePadding()` rather than in Material's insets.
+    // Leaving PartiallyExpanded enabled made Back park the sheet at half screen for ever.
+    val sheetState = rememberBottomSheetState(
+        initialValue = SheetValue.Hidden,
+        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
+    )
     val focusRequester = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -87,38 +94,29 @@ fun QuickAddSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
-        // The sheet itself rises from the bottom edge; Material owns that and exposes no spec
-        // for it in 1.4.0. The content fades up over that rise, so it arrives rather than
-        // being simply present once the sheet lands.
-        //
-        // It also grows from the bottom-trailing corner, which is where the add button sits,
-        // so it reads as coming out of the button that was pressed. The transform is a draw
-        // step: Compose puts pointer input through the same layer, so a chip tapped mid
-        // animation still takes the tap where it looks.
-        val animate = LocalAnimationsEnabled.current
-        var arrived by remember { mutableStateOf(!animate) }
-        LaunchedEffect(Unit) { arrived = true }
-        val grow by animateFloatAsState(
-            targetValue = if (arrived) 1f else 0.88f,
-            animationSpec = AppMotion.spatial(),
-            label = "quick-add-grow",
-        )
-        val fade by animateFloatAsState(
-            targetValue = if (arrived) 1f else 0f,
-            animationSpec = AppMotion.fastEffects(),
-            label = "quick-add-fade",
-        )
+    // The sheet is laid out around the keyboard rather than being resized by it: Material's own
+    // insets are taken off, and the content carries `imePadding()` instead. Without this the
+    // sheet springs to its short height first and the keyboard shoves it up a second time, which
+    // is two movements where there should be one.
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        contentWindowInsets = { WindowInsets(0) },
+    ) {
+        // Asked for here, before the rest of the content composes, so the keyboard rises with
+        // the sheet rather than after it. There is no earlier hook: a sheet's content does not
+        // exist until the sheet is being shown.
+        LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
+        // Nothing animates here. The sheet's own rise is Material's, the keyboard's is the
+        // system's, and a third animation of ours — a grow out of the bottom-trailing corner,
+        // where the add button sits — was the one that made the arrival read as a stumble. The
+        // add button's coral comes back as the Uložit pill instead.
         Column(
             modifier = Modifier
-                .graphicsLayer {
-                    scaleX = grow
-                    scaleY = grow
-                    alpha = fade
-                    transformOrigin = TransformOrigin(1f, 1f)
-                }
-                .padding(horizontal = 16.dp).padding(bottom = 32.dp),
+                .imePadding()
+                .padding(horizontal = 16.dp)
+                .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -153,7 +151,6 @@ fun QuickAddSheet(
                 onPickLength = { picker = Picker.Length },
             )
         }
-        LaunchedEffect(Unit) { focusRequester.requestFocus() }
     }
 
     when (picker) {

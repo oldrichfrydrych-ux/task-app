@@ -2,6 +2,7 @@ package cz.olda.tasks.ui.quickadd
 
 import android.content.Context
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assert
@@ -164,6 +165,19 @@ class QuickAddSheetTest {
         waitGone("quick-add-field")
         rule.runOnUiThread { open = true }
         awaitLoaded(list)
+    }
+
+    /**
+     * The field has focus as soon as the sheet is there, which is what brings the keyboard up
+     * with the sheet instead of after it.
+     *
+     * A **guard**, not a proof: see the note above about why the entrance itself cannot be
+     * observed from here. It is written down because Task 5 moves this field into its own
+     * composable, and a focus request dropped in that move would be invisible otherwise.
+     */
+    @Test fun theFieldHasFocusAsSoonAsTheSheetIsThere() {
+        show()
+        rule.onNodeWithTag("quick-add-field").assertIsFocused()
     }
 
     @Test fun chipsStartAtNoDateInboxAndPriorityFour() {
