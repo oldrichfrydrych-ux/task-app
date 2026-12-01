@@ -109,17 +109,22 @@ fun QuickAddChips(
     } else {
         stringResource(R.string.chip_priority_unsaid)
     }
+    // Repeat and length share a trap: both can be *said* and still have no value to show,
+    // because picking "Does not repeat" or "No length" pins the field with nothing in it. A
+    // said chip is filled, and a filled chip with no words is a solid blob of ink - so each
+    // needs a label for the case where he chose to have none. Any field that grows a "none"
+    // option later needs the same.
     val repeatText = when {
-        // His own words, not the stored rule: the rule cannot reconstruct his spelling.
         !repeatSaid -> stringResource(R.string.chip_repeat_unsaid)
+        // His own words, not the stored rule: the rule cannot reconstruct his spelling.
         state.recurrenceText != null -> stringResource(R.string.chip_repeat_value, state.recurrenceText)
         state.recurrence != null -> stringResource(R.string.chip_repeat_value, labelOf(state.recurrence))
-        else -> stringResource(R.string.chip_repeat_unsaid)
+        else -> stringResource(R.string.chip_repeat_none)
     }
     val lengthText = if (lengthSaid) {
         state.durationMinutes
             ?.let { stringResource(R.string.chip_length_value, formatLength(it)) }
-            .orEmpty()
+            ?: stringResource(R.string.length_chip_empty)
     } else {
         stringResource(R.string.chip_length_unsaid)
     }

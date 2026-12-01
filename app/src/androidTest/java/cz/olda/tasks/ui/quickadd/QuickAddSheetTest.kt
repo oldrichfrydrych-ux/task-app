@@ -772,4 +772,41 @@ class QuickAddSheetTest {
         // And nothing is unreachable: the line can still be scrolled to and typed in.
         rule.onNodeWithTag("quick-add-field").performScrollTo().assertIsDisplayed()
     }
+
+    /**
+     * Picking "No length" is him saying something, so the chip is filled - and a filled chip
+     * with nothing written on it is a solid blob of ink. Before the chips learned provenance
+     * that chip read "No length"; it still must.
+     *
+     * `clearingTheLengthLeavesTheChipThereToSetItAgain` walks this exact path and stayed green
+     * through the blank chip, because it asserts the chip EXISTS and still opens its picker.
+     * When a change is about what a control says, the test has to assert the words.
+     */
+    @Test fun clearingTheLengthStillSaysSo() {
+        show()
+        type("psat na 45 minut")
+        waitForTag("chip-length")
+        rule.onNodeWithTag("chip-length").performClick()
+        waitForTag("length-picker")
+        rule.onNodeWithTag("length-none").performClick()
+        // Said, because he chose it - and therefore filled, and therefore it needs words.
+        waitForTag("chip-length-said")
+        rule.onNodeWithTag("chip-length").assertTextContains("No length", substring = true)
+    }
+
+    /**
+     * The same shape of bug one field over: "Does not repeat" is said, so the chip is filled,
+     * and a filled chip must not be lettered "+ Repeat" - painted as "he said this" and
+     * written as "he has said nothing" at the same time.
+     */
+    @Test fun clearingTheRepeatStillNamesIt() {
+        show()
+        type("kazdy den cvicit")
+        waitForTag("chip-repeat")
+        rule.onNodeWithTag("chip-repeat").performClick()
+        waitForTag("repeat-picker")
+        rule.onNodeWithTag("repeat-option-none").performClick()
+        waitForTag("chip-repeat-said")
+        rule.onNodeWithTag("chip-repeat").assertTextContains("Does not repeat", substring = true)
+    }
 }

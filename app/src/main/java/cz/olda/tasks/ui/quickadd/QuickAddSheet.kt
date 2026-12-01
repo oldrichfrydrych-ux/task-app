@@ -5,7 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
@@ -64,7 +67,7 @@ fun QuickAddSheet(
     // and allowing it breaks Back outright: Material's `settleToDismiss` collapses instead of
     // dismissing whenever the sheet is Expanded and a partially-expanded anchor exists, and such an
     // anchor appears as soon as the sheet is taller than half the screen — which it is, because the
-    // keyboard's height is inside the content as `imePadding()` rather than in Material's insets.
+    // keyboard's height is inside the content as reserved bottom padding rather than in Material's insets.
     // Leaving PartiallyExpanded enabled made Back park the sheet at half screen for ever.
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -96,7 +99,7 @@ fun QuickAddSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        contentWindowInsets = { WindowInsets(0) },
+        contentWindowInsets = { WindowInsets.safeDrawing.only(WindowInsetsSides.Top) },
     ) {
         // Asked for here, before the rest of the content composes, so the keyboard rises with
         // the sheet rather than after it. There is no earlier hook: a sheet's content does not
@@ -111,6 +114,10 @@ fun QuickAddSheet(
         val density = LocalDensity.current
         val liveKeyboard = with(density) { WindowInsets.ime.getBottom(density).toDp() }
         LaunchedEffect(liveKeyboard) { keyboard.sawKeyboard(liveKeyboard) }
+        // Held whether or not a keyboard is on screen, which is deliberate: direction C is "the
+        // sheet comes up taller and stays one shape whatever the keyboard does". So dismissing
+        // the keyboard with Back leaves the sheet standing at its full height with the room still
+        // reserved. That gap is the cost of one shape, not an oversight - see [KeyboardReserve].
         val reservedForKeyboard = maxOf(keyboard.height, liveKeyboard)
 
         // Nothing animates here. The sheet's own rise is Material's, the keyboard's is the

@@ -24,6 +24,13 @@ import androidx.compose.ui.unit.dp
  * - **It keeps the tallest keyboard it has seen**, rather than the last. A figure that is too
  *   small would let the keyboard cover the field, which is worse than the gap left behind by
  *   switching to a shorter keyboard mid-session.
+ * - **The figure is held whether or not a keyboard is on screen.** Dismissing the keyboard with
+ *   Back does not close the sheet, and the sheet then stands at its full height with the room
+ *   still reserved — a keyboard-sized gap under the buttons. That is the cost of the direction
+ *   Olda chose: "the sheet comes up taller and stays one shape whatever the keyboard does". A
+ *   reserve that followed the keyboard down would also follow it down every time a picker opened,
+ *   since a dialog takes focus and drops the IME, and that is two movements on every chip tap
+ *   against one gap on a path that is one more Back press from gone.
  */
 class KeyboardReserve {
     /** The tallest keyboard seen so far, or zero before one has been seen. */
