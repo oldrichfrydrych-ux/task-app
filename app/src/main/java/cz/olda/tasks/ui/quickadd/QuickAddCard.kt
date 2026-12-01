@@ -1,6 +1,8 @@
 package cz.olda.tasks.ui.quickadd
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -126,23 +128,35 @@ fun QuickAddSheetContent(
     titleFocus: FocusRequester = remember { FocusRequester() },
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        QuickAddCard(
-            text = text,
-            note = note,
-            onText = onText,
-            onNote = onNote,
-            onDone = onSave,
-            titleFocus = titleFocus,
-        )
-        QuickAddChips(
-            state = state,
-            onPickDate = onPickDate,
-            onPickTime = onPickTime,
-            onPickList = onPickList,
-            onPickPriority = onPickPriority,
-            onPickRepeat = onPickRepeat,
-            onPickLength = onPickLength,
-        )
+        // The card and the chips scroll; the buttons below do not. `fill = false` is what
+        // keeps the sheet content-height when there is room - it takes only what it needs
+        // rather than stretching to the screen - while still giving way to the buttons when
+        // there is not. Large font, or landscape with the keyboard up, is the case that needs
+        // it: Save is the last thing laid out and so the first thing guaranteed.
+        Column(
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            QuickAddCard(
+                text = text,
+                note = note,
+                onText = onText,
+                onNote = onNote,
+                onDone = onSave,
+                titleFocus = titleFocus,
+            )
+            QuickAddChips(
+                state = state,
+                onPickDate = onPickDate,
+                onPickTime = onPickTime,
+                onPickList = onPickList,
+                onPickPriority = onPickPriority,
+                onPickRepeat = onPickRepeat,
+                onPickLength = onPickLength,
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,

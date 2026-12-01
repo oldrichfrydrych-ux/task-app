@@ -1,7 +1,12 @@
 package cz.olda.tasks.ui.quickadd
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.requiredHeight
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -706,5 +711,65 @@ class QuickAddSheetTest {
         rule.onNodeWithTag("quick-add-field").performImeAction()
         rule.waitUntil(timeoutMillis = 30_000) { allTasks().isNotEmpty() }
         assertEquals("Call the office", allTasks().single().title)
+    }
+
+    /**
+     * Review Focus 4: a short screen must not push Save off the bottom. Large font, or
+     * landscape with the keyboard up, leaves less room than the card, the chips and the
+     * buttons together need. The content scrolls; the buttons do not.
+     *
+     * Driven against [QuickAddSheetContent] rather than the sheet, because a bottom sheet
+     * takes its height from the window and a test cannot make the window short. That is what
+     * the content being a composable of its own is for.
+     */
+    /**
+     * Less room than the card, the chips and the buttons need together - about 220dp of
+     * content. The plan suggested 260dp, but at that height everything already fitted and the
+     * test passed its button assertions against the unfixed layout, failing only on the
+     * missing scroll. A figure that does not actually crowd the buttons does not test pinning.
+     */
+    private val ShortScreen = 140.dp
+
+    @Test fun theSaveButtonSurvivesAShortScreen() {
+        val state = QuickAddState(
+            input = "Call the office",
+            title = "Call the office",
+            dueDate = null,
+            dueMinute = null,
+            listId = inbox,
+            priority = 4,
+            recurrence = null,
+            recurrenceText = null,
+            durationMinutes = null,
+            tagNames = emptyList(),
+            lists = emptyList(),
+            canSave = true,
+        )
+        rule.setContent {
+            AppTheme {
+                Box(Modifier.requiredHeight(ShortScreen)) {
+                    QuickAddSheetContent(
+                        state = state,
+                        text = "Call the office",
+                        note = "",
+                        onText = {},
+                        onNote = {},
+                        onSave = {},
+                        onClose = {},
+                        onPickDate = {},
+                        onPickTime = {},
+                        onPickList = {},
+                        onPickPriority = {},
+                        onPickRepeat = {},
+                        onPickLength = {},
+                    )
+                }
+            }
+        }
+        // The buttons are the last thing laid out and the first thing guaranteed.
+        rule.onNodeWithTag("quick-add-save").assertIsDisplayed()
+        rule.onNodeWithTag("quick-add-close").assertIsDisplayed()
+        // And nothing is unreachable: the line can still be scrolled to and typed in.
+        rule.onNodeWithTag("quick-add-field").performScrollTo().assertIsDisplayed()
     }
 }
