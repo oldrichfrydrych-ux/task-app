@@ -54,6 +54,13 @@ fun TaskRing(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
     ringModifier: Modifier = Modifier,
+    /**
+     * What shows through an open ring, and what the tick is cut out of. The page colour by
+     * default, because on Today the rail line runs straight through this column and an open ring
+     * has to hide it. On a card there is no rail and the card is a shade lighter than the page,
+     * so the task page passes its card colour instead and the ring sits on one flat surface.
+     */
+    holeColor: Color = MaterialTheme.colorScheme.background,
 ) {
     val completeLabel = stringResource(R.string.complete_task)
     Box(
@@ -72,21 +79,21 @@ fun TaskRing(
                 Icon(
                     imageVector = AppIcons.Check,
                     contentDescription = null,
-                    // The page colour, so the tick reads as a hole in the disc whichever
-                    // list colour is under it.
-                    tint = MaterialTheme.colorScheme.background,
+                    // The surface behind the ring, so the tick reads as a hole in the disc
+                    // whichever list colour is under it.
+                    tint = holeColor,
                     modifier = Modifier.size(12.dp),
                 )
             }
         } else {
-            // Filled with the page colour, not left transparent: on Today the rail line runs
-            // straight through this column, and an open ring has to hide it rather than have it
-            // cross the middle of the circle.
+            // Filled, not left transparent: on Today the rail line runs straight through this
+            // column, and an open ring has to hide it rather than have it cross the middle of
+            // the circle. See [holeColor].
             Box(
                 modifier = ringModifier
                     .size(RingSize)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.background)
+                    .background(holeColor)
                     .border(3.dp, color, CircleShape),
             )
         }

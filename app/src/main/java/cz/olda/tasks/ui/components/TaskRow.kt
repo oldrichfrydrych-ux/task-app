@@ -41,6 +41,7 @@ import cz.olda.tasks.ui.AppIcons
 import cz.olda.tasks.ui.theme.ListPalette
 import cz.olda.tasks.ui.theme.LocalPriorityColors
 import cz.olda.tasks.ui.theme.parseHex
+import cz.olda.tasks.ui.theme.priorityColor
 import cz.olda.tasks.ui.theme.priorityShade
 import cz.olda.tasks.ui.theme.LocalThemeShading
 import cz.olda.tasks.ui.theme.ThemeShading
@@ -349,10 +350,8 @@ internal fun rowTime(task: TaskEntity, showDate: Boolean): RowTime = RowTime(
  * that provides nothing looks exactly as it always has.
  */
 @Composable
-private fun priorityBarColor(priority: Int, shading: ThemeShading): Color? {
-    val hex = LocalPriorityColors.current.hexFor(priority) ?: return null
-    return parseHex(hex)?.let { priorityShade(it, shading) }
-}
+private fun priorityBarColor(priority: Int, shading: ThemeShading): Color? =
+    priorityColor(priority, shading)
 
 /**
  * The due day in the device's language, short ("Mon 23 Nov"); the year only when it is not this

@@ -9,11 +9,14 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -35,6 +38,8 @@ import cz.olda.tasks.data.TagRepository
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.ui.LocalSnackbarHostState
 import cz.olda.tasks.ui.theme.AppTheme
+import cz.olda.tasks.ui.theme.ListPalette
+import cz.olda.tasks.ui.theme.PriorityColors
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -467,5 +472,159 @@ class TaskDetailScreenTest {
         assertNull(stored.dueDate)
         assertNull(stored.dueMinute)
         assertEquals(work, stored.listId)
+    }
+
+    // ---- The redesign, 1 December 2026: colour, and cards instead of a stack of stock controls ----
+
+    /**
+     * Shows the screen in the light half of Paper with animations off.
+     *
+     * Separate from [show] so the twenty-five tests above keep the exact composition they were
+     * written against. Colour is the reason: a card still arriving is drawn at an alpha below 1,
+     * so a pixel sampled from it is a blend of the card and whatever is behind it, and the answer
+     * would depend on how fast the phone got round to it. With `animationsEnabled = false` every
+     * arrival returns its finished value on the first frame - which is also the path Android's
+     * "Remove animations" takes, so these tests cover that as well.
+     */
+    private fun showInLight(taskId: Long, colours: PriorityColors = PriorityColors.Default) {
+        val viewModel = TaskDetailViewModel(taskId, repo, lists, tags).also { shown = it }
+        rule.setContent {
+            AppTheme(darkTheme = false, animationsEnabled = false, priorityColors = colours) {
+                val hostState = remember { SnackbarHostState() }
+                CompositionLocalProvider(LocalSnackbarHostState provides hostState) {
+                    Scaffold(snackbarHost = { SnackbarHost(hostState) }) { padding ->
+                        Box(Modifier.padding(padding)) {
+                            TaskDetailScreen(
+                                viewModel = viewModel,
+                                onBack = { wentBack = true },
+                                onOpenTask = { openedTask = it },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        awaitShown("task-title-field")
+    }
+
+    /** The colour at the far left of the head card, which is where the priority stripe is drawn. */
+    private fun stripeColour(priority: Int, colours: PriorityColors = PriorityColors.Default): Color {
+        val id = runBlocking { repo.add("Striped", work, null, null, priority) }
+        showInLight(id, colours)
+        val pixels = rule.onNodeWithTag("task-head-card").captureToImage().toPixelMap()
+        // Four pixels in, at the card's vertical middle: inside a 5dp stripe at any density, and
+        // far enough from the card's 18dp corners that nothing is rounded away there.
+        return pixels[4, pixels.height / 2]
+    }
+
+    /**
+     * Half of what Olda asked for by name: "priorities to be color coded". Every task row in the
+     * app already drew a priority as a coloured bar; this page, the only place a priority is
+     * **set**, drew four identical grey chips.
+     */
+    @Test fun thePriorityStripeIsThePrioritysColour() {
+        assertEquals(ListPalette.first { it.name == "Red" }.light, stripeColour(1))
+    }
+
+    /** And Red only because that is the preset: the spec lets each one be changed in Settings. */
+    @Test fun theStripeFollowsAColourThatWasChanged() {
+        assertEquals(Color(0xFF123456), stripeColour(1, PriorityColors.Default.with(1, "#123456")))
+    }
+
+    /**
+     * p4 is the spec's "no colour", and the stripe is still drawn - in the card's own white, so it
+     * is invisible without the card changing width. A stripe that was there for p1 and gone for p4
+     * would shift the whole card sideways the moment a pill is tapped.
+     */
+    @Test fun priorityFourLeavesTheStripeTheColourOfTheCard() {
+        assertEquals(Color.White, stripeColour(4))
+    }
+
+    /**
+     * All four at once, because the point of the pills is that the colours are readable together
+     * rather than one at a time. The dot is its own node for exactly this: a colour is the one
+     * thing about this page that cannot be checked any other way.
+     */
+    @Test fun allFourPrioritiesWearTheirOwnColour() {
+        val id = runBlocking { repo.add("Pills", work, null, null, 4) }
+        showInLight(id)
+        rule.onNodeWithTag("task-priority-4").performScrollTo()
+        // `useUnmergedTree` because the pill is selectable, and a selectable node merges its
+        // descendants: in the tree a lookup normally searches, the dot inside it does not exist.
+        // Without it this reads "Failed to capture a node to bitmap", which sounds like the
+        // capture failing rather than the node never being found.
+        fun dot(priority: Int): Color {
+            val pixels = rule.onNodeWithTag("task-priority-dot-$priority", useUnmergedTree = true)
+                .captureToImage().toPixelMap()
+            return pixels[pixels.width / 2, pixels.height / 2]
+        }
+        assertEquals("p1", ListPalette.first { it.name == "Red" }.light, dot(1))
+        assertEquals("p2", ListPalette.first { it.name == "Orange" }.light, dot(2))
+        assertEquals("p3", ListPalette.first { it.name == "Blue" }.light, dot(3))
+        // p4 has no colour of its own, so it wears the page's quiet ink - #6B6157, the spec's
+        // "Secondary text" - which is what a task row does with a p4 as well.
+        assertEquals("p4", Color(0xFF6B6157), dot(4))
+    }
+
+    /**
+     * The task's ring, in its list's colour, where a stock `Checkbox` used to be - so a task read
+     * on this page is drawn the way the same task is drawn on Today.
+     *
+     * The hole in the middle is the second assertion, and the reason `TaskRing` grew a `holeColor`:
+     * it is filled rather than transparent, to hide the rail line that runs through that column on
+     * Today, and the page colour it was always filled with is a shade warmer than this card.
+     */
+    @Test fun theRingIsTheListsColourOnTheCardsOwnWhite() {
+        val id = runBlocking { repo.add("Ringed", work, null, null, 4) }
+        showInLight(id)
+        // Unmerged, for the same reason as the pills above: the ring's own circle sits inside a
+        // toggleable, which merges everything under it.
+        val pixels = rule.onNodeWithTag("task-done-ring", useUnmergedTree = true)
+            .captureToImage().toPixelMap()
+        // A twelfth of the way in is 1.5dp at any density, inside the ring's 3dp border.
+        assertEquals("the ring", Color(0xFFE85A4F), pixels[pixels.width / 12, pixels.height / 2])
+        assertEquals("the hole", Color.White, pixels[pixels.width / 2, pixels.height / 2])
+    }
+
+    /**
+     * Each row says what it is as well as what it holds.
+     *
+     * The six controls these replaced said only their value: a full-width button reading "Work"
+     * with nothing to say it was the list, and another reading "No time" with nothing to say it
+     * was the time. The label is why a row's semantics are merged - one node, two texts.
+     */
+    @Test fun everyRowSaysWhatItIsAboveItsValue() {
+        val day = LocalDate.of(2026, 12, 24)
+        val id = runBlocking { repo.add("Labelled", work, day, 14 * 60 + 30, 2) }
+        show(id)
+        rule.onNodeWithTag("task-list-picker").assertTextContains("List")
+        rule.onNodeWithTag("task-date").assertTextContains("Date")
+        rule.onNodeWithTag("task-time").assertTextContains("Time")
+        rule.onNodeWithTag("task-repeat").assertTextContains("Repeat")
+        rule.onNodeWithTag("task-length").assertTextContains("Length")
+        // And still its value, which is what the rest of this class was written against.
+        rule.onNodeWithTag("task-list-picker").assertTextContains("Work")
+    }
+
+    /**
+     * Five tags fit on the page instead of running off the side of it.
+     *
+     * They used to sit in a `Row` that scrolled sideways, so a fourth tag was past the edge of the
+     * screen with nothing to say it was there - and a test that wanted to tap one had to scroll the
+     * page to the delete button first, because the chips' own scrollable parent went the wrong way.
+     */
+    @Test fun manyTagsWrapInsteadOfRunningOffTheEdge() {
+        val names = listOf("telefon", "nakupy", "domov", "prace", "cteni")
+        val id = runBlocking {
+            repo.add("Tagged", work, null, null, 4).also { tags.attach(it, names) }
+        }
+        show(id)
+        awaitShown("task-tag-cteni")
+        rule.onNodeWithTag("task-delete").performScrollTo()
+        val page = rule.onNodeWithTag("screen-TaskDetail").getUnclippedBoundsInRoot()
+        names.forEach { name ->
+            val pill = rule.onNodeWithTag("task-tag-$name").getUnclippedBoundsInRoot()
+            assertTrue("the tag $name runs off the page: $pill is outside $page", pill.right <= page.right)
+        }
     }
 }
