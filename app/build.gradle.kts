@@ -19,11 +19,13 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. 6 / "0.6" is the Day view finished — the gestures
-        // behaving as they should, and the parser no longer eating clock times. 1.0 is for when it
-        // has replaced TickTick.
-        versionCode = 6
-        versionName = "0.6"
+        // each new APK installs over the last. 7 / "0.7" is the look settling: six themes with a
+        // custom editor behind a Settings screen that can finally be opened, the add-task sheet
+        // rebuilt as a page rather than a strip, and the task page as four cards with the priority
+        // back as a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced
+        // TickTick.
+        versionCode = 7
+        versionName = "0.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
