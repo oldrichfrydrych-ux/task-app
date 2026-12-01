@@ -13,6 +13,13 @@
     <string name="chip_priority_value">Priority: %1$s</string>
     <string name="quick_add_choose_list">Choose a list</string>
     <string name="quick_add_choose_priority">Choose a priority</string>
+    <!-- A chip for something the typed line did not say: dashed, and tapping it sets a value. -->
+    <string name="chip_date_unsaid">+ Date</string>
+    <string name="chip_time_unsaid">+ Time</string>
+    <string name="chip_list_unsaid">+ List</string>
+    <string name="chip_priority_unsaid">+ Priority</string>
+    <string name="chip_repeat_unsaid">+ Repeat</string>
+    <string name="chip_length_unsaid">+ Length</string>
     <!-- The repeat chip echoes the words that were typed, so %1$s is the person's own wording. -->
     <string name="chip_repeat_value">↺ %1$s</string>
     <!-- The length chip. %1$s is a length like "45 min" or "1 h 30". -->

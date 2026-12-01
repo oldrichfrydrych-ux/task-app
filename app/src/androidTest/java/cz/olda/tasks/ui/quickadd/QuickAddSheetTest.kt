@@ -102,7 +102,21 @@ class QuickAddSheetTest {
         awaitLoaded()
     }
 
-    private fun awaitLoaded(list: String = "Inbox") = rule.waitUntil(timeoutMillis = 30_000) {
+    /**
+     * Waits for the lists to arrive, so later assertions see real data.
+     *
+     * Asks the view model rather than the screen. This watched the list chip for the word
+     * "Inbox" until the chips learned to show provenance, which worked while an unmentioned
+     * list still displayed the name of the list it fell back to. An unsaid list chip now reads
+     * "+ List" both before and after the lists load, so the screen no longer tells loaded from
+     * loading.
+     */
+    private fun awaitLoaded() = rule.waitUntil(timeoutMillis = 30_000) {
+        viewModel.state.value.lists.isNotEmpty()
+    }
+
+    /** Waits for the list chip to read [list] - for when a list really has been chosen. */
+    private fun awaitListChip(list: String) = rule.waitUntil(timeoutMillis = 30_000) {
         rule.onAllNodes(hasTestTag("chip-list") and hasText(list, substring = true))
             .fetchSemanticsNodes().isNotEmpty()
     }
@@ -145,9 +159,9 @@ class QuickAddSheetTest {
         rule.onNodeWithTag("quick-add-field").fetchSemanticsNode().config[SemanticsProperties.EditableText].text
 
     private fun assertChipsAtDefaults() {
-        rule.onNodeWithTag("chip-date").assertTextContains("No date")
-        rule.onNodeWithTag("chip-list").assertTextContains("Inbox")
-        rule.onNodeWithTag("chip-priority").assertTextContains("None", substring = true)
+        rule.onNodeWithTag("chip-date").assertTextContains("+ Date")
+        rule.onNodeWithTag("chip-list").assertTextContains("+ List")
+        rule.onNodeWithTag("chip-priority").assertTextContains("+ Priority")
     }
 
     private fun pickWorkAndPriorityOne() {
@@ -161,12 +175,13 @@ class QuickAddSheetTest {
         waitGone("quick-add-priority-option-1")
     }
 
-    /** [list] is the list chip text to wait for: the draft may have come back with another list chosen. */
-    private fun reopen(list: String = "Inbox") {
+    /** [list] is a list chip text to wait for, when the draft comes back with a list chosen. */
+    private fun reopen(list: String? = null) {
         // The closed sheet must be gone first, or the load check and the field read see the old one.
         waitGone("quick-add-field")
         rule.runOnUiThread { open = true }
-        awaitLoaded(list)
+        awaitLoaded()
+        if (list != null) awaitListChip(list)
     }
 
     /**
@@ -218,22 +233,23 @@ class QuickAddSheetTest {
         )
     }
 
-    @Test fun chipsStartAtNoDateInboxAndPriorityFour() {
+    /** Nothing has been said yet, so every chip is dashed rather than claiming a value. */
+    @Test fun chipsStartDashedBecauseNothingHasBeenSaid() {
         show()
-        rule.onNodeWithTag("chip-date").assertTextContains("No date")
-        rule.onNodeWithTag("chip-list").assertTextContains("Inbox")
-        rule.onNodeWithTag("chip-priority").assertTextContains("None", substring = true)
+        rule.onNodeWithTag("chip-date").assertTextContains("+ Date")
+        rule.onNodeWithTag("chip-list").assertTextContains("+ List")
+        rule.onNodeWithTag("chip-priority").assertTextContains("+ Priority")
     }
 
     @Test fun pickingADateShowsItOnTheChip() {
         show()
         val day = pickADay()
-        // The chip names the day, not "No date".
+        // The chip names the day, not the dashed invitation.
         rule.onNodeWithTag("chip-date").assertTextContains(
             day.format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)),
             substring = true,
         )
-        rule.onAllNodes(hasTestTag("chip-date") and hasText("No date")).assertCountEquals(0)
+        rule.onAllNodes(hasTestTag("chip-date") and hasText("+ Date")).assertCountEquals(0)
     }
 
     @Test fun pickingAListShowsItsNameOnTheChip() {
@@ -431,7 +447,7 @@ class QuickAddSheetTest {
         show()
         type("zavolat")
         waitForTag("chip-repeat")
-        rule.onNodeWithTag("chip-repeat").assertTextContains("Repeat", substring = true)
+        rule.onNodeWithTag("chip-repeat").assertTextContains("+ Repeat")
     }
 
     /** His own spelling, not the stored rule: the chip echoes what he typed. */
@@ -489,7 +505,7 @@ class QuickAddSheetTest {
         show()
         type("zavolat")
         waitForTag("chip-length")
-        rule.onNodeWithTag("chip-length").assertTextContains("No length", substring = true)
+        rule.onNodeWithTag("chip-length").assertTextContains("+ Length")
     }
 
     @Test fun typingALengthShowsItOnTheChip() {
@@ -570,7 +586,7 @@ class QuickAddSheetTest {
         type("zavolat")
 
         rule.waitUntil(timeoutMillis = 30_000) {
-            rule.onAllNodes(hasTestTag("chip-length") and hasText("No length", substring = true))
+            rule.onAllNodes(hasTestTag("chip-length") and hasText("+ Length", substring = true))
                 .fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNodeWithTag("quick-add-save").performClick()
@@ -585,4 +601,61 @@ class QuickAddSheetTest {
         waitForTag("chip-tag-rychle")
         rule.onNodeWithTag("chip-tag-telefon").assertTextContains("@telefon")
     }
+
+    /**
+     * Which chips are filled and which are dashed, which is the whole point of the row: a
+     * value Olda said and a value that is merely a default must not look alike.
+     *
+     * The look itself is invisible to a test, so each chip carries its provenance as a node of
+     * its own - `chip-date-said` or `chip-date-unsaid`. Asserting on those is asserting on the
+     * decision rather than on the paint.
+     */
+    @Test fun aSentenceThatSaysNothingLeavesEveryChipDashed() {
+        show()
+        type("zavolat na urad")
+        listOf("date", "time", "list", "priority", "repeat", "length").forEach {
+            rule.onNodeWithTag("chip-$it-unsaid", useUnmergedTree = true).assertExists()
+        }
+    }
+
+    @Test fun whatTheParserFoundIsFilled() {
+        show()
+        type("zitra ve 3 zavolat #Work")
+        waitForTag("chip-date-said")
+        listOf("date", "time", "list").forEach {
+            rule.onNodeWithTag("chip-$it-said", useUnmergedTree = true).assertExists()
+        }
+        // Nothing in that line mentioned a priority, so it stays an invitation.
+        rule.onNodeWithTag("chip-priority-unsaid", useUnmergedTree = true).assertExists()
+    }
+
+    /**
+     * The order is fixed and does not follow which values are filled. A row that reshuffled as
+     * the parser caught up would move a chip out from under his thumb mid-tap.
+     */
+    @Test fun theChipsKeepTheirOrderWhileHeTypes() {
+        show()
+        val before = chipTagsInOrder()
+        assertEquals(6, before.size)
+        type("zitra ve 3 zavolat #Work")
+        waitForTag("chip-date-said")
+        assertEquals(before, chipTagsInOrder())
+    }
+
+    /**
+     * The chips in the order they are laid out, by their base tags only: the `-said` and
+     * `-unsaid` nodes are deliberately left out, because those change as he types and this is
+     * a test about order rather than about provenance.
+     */
+    private fun chipTagsInOrder(): List<String> = rule
+        .onAllNodes(
+            SemanticsMatcher("is a chip") { node ->
+                val tag = node.config.getOrNull(SemanticsProperties.TestTag)
+                tag != null && tag.startsWith("chip-") &&
+                    !tag.endsWith("-said") && !tag.endsWith("-unsaid")
+            },
+            useUnmergedTree = true,
+        )
+        .fetchSemanticsNodes()
+        .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
 }
