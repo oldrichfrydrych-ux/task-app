@@ -1,5 +1,6 @@
 package cz.olda.tasks.ui.theme
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.Color
 
@@ -74,3 +75,31 @@ fun priorityShade(color: Color, shading: ThemeShading): Color =
  * not care about them reads the spec's values without being told.
  */
 val LocalPriorityColors = compositionLocalOf { PriorityColors.Default }
+
+/**
+ * The colour priority [priority] is drawn in, or null for p4, which `docs/design.md` gives no
+ * colour of its own ("p4 no colour (secondary text)").
+ *
+ * Read from the composition rather than hard-coded, because the spec says each priority's colour
+ * can be changed in Settings → Colours. It lives here, beside the colours themselves, because
+ * three places draw a priority now — a task row's bar, and the task page's stripe and pills — and
+ * three copies of the same two lines is three places for them to drift apart.
+ */
+@Composable
+fun priorityColor(priority: Int, shading: ThemeShading = LocalThemeShading.current): Color? {
+    val hex = LocalPriorityColors.current.hexFor(priority) ?: return null
+    return parseHex(hex)?.let { priorityShade(it, shading) }
+}
+
+/**
+ * The colour a priority's *name* is written in, or null for p4.
+ *
+ * [priorityColor] is the graphic - a bar, a stripe, a dot - and so it is the colour itself on a
+ * light paper. Text needs more: [textShade] darkens it until it keeps the 4.5:1 the spec asks for
+ * on a card. Both read the same stored hex, so a colour Olda changes moves them together.
+ */
+@Composable
+fun priorityTextColor(priority: Int, shading: ThemeShading = LocalThemeShading.current): Color? {
+    val hex = LocalPriorityColors.current.hexFor(priority) ?: return null
+    return parseHex(hex)?.let { textShade(it, shading) }
+}

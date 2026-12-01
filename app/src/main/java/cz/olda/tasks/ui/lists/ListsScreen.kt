@@ -53,6 +53,11 @@ fun ListsScreen(
     viewModel: ListsViewModel,
     onOpenList: (Long) -> Unit,
     onOpenSearch: () -> Unit,
+    /**
+     * Opens Settings. Required rather than defaulted to `{}` on purpose: a navigation callback
+     * with a do-nothing default is how the settings screen came to be unreachable for a month.
+     */
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -125,6 +130,11 @@ fun ListsScreen(
                     modifier = Modifier.testTag("lists-empty"),
                 )
             }
+            // The one row on this screen that is not a list, so it is last and quieter than one.
+            // A row rather than an icon in the header beside Search: Olda's words were that he
+            // could not find any settings in the app, and a labelled row is found by reading
+            // rather than by recognising a glyph.
+            SettingsRow(onOpen = onOpenSettings)
         }
     }
 
@@ -175,6 +185,48 @@ fun ListsScreen(
             onDelete = { viewModel.deleteGroup(editingGroup.id); editingGroupId = null },
             onDismiss = { editingGroupId = null },
         )
+    }
+}
+
+/**
+ * The way into Settings.
+ *
+ * Shaped like a [ListRow] - the same card, the same corner, the same height - because it belongs to
+ * the same screen, but with no colour tile and no count, so the eye does not read it as another
+ * list. The chevron is the app's own "this row leads somewhere", the same one Today's Tomorrow row
+ * uses.
+ */
+@Composable
+private fun SettingsRow(onOpen: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onOpen)
+            .testTag("open-settings"),
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.settings),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = AppIcons.Chevron,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
     }
 }
 

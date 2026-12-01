@@ -14,3 +14,10 @@
 .cxx
 local.properties
 /.kotlin
+
+# Olda real tasks live here while a device run is in progress: the database backup
+# that `connectedDebugAndroidTest` makes necessary. Ignored in the root file, which is
+# tracked and so reaches every worktree - a .gitignore inside the workspace itself does
+# not, because a fresh worktree creates the folder without it, and then a `git add -A`
+# would push his private data to GitHub.
+/.superpowers/
