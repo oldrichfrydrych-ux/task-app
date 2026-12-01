@@ -30,6 +30,16 @@ import java.time.LocalDateTime
 data class SavedTask(val title: String, val dueDate: LocalDate?, val toInbox: Boolean)
 
 /**
+ * The six fields a chip stands for, in the order the chips are laid out.
+ *
+ * The key of [QuickAddState.said]. A field belongs there when its value came from the typed
+ * line or from a chip Olda tapped, and is absent when the value is only a fallback - Inbox for
+ * a list that was never found, 4 for priority, null for the rest. By the time a state reaches a
+ * chip those are indistinguishable, which is why the distinction is recorded where it is known.
+ */
+enum class QuickAddField { Date, Time, List, Priority, Repeat, Length }
+
+/**
  * What the sheet shows. [input] is the line as typed and [title] is what a save would store —
  * the line with every recognised phrase cut out. [listId] is 0 only until the lists have loaded.
  */
@@ -48,6 +58,8 @@ data class QuickAddState(
     val tagNames: List<String>,
     val lists: List<ListEntity>,
     val canSave: Boolean,
+    /** Which values were said rather than defaulted; see [QuickAddField]. */
+    val said: Set<QuickAddField> = emptySet(),
 )
 
 /**
@@ -223,9 +235,23 @@ class QuickAddViewModel(
 
         // A list that was deleted since it was picked or parsed falls back to Inbox, like its tasks do.
         val wanted = if (pinnedList != NO_LIST) pinnedList else lists.firstOrNull { it.name == parsed.listName }?.id
-        val listId = lists.firstOrNull { it.id == wanted }?.id
-            ?: lists.firstOrNull { it.isInbox }?.id
-            ?: 0L
+        // Whether the list he asked for is actually there. It is false both when nothing
+        // matched the typed name and when a pinned list has since been deleted, which is
+        // exactly when Inbox is a fallback rather than his choice.
+        val existing = wanted?.let { id -> lists.firstOrNull { it.id == id }?.id }
+        val listExists = existing != null
+        val listId = existing ?: lists.firstOrNull { it.isInbox }?.id ?: 0L
+
+        // Said, not merely set. This is the only place that still knows whether each value
+        // came from a pin, from the parser or from a fallback.
+        val said = buildSet {
+            if (pinnedDay != NO_DATE || parsed.dueDate != null) add(QuickAddField.Date)
+            if (pinnedMinute != NO_MINUTE || parsed.dueMinute != null) add(QuickAddField.Time)
+            if (listExists) add(QuickAddField.List)
+            if (pinnedPriority != 0 || parsed.priority != null) add(QuickAddField.Priority)
+            if (pins.repeat.pinned || parsed.recurrence != null) add(QuickAddField.Repeat)
+            if (pins.length.pinned || parsed.durationMinutes != null) add(QuickAddField.Length)
+        }
 
         return QuickAddState(
             input = input,
@@ -246,6 +272,7 @@ class QuickAddViewModel(
             tagNames = parsed.tagNames,
             lists = lists,
             canSave = parsed.title.isNotBlank() && listId != 0L,
+            said = said,
         )
     }
 

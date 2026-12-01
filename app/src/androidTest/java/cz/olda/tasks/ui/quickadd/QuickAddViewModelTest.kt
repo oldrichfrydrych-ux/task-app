@@ -15,6 +15,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -217,5 +218,60 @@ class QuickAddViewModelTest {
     @Test fun theRepeatTextIsWhatOldaTyped() = runBlocking {
         viewModel.setInput("kazdy den cvicit")
         assertEquals("kazdy den", state("kazdy den cvicit").recurrenceText)
+    }
+
+    /**
+     * Which values were *said* rather than defaulted.
+     *
+     * The chips need the difference: a date the parser found and a date nobody mentioned both
+     * arrive as a value, and only one of them is something Olda told the app. `build()` already
+     * resolves each field from pin, then parse, then fallback, so `said` is a record of which of
+     * the three won.
+     */
+    @Test fun anEmptyLineHasSaidNothing() = runBlocking {
+        viewModel.setInput("")
+        assertEquals(emptySet<QuickAddField>(), state("").said)
+    }
+
+    @Test fun theParsersFindingsCountAsSaid() = runBlocking {
+        viewModel.setInput("zitra ve 3 zavolat na urad #prace")
+        val state = state("zitra ve 3 zavolat na urad #prace")
+        assertEquals(
+            setOf(QuickAddField.Date, QuickAddField.Time, QuickAddField.List),
+            state.said,
+        )
+    }
+
+    /**
+     * Priority 4 is both the default value and a thing he can choose, so the value cannot tell
+     * us which it was. The pin can: `setPriority` stores the figure and 0 means untouched.
+     *
+     * Waits on `said` rather than on the input, which does not change when a chip is tapped -
+     * the idiom this file already uses for pins. A priority that never counts as said times
+     * this out, which is the failure the test is for.
+     */
+    @Test fun pickingNoPriorityIsStillSaying() = runBlocking {
+        viewModel.setInput("zavolat")
+        state("zavolat")
+        viewModel.setPriority(4)
+        val after = viewModel.state.first {
+            it.lists.isNotEmpty() && it.input == "zavolat" && QuickAddField.Priority in it.said
+        }
+        assertTrue(QuickAddField.Priority in after.said)
+        assertEquals(4, after.priority)
+    }
+
+    /**
+     * Review Focus 2: Inbox because the list was never found is not a choice he made.
+     *
+     * `anUnknownListLeavesTheWordAndGoesToInbox` already pins the value; this pins the
+     * provenance. Without it a chip would read as a confident "Inbox" for a line that never
+     * mentioned Inbox at all.
+     */
+    @Test fun aFallbackToInboxHasNotBeenSaid() = runBlocking {
+        viewModel.setInput("zavolat #xyz")
+        val state = state("zavolat #xyz")
+        assertFalse(QuickAddField.List in state.said)
+        assertEquals(inbox, state.listId)
     }
 }
