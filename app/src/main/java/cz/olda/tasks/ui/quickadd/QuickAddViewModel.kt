@@ -169,6 +169,13 @@ class QuickAddViewModel(
         if (input.isBlank()) unpinAll()
     }
 
+    /**
+     * Stores the note. Deliberately NOT parsed: the note is prose, so a hash in it is a
+     * word rather than a list, and a date written in it is a date he wrote down rather than
+     * a due date. Only the title line is a command line.
+     */
+    fun setNote(note: String) { savedState[NOTE] = note }
+
     fun setDate(date: LocalDate?) { savedState[DATE] = date?.toEpochDay() ?: NO_DATE }
 
     fun setMinute(minute: Int?) { savedState[MINUTE] = minute ?: NO_MINUTE }
@@ -196,6 +203,9 @@ class QuickAddViewModel(
         savedState[LENGTH] = minutes?.toString() ?: NO_LENGTH
     }
 
+    /** The note as stored, for its field to start from after a restart. */
+    val draftNote: String get() = savedState[NOTE] ?: ""
+
     /** The line as stored, for the field to start from after a restart. */
     val draftInput: String get() = savedState[INPUT] ?: ""
 
@@ -211,6 +221,7 @@ class QuickAddViewModel(
     /** Throws the draft away; [save] calls it after the task is written. */
     private fun clear() {
         savedState[INPUT] = ""
+        savedState[NOTE] = ""
         unpinAll()
     }
 
@@ -309,6 +320,7 @@ class QuickAddViewModel(
                     priority = current.priority,
                     recurrence = current.recurrence,
                     durationMinutes = current.durationMinutes,
+                    notes = savedState[NOTE] ?: "",
                 )
                 tagRepository.attach(id, current.tagNames)
             } catch (e: CancellationException) {
@@ -333,5 +345,6 @@ class QuickAddViewModel(
         const val PRIORITY = "priority"
         const val REPEAT = "repeat"
         const val LENGTH = "length"
+        const val NOTE = "note"
     }
 }

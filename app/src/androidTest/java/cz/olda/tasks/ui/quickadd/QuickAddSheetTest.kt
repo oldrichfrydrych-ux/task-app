@@ -658,4 +658,53 @@ class QuickAddSheetTest {
         )
         .fetchSemanticsNodes()
         .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }
+
+    /**
+     * Review Focus 3: a note survives a dismissal exactly as the title does.
+     *
+     * The draft rule is one rule for the whole sheet - dismissing keeps what was typed and
+     * only a successful save clears it - so a note that lived outside saved state would need
+     * a second rule of its own.
+     */
+    @Test fun aDismissedNoteComesBack() {
+        show()
+        rule.onNodeWithTag("quick-add-note").performTextInput("the number is on the fridge")
+        rule.onNodeWithTag("quick-add-close").performClick()
+        reopen()
+        rule.onNodeWithTag("quick-add-note").assertTextContains("the number is on the fridge")
+    }
+
+    /**
+     * Review Focus 1: closing is not cancelling. Zavrit is the same door as the scrim and the
+     * swipe - it puts the sheet away and keeps the draft - and it writes nothing.
+     */
+    @Test fun closingKeepsTheDraftAndSavesNothing() {
+        show()
+        type("Call the office")
+        rule.onNodeWithTag("quick-add-close").performClick()
+        rule.waitUntil(timeoutMillis = 30_000) { dismissed }
+        assertTrue("closing wrote a task", allTasks().isEmpty())
+        assertEquals("Call the office", viewModel.draftInput)
+    }
+
+    /** The note is not a command line: a hash in it is a word, not a list. */
+    @Test fun theNoteIsNotParsed() {
+        show()
+        type("Call the office")
+        rule.onNodeWithTag("quick-add-note").performTextInput("#Work has a new number")
+        rule.onNodeWithTag("chip-list-unsaid", useUnmergedTree = true).assertExists()
+    }
+
+    /**
+     * The one-handed path: type a title, press Done on the keyboard, and it is saved without
+     * reaching for a button. Worth its own test because Task 5 moved this field into its own
+     * composable, and a keyboard action dropped in that move would be invisible otherwise.
+     */
+    @Test fun doneOnTheTitleStillSaves() {
+        show()
+        type("Call the office")
+        rule.onNodeWithTag("quick-add-field").performImeAction()
+        rule.waitUntil(timeoutMillis = 30_000) { allTasks().isNotEmpty() }
+        assertEquals("Call the office", allTasks().single().title)
+    }
 }

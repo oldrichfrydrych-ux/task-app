@@ -1,23 +1,18 @@
 package cz.olda.tasks.ui.quickadd
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
@@ -33,16 +28,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import android.text.format.DateFormat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,6 +76,7 @@ fun QuickAddSheet(
     // The field keeps its own saved text, so typing never waits on the ViewModel; it starts from the draft
     // stored there. Dismissing the sheet keeps the draft; only a successful save clears it.
     var text by rememberSaveable { mutableStateOf(viewModel.draftInput) }
+    var note by rememberSaveable { mutableStateOf(viewModel.draftNote) }
     var picker by rememberSaveable { mutableStateOf(Picker.None) }
 
     fun save() {
@@ -124,45 +117,27 @@ fun QuickAddSheet(
         // system's, and a third animation of ours — a grow out of the bottom-trailing corner,
         // where the add button sits — was the one that made the arrival read as a stumble. The
         // add button's coral comes back as the Uložit pill instead.
-        Column(
+        QuickAddSheetContent(
+            state = state,
+            text = text,
+            note = note,
+            onText = { text = it; viewModel.setInput(it) },
+            onNote = { note = it; viewModel.setNote(it) },
+            onSave = ::save,
+            // Closing is the same door as the scrim and the swipe, draft and all.
+            onClose = onDismiss,
+            onPickDate = { picker = Picker.Date },
+            onPickTime = { picker = Picker.Time },
+            onPickList = { picker = Picker.List },
+            onPickPriority = { picker = Picker.Priority },
+            onPickRepeat = { picker = Picker.Repeat },
+            onPickLength = { picker = Picker.Length },
+            titleFocus = focusRequester,
             modifier = Modifier
                 .padding(bottom = reservedForKeyboard)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = {
-                        text = it
-                        viewModel.setInput(it)
-                    },
-                    placeholder = { Text(stringResource(R.string.quick_add_hint)) },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { save() }),
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("quick-add-field")
-                        .focusRequester(focusRequester),
-                )
-                TextButton(
-                    onClick = ::save,
-                    enabled = state.canSave,
-                    modifier = Modifier.testTag("quick-add-save"),
-                ) { Text(stringResource(R.string.save)) }
-            }
-            QuickAddChips(
-                state = state,
-                onPickDate = { picker = Picker.Date },
-                onPickTime = { picker = Picker.Time },
-                onPickList = { picker = Picker.List },
-                onPickPriority = { picker = Picker.Priority },
-                onPickRepeat = { picker = Picker.Repeat },
-                onPickLength = { picker = Picker.Length },
-            )
-        }
+        )
     }
 
     when (picker) {

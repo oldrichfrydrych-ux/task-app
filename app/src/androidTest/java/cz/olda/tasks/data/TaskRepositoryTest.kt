@@ -615,4 +615,22 @@ class TaskRepositoryTest {
         assertNull(task.googleId)
         assertEquals("Koupit zimní kabát", task.title)
     }
+
+    /**
+     * A note typed in quick-add is stored beside the title, and normalised the same way, so
+     * search finds a task by something written in its note rather than in its name.
+     */
+    @Test fun aNoteIsSavedWithTheTask() = runBlocking {
+        val id = repo.add(
+            title = "Call the office",
+            listId = inbox,
+            dueDate = null,
+            dueMinute = null,
+            priority = 4,
+            notes = "the number is on the fridge",
+        )
+        val task = repo.observeTask(id).first()!!
+        assertEquals("the number is on the fridge", task.notes)
+        assertEquals(normalise("the number is on the fridge"), task.notesNormalised)
+    }
 }

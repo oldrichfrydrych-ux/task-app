@@ -14,6 +14,8 @@
     <string name="quick_add_choose_list">Choose a list</string>
     <string name="quick_add_choose_priority">Choose a priority</string>
     <!-- A chip for something the typed line did not say: dashed, and tapping it sets a value. -->
+    <!-- The quieter second line of the card, under the title. -->
+    <string name="quick_add_note_hint">Note</string>
     <string name="chip_date_unsaid">+ Date</string>
     <string name="chip_time_unsaid">+ Time</string>
     <string name="chip_list_unsaid">+ List</string>
@@ -83,6 +85,8 @@
     <string name="list_no_group">No group</string>
     <string name="save">Save</string>
     <string name="cancel">Cancel</string>
+    <!-- Puts the sheet away and keeps the draft; it is not a cancel. -->
+    <string name="close">Close</string>
     <string name="delete">Delete</string>
     <string name="delete_list_title">Delete this list?</string>
     <string name="delete_list_moves_tasks">The tasks in this list are not deleted. They move to Inbox.</string>

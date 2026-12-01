@@ -229,11 +229,14 @@ class TaskRepository(
         headingId: Long? = null,
         recurrence: String? = null,
         durationMinutes: Int? = null,
+        notes: String = "",
     ): Long = taskDao.insert(
         TaskEntity(
             title = title,
             titleNormalised = normalise(title),
-            notesNormalised = "",
+            notes = notes,
+            // Normalised the way the title is, so search finds a task by its note too.
+            notesNormalised = normalise(notes),
             listId = listId,
             headingId = headingId,
             parentTaskId = parentTaskId,
