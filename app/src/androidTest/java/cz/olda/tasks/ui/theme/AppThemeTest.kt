@@ -1,5 +1,6 @@
 package cz.olda.tasks.ui.theme
 
+import androidx.compose.animation.core.SpringSpec
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
@@ -105,6 +106,47 @@ class AppThemeTest {
         assertTrue("it jumped instead of travelling", background != Color(0xFF121416))
         composeRule.mainClock.advanceTimeBy(2_000)
         assertEquals(Color(0xFF121416), background)
+    }
+
+    /**
+     * Material's own components — sheets, dialogs, chips, pull-to-refresh — read their springs
+     * from the scheme the theme provides, and the library's default is the *standard* one, which
+     * never overshoots. The app's own code has used expressive springs since Phase 1, so until
+     * this was set the two halves of one screen moved differently.
+     */
+    @Test
+    fun materialsOwnComponentsMoveOnTheExpressiveScheme() {
+        var spatial: SpringSpec<Float>? = null
+        var effects: SpringSpec<Float>? = null
+        composeRule.setContent {
+            AppTheme {
+                spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>() as SpringSpec<Float>
+                effects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>() as SpringSpec<Float>
+            }
+        }
+        composeRule.waitForIdle()
+        // Expressive's own tokens. Standard would be 0.9 / 700.
+        assertEquals(0.8f, spatial!!.dampingRatio, 0.001f)
+        assertEquals(380f, spatial!!.stiffness, 0.001f)
+        assertEquals(1.0f, effects!!.dampingRatio, 0.001f)
+        assertEquals(1600f, effects!!.stiffness, 0.001f)
+    }
+
+    /**
+     * And they are the same numbers `AppMotion` has been carrying by hand since the scheme was
+     * internal. The moment they disagree, that copy is stale and should be deleted in favour of
+     * `MaterialTheme.motionScheme`.
+     */
+    @Test
+    fun theLibrarysSchemeAgreesWithTheTokensWeCopied() {
+        var spatial: SpringSpec<Float>? = null
+        composeRule.setContent {
+            AppTheme { spatial = MaterialTheme.motionScheme.defaultSpatialSpec<Float>() as SpringSpec<Float> }
+        }
+        composeRule.waitForIdle()
+        val ours = AppMotion.spatial<Float>()
+        assertEquals(ours.dampingRatio, spatial!!.dampingRatio, 0.001f)
+        assertEquals(ours.stiffness, spatial!!.stiffness, 0.001f)
     }
 
     @Test

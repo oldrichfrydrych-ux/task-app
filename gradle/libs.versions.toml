@@ -7,7 +7,11 @@ espressoCore = "3.5.1"
 lifecycleRuntimeKtx = "2.6.1"
 activityCompose = "1.8.0"
 kotlin = "2.2.10"
-composeBom = "2026.02.01"
+# Bumped on 1 December for Material 3 Expressive: 1.4.0 keeps `MotionScheme`,
+# `MaterialExpressiveTheme` and `MaterialTheme`'s `motionScheme` parameter internal, so every
+# Material component — sheets, dialogs, chips, pull-to-refresh — animated on the standard scheme
+# while the app's own code used expressive springs. 1.5.0 makes it public.
+composeBom = "2026.11.01"
 ksp = "2.3.6"
 room = "2.8.4"
 navigationCompose = "2.9.6"

@@ -4,6 +4,7 @@ import android.provider.Settings
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
@@ -40,6 +41,12 @@ fun AppTheme(
     ) {
         MaterialTheme(
             colorScheme = materialSchemeFrom(half),
+            // Material's own components — sheets, dialogs, chips, pull-to-refresh — read their
+            // springs from here, and the library's default is the standard scheme, which never
+            // overshoots. The app's own code has used the expressive springs since Phase 1
+            // ([AppMotion]), so without this one line the two halves of a screen moved
+            // differently: our pills bounced while every dialog arrived stiffly.
+            motionScheme = MotionScheme.expressive(),
             typography = Typography,
             content = content,
         )

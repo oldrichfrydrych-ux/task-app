@@ -8,7 +8,10 @@ plugins {
 android {
     namespace = "cz.olda.tasks"
     compileSdk {
-        version = release(37)
+        // 37.2, not 37.0: Compose 1.13 (the BOM bumped on 1 December for Material 3 Expressive)
+        // refuses to be compiled against anything below 37.1. What the app *runs* on is
+        // unchanged — minSdk 29, targetSdk 37.
+        version = release(37) { minorApiLevel = 2 }
     }
 
     defaultConfig {
