@@ -85,6 +85,7 @@ class ListsScreenTest {
     private fun groupId() = runBlocking { db.groupDao().observeAll().first().single().id }
 
     private var searchOpened = 0
+    private var settingsOpened = 0
 
     /** Shows the screen and waits for its first load: a row, a group header or the empty state. */
     private fun show(withInbox: Boolean = false) {
@@ -95,7 +96,7 @@ class ListsScreenTest {
                 CompositionLocalProvider(LocalSnackbarHostState provides hostState) {
                     Scaffold(snackbarHost = { SnackbarHost(hostState) }) { padding ->
                         Column(Modifier.padding(padding)) {
-                            Box(Modifier.weight(1f)) { ListsScreen(viewModel = viewModel, onOpenList = {}, onOpenSearch = { searchOpened++ }) }
+                            Box(Modifier.weight(1f)) { ListsScreen(viewModel = viewModel, onOpenList = {}, onOpenSearch = { searchOpened++ }, onOpenSettings = { settingsOpened++ }) }
                             if (withInbox) {
                                 Box(Modifier.weight(1f)) {
                                     InboxScreen(InboxViewModel(repo, lists), onOpenTask = {})
@@ -347,5 +348,19 @@ class ListsScreenTest {
         show()
         rule.onNodeWithTag("open-search").performClick()
         org.junit.Assert.assertEquals(1, searchOpened)
+    }
+
+    /**
+     * The row that was missing.
+     *
+     * Settings had a route in `AppNavHost` from Phase 1 and nothing in the app ever navigated to
+     * it, so the six themes, the custom theme editor and the priority colours that landed on 30
+     * November were all in the app and unreachable. Olda found that before any test did - he said
+     * he could not find any settings in the app.
+     */
+    @Test fun theSettingsRowOpensSettings() {
+        show()
+        rule.onNodeWithTag("open-settings").performScrollTo().performClick()
+        assertEquals(1, settingsOpened)
     }
 }

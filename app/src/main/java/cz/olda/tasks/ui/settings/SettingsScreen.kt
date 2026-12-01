@@ -43,6 +43,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.olda.tasks.R
+import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.data.backup.BackupCheck
 import cz.olda.tasks.platform.BackupOutcome
 import cz.olda.tasks.platform.openNotificationSettings
@@ -63,6 +64,7 @@ import cz.olda.tasks.ui.theme.priorityShade
 fun SettingsScreen(
     viewModel: SettingsViewModel,
     onEditCustomTheme: () -> Unit = {},
+    onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -101,6 +103,7 @@ fun SettingsScreen(
         onPickPriorityColour = viewModel::setPriorityColour,
         onPickTheme = viewModel::pickTheme,
         onEditCustomTheme = onEditCustomTheme,
+        onBack = onBack,
         onBackUp = { backUpPicker.launch(suggestedBackupName(LocalDate.now())) },
         onRestore = { restorePicker.launch(arrayOf("*/*")) },
         modifier = modifier,
@@ -141,6 +144,7 @@ internal fun SettingsContent(
     onPickPriorityColour: (Int, String) -> Unit = { _, _ -> },
     onPickTheme: (ThemeId) -> Unit = {},
     onEditCustomTheme: () -> Unit = {},
+    onBack: () -> Unit = {},
     onBackUp: () -> Unit = {},
     onRestore: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -157,6 +161,15 @@ internal fun SettingsContent(
             .testTag("screen-Settings"),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // A title and a way back, which this screen has never had: until 1 December nothing
+        // navigated here, so there was nowhere to go back to. It scrolls with the content rather
+        // than staying pinned, which is what the Lists screen does with its own header.
+        ScreenHeader(
+            title = stringResource(R.string.settings),
+            titleModifier = Modifier.testTag("settings-header"),
+            onBack = onBack,
+            backModifier = Modifier.testTag("settings-back"),
+        )
         if (state.remindersBlocked) RemindersBlocked(onOpenSystemSettings)
 
         GoogleSection(state = state, onSignIn = onSignIn, onSignOut = onSignOut)

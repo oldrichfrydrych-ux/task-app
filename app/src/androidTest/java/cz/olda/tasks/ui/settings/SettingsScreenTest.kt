@@ -4,6 +4,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cz.olda.tasks.ui.theme.AppTheme
 import cz.olda.tasks.ui.theme.ListPalette
@@ -125,9 +126,16 @@ class SettingsScreenTest {
             }
         }
 
-        compose.onNodeWithTag("priority-colour-row-3").performClick()
+        // Scrolled to, not merely tapped. Settings gained a header on 1 December, when it became
+        // reachable at all, and that pushed the colour rows past the bottom of the screen on a
+        // phone this size. The screen scrolls, so scrolling is what a thumb does to get there —
+        // and a tap dispatched at a point outside the window reports as a callback that never
+        // fired, which is what this test saw: "expected 3 but was null".
+        compose.onNodeWithTag("priority-colour-row-3").performScrollTo().performClick()
         // The first preset swatch in Phase 1's picker.
-        compose.onNodeWithTag("swatch-${ListPalette.first().light.toHex()}").performClick()
+        compose.onNodeWithTag("swatch-${ListPalette.first().light.toHex()}")
+            .performScrollTo()
+            .performClick()
 
         assertEquals(3, picked?.first)
         assertEquals(ListPalette.first().light.toHex(), picked?.second)

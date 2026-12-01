@@ -128,6 +128,7 @@ fun AppNavHost(
                 viewModel = viewModel(factory = AppViewModelProvider.Factory),
                 onOpenList = { navController.navigate(Routes.list(it)) },
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
+                onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
         composable(
@@ -150,11 +151,16 @@ fun AppNavHost(
                 onOpenTask = { navController.navigate(Routes.task(it)) },
             )
         }
-        // Phase 1: deliberately unreachable — the picker stores nothing yet
+        // Reachable since 1 December, from the foot of the Lists screen. It was written in Phase 1
+        // with the comment "deliberately unreachable — the picker stores nothing yet", which was
+        // true then and stopped being true on 30 November, when theming gave Settings six themes,
+        // a custom theme editor and the priority colours. Nobody went back to the comment, so Olda
+        // had a settings screen he could not open — he said so, which is how this was found.
         composable(Routes.SETTINGS) {
             SettingsScreen(
                 viewModel = viewModel(factory = AppViewModelProvider.Factory),
                 onEditCustomTheme = { navController.navigate(Routes.THEME_EDITOR) },
+                onBack = { navController.popBackStack() },
             )
         }
         composable(Routes.THEME_EDITOR) {
