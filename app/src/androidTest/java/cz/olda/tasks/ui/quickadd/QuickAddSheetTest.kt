@@ -10,8 +10,10 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
@@ -178,6 +180,42 @@ class QuickAddSheetTest {
     @Test fun theFieldHasFocusAsSoonAsTheSheetIsThere() {
         show()
         rule.onNodeWithTag("quick-add-field").assertIsFocused()
+    }
+
+    /**
+     * The sheet is measured around the keyboard before the keyboard is there. Given a height
+     * remembered from a previous opening, the field sits that far clear of the bottom from the
+     * first frame, so Material settles the sheet at the height it will keep and the keyboard has
+     * nothing left to push.
+     *
+     * This is the one part of "settles once" a machine can see: the height, not the animation.
+     * The note above says why the entrance itself cannot be observed from here.
+     *
+     * The figure reserved is seven tenths of the screen, which no keyboard is — his is a little
+     * over four tenths. That matters: the soft keyboard *does* come up during these tests, so a
+     * realistic figure is satisfied by `imePadding()` alone and the test passes whether or not the
+     * sheet reserves anything. It did exactly that at 200.dp, and again at 400.dp.
+     */
+    @Test fun theSheetReservesTheKeyboardsHeightBeforeItIsThere() {
+        viewModel = QuickAddViewModel(tasks, lists, tags, clock)
+        val screenHeight = with(rule.density) {
+            ApplicationProvider.getApplicationContext<Context>().resources.displayMetrics.heightPixels.toDp()
+        }
+        val reserved = screenHeight * 0.7f
+        val keyboard = KeyboardReserve().apply { sawKeyboard(reserved) }
+        rule.setContent {
+            AppTheme { QuickAddSheet(onDismiss = {}, keyboard = keyboard, viewModel = viewModel) }
+        }
+        awaitLoaded()
+        // The sheet is in its own window, so there are two roots; the sheet's is the one with
+        // height, and its bottom is the bottom of the screen.
+        val screenBottom = rule.onAllNodes(isRoot()).fetchSemanticsNodes().maxOf { it.boundsInRoot.bottom }
+        val fieldBottom = rule.onNodeWithTag("quick-add-field").fetchSemanticsNode().boundsInRoot.bottom
+        val clearance = with(rule.density) { (screenBottom - fieldBottom).toDp() }
+        assertTrue(
+            "the field sits $clearance clear of the bottom, which does not reserve the remembered $reserved",
+            clearance >= reserved,
+        )
     }
 
     @Test fun chipsStartAtNoDateInboxAndPriorityFour() {

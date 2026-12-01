@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +65,7 @@ private enum class Picker { None, Date, Time, List, Priority, Repeat, Length }
 fun QuickAddSheet(
     onDismiss: () -> Unit,
     onSaved: (SavedTask) -> Unit = {},
+    keyboard: KeyboardReserve = remember { KeyboardReserve() },
     viewModel: QuickAddViewModel = viewModel(factory = AppViewModelProvider.Factory),
 ) {
     // Two states only: there or gone. A half-collapsed strip is the very thing this page replaced,
@@ -95,9 +97,9 @@ fun QuickAddSheet(
     }
 
     // The sheet is laid out around the keyboard rather than being resized by it: Material's own
-    // insets are taken off, and the content carries `imePadding()` instead. Without this the
-    // sheet springs to its short height first and the keyboard shoves it up a second time, which
-    // is two movements where there should be one.
+    // insets are taken off, and the content reserves the keyboard's height itself. Without this
+    // the sheet springs to its short height first and the keyboard shoves it up a second time,
+    // which is two movements where there should be one.
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
@@ -108,13 +110,23 @@ fun QuickAddSheet(
         // exist until the sheet is being shown.
         LaunchedEffect(Unit) { focusRequester.requestFocus() }
 
+        // How much room the keyboard needs, known before the keyboard is there. Reserving it on
+        // the first frame is what lets Material settle the sheet at the height it will keep; see
+        // [KeyboardReserve] for why the figure has to be remembered rather than asked for. Never
+        // less than the keyboard currently on screen, so the first opening of a run - which has
+        // nothing remembered - still keeps the field clear of it.
+        val density = LocalDensity.current
+        val liveKeyboard = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+        LaunchedEffect(liveKeyboard) { keyboard.sawKeyboard(liveKeyboard) }
+        val reservedForKeyboard = maxOf(keyboard.height, liveKeyboard)
+
         // Nothing animates here. The sheet's own rise is Material's, the keyboard's is the
         // system's, and a third animation of ours — a grow out of the bottom-trailing corner,
         // where the add button sits — was the one that made the arrival read as a stumble. The
         // add button's coral comes back as the Uložit pill instead.
         Column(
             modifier = Modifier
-                .imePadding()
+                .padding(bottom = reservedForKeyboard)
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 32.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),

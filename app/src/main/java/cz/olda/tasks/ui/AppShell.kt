@@ -85,6 +85,7 @@ import cz.olda.tasks.ui.nav.AppNavHost
 import cz.olda.tasks.ui.nav.Routes
 import cz.olda.tasks.ui.components.CompletionTracker
 import cz.olda.tasks.ui.components.LocalCompletionTracker
+import cz.olda.tasks.ui.quickadd.KeyboardReserve
 import cz.olda.tasks.ui.quickadd.QuickAddSheet
 import cz.olda.tasks.ui.theme.LocalBottomBarColors
 
@@ -123,6 +124,10 @@ fun AppShell(
     // Saved by name, so the tab survives process death and not just rotation.
     var selectedName by rememberSaveable { mutableStateOf(Destination.Today.name) }
     var quickAddOpen by rememberSaveable { mutableStateOf(false) }
+    // Lives out here rather than in the sheet, which is thrown away every time it closes. The
+    // keyboard's height is what the sheet has to reserve before the keyboard is there, so the
+    // figure has to outlive the sheet that measured it.
+    val keyboardReserve = remember { KeyboardReserve() }
     val snackbarHostState = remember { SnackbarHostState() }
     // Lives beside the snackbar host for the same reason: every screen that lists tasks needs
     // it, and none of them should have to own it.
@@ -201,6 +206,7 @@ fun AppShell(
             QuickAddSheet(
                 onDismiss = { quickAddOpen = false },
                 onSaved = { saved -> flights.startFor(saved, LocalDate.now()) },
+                keyboard = keyboardReserve,
             )
         }
 
