@@ -1,11 +1,14 @@
 package cz.olda.tasks.ui.theme
 
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -157,5 +160,25 @@ class AppThemeTest {
         }
         composeRule.waitForIdle()
         assertEquals(Color(0xFFFAF7F3), background)
+    }
+
+    /**
+     * Material's own corners, replaced by the app's.
+     *
+     * The app has never passed [MaterialTheme] a `Shapes`, so every sheet, dialog, chip and
+     * text field in it has silently drawn on Material's 4/8/12/16/28dp scale while the app's
+     * own surfaces use 16-22dp. `extraLarge` is the tell: 28dp of rounding on the top of a
+     * bottom sheet, against cards of 16dp directly behind it.
+     */
+    @Test
+    fun materialDrawsWithTheAppsCorners() {
+        var shapes: Shapes? = null
+        composeRule.setContent { AppTheme { shapes = MaterialTheme.shapes } }
+        composeRule.waitForIdle()
+        assertEquals(RoundedCornerShape(8.dp), shapes!!.extraSmall)
+        assertEquals(RoundedCornerShape(12.dp), shapes!!.small)
+        assertEquals(RoundedCornerShape(16.dp), shapes!!.medium)
+        assertEquals(RoundedCornerShape(20.dp), shapes!!.large)
+        assertEquals(RoundedCornerShape(22.dp), shapes!!.extraLarge)
     }
 }

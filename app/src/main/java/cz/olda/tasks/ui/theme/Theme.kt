@@ -48,6 +48,10 @@ fun AppTheme(
             // differently: our pills bounced while every dialog arrived stiffly.
             motionScheme = MotionScheme.expressive(),
             typography = Typography,
+            // Without this the app passed no `Shapes` at all and Material fell back to its
+            // own 4/8/12/16/28dp scale, which is why sheets and dialogs were rounder than the
+            // cards behind them. See [AppShapes].
+            shapes = AppShapes,
             content = content,
         )
     }
