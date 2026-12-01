@@ -16,10 +16,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -70,18 +72,43 @@ class SyncTriggerTest {
      * its own, which is a test crying wolf rather than a product that breaks under load. A test
      * that fails for being impatient costs more than it is worth.
      */
-    private suspend fun waitForAsks(target: Int): Int {
-        repeat(100) {
+    private suspend fun waitForAsks(target: Int, steps: Int = 100): Int {
+        repeat(steps) {
             if (asks.get() >= target) return asks.get()
             delay(50)
         }
         return asks.get()
     }
 
+    /**
+     * Waits until the collector over the table [probe] writes to is really collecting.
+     *
+     * `waitForAsks(0)` used to stand here, and settled nothing at all: the count is already at
+     * least zero, so it returned without waiting once. That left every test below racing the
+     * thing it means to measure. [SyncTrigger.start] launches its two collectors on
+     * [Dispatchers.Default] — tasks first, lists second — so they subscribe only when that pool
+     * gets round to them, while the write goes ahead on Room's executor regardless. A write that
+     * lands before its own collector has subscribed *becomes* that collector's first emission,
+     * which `drop(1)` throws away on purpose, and so asks for nothing. On a busy phone the list
+     * collector, launched second, lost that race.
+     *
+     * A dropped emission cannot be watched from out here, so liveness is proven the only way it
+     * shows: write, and see an ask. A probe swallowed as the dropped first emission leaves the
+     * collector subscribed, so a later probe is answered — hence the retry rather than one go.
+     */
+    private suspend fun warmUp(what: String, probe: suspend () -> Unit) {
+        repeat(5) {
+            val before = asks.get()
+            probe()
+            if (waitForAsks(before + 1, steps = 40) > before) return
+        }
+        fail("$what never started collecting, so no write could ask for a sync")
+    }
+
     @Test
     fun writingATaskAsksForASync() = runBlocking {
         start()
-        waitForAsks(0)
+        warmUp("the task collector") { repo.add("Zahřívací úkol", inbox, null, null, 4) }
         val before = asks.get()
 
         repo.add("Zavolat zubaři", inbox, null, null, 4)
@@ -92,7 +119,7 @@ class SyncTriggerTest {
     @Test
     fun writingAListAsksForASync() = runBlocking {
         start()
-        waitForAsks(0)
+        warmUp("the list collector") { lists.createList("Zahřívací seznam") }
         val before = asks.get()
 
         lists.createList("Práce")
@@ -116,15 +143,39 @@ class SyncTriggerTest {
     @Test
     fun aBurstOfWritesIsNotOneAskPerKeystroke() = runBlocking {
         start()
-        waitForAsks(0)
+        warmUp("the task collector") { repo.add("Zahřívací úkol", inbox, null, null, 4) }
+        val before = asks.get()
 
         repeat(5) { repo.add("Úkol $it", inbox, null, null, 4) }
-        waitForAsks(1)
+        waitForAsks(before + 1)
         delay(300)
 
         // The debounce is WorkManager's REPLACE policy, not this class's job, so a handful of asks
-        // is correct. What must not happen is nothing at all.
-        assertTrue("at least one ask", asks.get() >= 1)
-        assertTrue("and not more asks than writes", asks.get() <= 6)
+        // is correct. What must not happen is nothing at all. Counted from [before], because the
+        // warm-up above has asked once already.
+        val asked = asks.get() - before
+        assertTrue("at least one ask", asked >= 1)
+        assertTrue("and not more asks than writes", asked <= 6)
+    }
+
+    /**
+     * The race the list test lost on 1 December, made certain instead of occasional.
+     *
+     * The collectors are launched onto a [Dispatchers.Default] that is already full, so neither
+     * has subscribed when the write below happens — the exact ordering a busy phone produced by
+     * accident. Without the warm-up in [warmUp] this fails every time, which is what makes it the
+     * regression test for that warm-up rather than another test of the trigger.
+     */
+    @Test
+    fun aWriteSurvivesACollectorThatStartsLate() = runBlocking {
+        repeat(16) { scope.launch { Thread.sleep(400) } }
+        start()
+
+        warmUp("the list collector") { lists.createList("Zahřívací seznam") }
+        val before = asks.get()
+
+        lists.createList("Práce")
+
+        assertTrue("a late collector must still see a write", waitForAsks(before + 1) > before)
     }
 }
