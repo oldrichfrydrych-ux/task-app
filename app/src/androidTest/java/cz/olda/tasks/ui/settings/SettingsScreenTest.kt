@@ -126,15 +126,22 @@ class SettingsScreenTest {
             }
         }
 
-        // Scrolled to, not merely tapped. Settings gained a header on 1 December, when it became
-        // reachable at all, and that pushed the colour rows past the bottom of the screen on a
-        // phone this size. The screen scrolls, so scrolling is what a thumb does to get there —
-        // and a tap dispatched at a point outside the window reports as a callback that never
-        // fired, which is what this test saw: "expected 3 but was null".
+        // Three scrolls' worth of screen sit above these rows, so row 3 has to be brought into
+        // view before it can be tapped: `performScrollTo` scrolls the page, because the page is
+        // the row's closest scrollable ancestor.
         compose.onNodeWithTag("priority-colour-row-3").performScrollTo().performClick()
-        // The first preset swatch in Phase 1's picker.
+        // Tapping the last row opens its picker just below the bottom of the screen, so the page
+        // has to come down again. Scrolled to by the *picker*, not by the swatch: a swatch's
+        // closest scrollable ancestor is the picker's own sideways-scrolling row of presets, and
+        // `performScrollTo` only ever scrolls the closest one. Asked of Blue — the first preset,
+        // already at the left-hand end — that scroll has nothing to do and the page stays put,
+        // which is how this test spent a day tapping a point outside the window and reading the
+        // silence as "expected 3 but was null".
+        compose.onNodeWithTag("priority-picker-3").performScrollTo()
+        // assertIsDisplayed, so that a tap aimed off the screen says so instead of being read as
+        // a callback that declined to fire.
         compose.onNodeWithTag("swatch-${ListPalette.first().light.toHex()}")
-            .performScrollTo()
+            .assertIsDisplayed()
             .performClick()
 
         assertEquals(3, picked?.first)
