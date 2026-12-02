@@ -3,6 +3,7 @@ package cz.olda.tasks.ui.settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -15,6 +16,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -27,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -228,6 +232,7 @@ internal fun SettingsContent(
  * The swatch is drawn in the same shade the bar on a task row uses, so what he sees here is what
  * he will see there.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun PriorityColourRow(
     priority: Int,
@@ -237,6 +242,10 @@ private fun PriorityColourRow(
     onPick: (String) -> Unit,
 ) {
     val swatch = parseHex(hex)?.let { priorityShade(it, LocalThemeShading.current) }
+    // The colour rows are the last thing on a screen that is already taller than the phone, so the
+    // bottom row's picker opens below the fold: a tap that, from where he is sitting, did nothing
+    // at all. It asks to be scrolled to instead.
+    val reveal = remember { BringIntoViewRequester() }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -262,10 +271,15 @@ private fun PriorityColourRow(
             )
         }
         if (expanded) {
+            // Once, when it opens — not on every recomposition, or typing a hex into the field
+            // would drag the screen about under his thumb.
+            LaunchedEffect(Unit) { reveal.bringIntoView() }
             ColorPicker(
                 selected = hex,
                 onPick = onPick,
-                modifier = Modifier.testTag("priority-picker-$priority"),
+                modifier = Modifier
+                    .bringIntoViewRequester(reveal)
+                    .testTag("priority-picker-$priority"),
             )
         }
     }

@@ -113,6 +113,22 @@ class SettingsScreenTest {
         compose.onNodeWithTag("priority-picker-2").assertDoesNotExist()
     }
 
+    /**
+     * The last colour row sits at the bottom of a screenful, so its picker opens below the fold:
+     * the tap looked like it had done nothing at all. The picker brings itself into view instead.
+     *
+     * The swatches, not the picker: a picker whose top edge has crept onto the screen counts as
+     * displayed while every colour in it is still out of reach.
+     */
+    @Test
+    fun tappingARowBringsItsSwatchesIntoView() {
+        google(SettingsState())
+
+        compose.onNodeWithTag("priority-colour-row-3").performScrollTo().performClick()
+
+        compose.onNodeWithTag("swatch-${ListPalette.first().light.toHex()}").assertIsDisplayed()
+    }
+
     @Test
     fun pickingAColourReportsThePriorityAndTheHex() {
         var picked: Pair<Int, String>? = null
