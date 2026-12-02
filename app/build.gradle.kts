@@ -19,14 +19,17 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. 8 / "0.8" is Phase 4 alive: the Google Cloud
-        // project built, the first sync run against his account, and the edit-debounced run no
-        // longer cancelling itself. 7 / "0.7" was the look settling: six themes with a custom
+        // each new APK installs over the last. 9 / "0.9" is the colour picker coming to the thumb:
+        // tapping a priority's colour row scrolls its picker into view instead of opening it below
+        // the bottom of the screen, and the Settings colour test is green again after eight days
+        // red — it had been accusing a screen that worked. 8 / "0.8" was Phase 4 alive: the Google
+        // Cloud project built, the first sync run against his account, and the edit-debounced run
+        // no longer cancelling itself. 7 / "0.7" was the look settling: six themes with a custom
         // editor behind a Settings screen that can finally be opened, the add-task sheet rebuilt
         // as a page rather than a strip, and the task page as four cards with the priority back as
         // a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced TickTick.
-        versionCode = 8
-        versionName = "0.8"
+        versionCode = 9
+        versionName = "0.9"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
