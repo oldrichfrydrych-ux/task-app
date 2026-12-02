@@ -21,7 +21,9 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
     override suspend fun doWork(): Result {
         val container = (applicationContext as TasksApplication).container
-        val outcome = container.syncEngine.runOnce()
+        // Through the trigger, so the run's own writes cannot ask for a sync that would REPLACE —
+        // and so cancel — this very run. See SyncTrigger.whileSyncing.
+        val outcome = container.syncTrigger.whileSyncing { container.syncEngine.runOnce() }
         val settings = container.settingsRepository
         settings.setString(SettingsRepository.SYNC_LAST_RUN_AT, System.currentTimeMillis().toString())
         // Cleared on success, so the Settings line does not keep explaining a failure that has

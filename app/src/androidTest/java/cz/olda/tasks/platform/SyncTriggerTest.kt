@@ -61,8 +61,11 @@ class SyncTriggerTest {
         db.close()
     }
 
+    private lateinit var trigger: SyncTrigger
+
     private fun start() {
-        SyncTrigger(scope, db.taskDao(), db.listDao()) { asks.incrementAndGet() }.start()
+        trigger = SyncTrigger(scope, db.taskDao(), db.listDao()) { asks.incrementAndGet() }
+        trigger.start()
     }
 
     /**
@@ -177,5 +180,55 @@ class SyncTriggerTest {
         lists.createList("Práce")
 
         assertTrue("a late collector must still see a write", waitForAsks(before + 1) > before)
+    }
+
+    /**
+     * The bug of 2 December: an edit-debounced run cancelled itself, every time.
+     *
+     * `SyncScheduling.enqueueAfterEdit` is REPLACE, so an ask while that run is in flight kills
+     * it. The run writes to `tasks` as it goes — `setSyncState` after each push, whole rows on a
+     * pull — Room invalidates, this trigger asks, and WorkManager cancels the very run that made
+     * the write. Seen twice on the phone, the second time with the replacement work scheduled
+     * 28 ms before `was cancelled` in the same log.
+     *
+     * So nothing is asked for at all while a run is in flight. The write is answered **inside**
+     * the run, by going round a second time — a write that arrived mid-run cannot be in what the
+     * run already read. Asking once the run ends was tried first and is not good enough: the ask
+     * still lands while `doWork` is finishing, so `REPLACE` still has a live run to kill. On the
+     * phone that race was lost once and won once, 38 ms apart.
+     */
+    @Test
+    fun aWriteDuringASyncSendsTheRunRoundAgainInsteadOfAsking() = runBlocking {
+        start()
+        warmUp("the task collector") { repo.add("Zahřívací úkol", inbox, null, null, 4) }
+        val before = asks.get()
+        var passes = 0
+
+        trigger.whileSyncing {
+            passes++
+            if (passes == 1) {
+                repo.add("Zapsáno za běhu synchronizace", inbox, null, null, 4)
+                delay(500)
+            }
+        }
+
+        assertEquals("a write the run could not have seen must send it round again", 2, passes)
+        assertEquals("and nothing may ask, because an ask cancels the run", before, asks.get())
+    }
+
+    /** One extra pass, not a loop: the second pass writes shadows of its own. */
+    @Test
+    fun theRunGoesRoundAgainOnlyOnce() = runBlocking {
+        start()
+        warmUp("the task collector") { repo.add("Zahřívací úkol", inbox, null, null, 4) }
+        var passes = 0
+
+        trigger.whileSyncing {
+            passes++
+            repo.add("Zápis pokaždé $passes", inbox, null, null, 4)
+            delay(400)
+        }
+
+        assertEquals("a run that writes every pass must still stop at two", 2, passes)
     }
 }
