@@ -108,7 +108,7 @@ One line of text becomes a task. Symbols follow Todoist. Czech and English work 
 - Runs when the app opens, about a minute after an edit, periodically in the background, and on pull-to-refresh.
 - Tags, priorities and headings exist only on the phone, so a backup to a file protects them.
 
-**Built on 29 November (Phase 4), and waiting on the Google Cloud project before it can run.**
+**Built on 29 November (Phase 4), and running against his account since 2 December.**
 The decisions Olda made that day:
 
 - **There is one old task in his Google Tasks and he wants it kept**, so the first sync adopts it
@@ -300,7 +300,7 @@ Every colour (lists, tags, priorities) starts as a preset and can be changed to 
 | 1 · Core app, no sync | Groups, lists, headings, Today, Upcoming, Inbox; add, edit, complete, search | Used daily beside TickTick for a week | 2–3 weekends |
 | 2 · Czech and English quick-add | Parser, live highlighting, 100+ phrase test suite | Nearly all real captures parse correctly | 1–2 weekends |
 | 3 · Reminders and repeats | Notifications with Done/Snooze; recurring tasks; hide recurring | A week with no missed reminder | 1 weekend |
-| 4 · Google Tasks sync | Cloud project, sign-in, import, two-way sync, time in notes | A week, nothing lost or duplicated; tasks in Calendar | 2–4 weekends · **built 29 Nov, on the phone as 0.4; waiting on the Cloud project, then the week** |
+| 4 · Google Tasks sync | Cloud project, sign-in, import, two-way sync, time in notes | A week, nothing lost or duplicated; tasks in Calendar | 2–4 weekends · **built 29 Nov as 0.4; Cloud project and first sync 2 Dec, released as 0.8; the week still to run** |
 | 4b · Share with Do-day | Tasks and the Inbox shared with Do-day; Inbox goals (every week or month, N times, with a length) | Do-day shows today's tasks, and a task ticked in either app is done in both | 1–2 weekends |
 | 5 · Focus timer and time tracking | Pomodoro and stopwatch, sessions per task and list, stats | A week of focus time tracked in the app | 1–2 weekends |
 | 6 · Switch and polish | TickTick import, backups, widget, quick-add from anywhere | TickTick uninstalled | ongoing |
