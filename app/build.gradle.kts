@@ -19,7 +19,11 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. 9 / "0.9" is the colour picker coming to the thumb:
+        // each new APK installs over the last. 10 / "0.10" is the app's voice: six sounds of its
+        // own, generated from the sound design's numbers, a three-way Zvuky setting, haptics on a
+        // tick and a drop, and reminders ringing in the app's tone rather than Android's — which
+        // cost a new notification channel, because a channel's sound cannot be changed once it
+        // exists. 9 / "0.9" is the colour picker coming to the thumb:
         // tapping a priority's colour row scrolls its picker into view instead of opening it below
         // the bottom of the screen, and the Settings colour test is green again after eight days
         // red — it had been accusing a screen that worked. 8 / "0.8" was Phase 4 alive: the Google

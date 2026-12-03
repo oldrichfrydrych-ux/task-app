@@ -315,9 +315,13 @@ the finished day.
   the notification channel, so Android plays it and Android's own per-channel settings are where it
   is silenced or changed; Sounds → *Off* quietens the app, not the reminding. **This one was a
   one-way door:** a channel's sound cannot be changed after the channel exists, so the app had to
-  create `reminders_v2` and delete the old `reminders`, which discarded anything set on the old
-  channel by hand and took any un-dealt-with reminder in the shade with it, once. A different tone
-  later means `reminders_v3` and the same cost — `Notifications.kt` says so where it matters.
+  create a new channel and delete the old `reminders`, which discarded anything set on the old
+  channel by hand and took any un-dealt-with reminder in the shade with it. It cost **two** doors,
+  not one: `reminders_v2` went out naming the tone by its numeric resource id, which a later build
+  can renumber, and correcting that to the resource's name took `reminders_v3` — deleting a channel
+  does not make Android forget it, so the same id would have come back carrying the old setting.
+  The channel in the app is `reminders_v3`; a different tone later means `_v4` and the same cost.
+  `Notifications.kt` says so where it matters.
 - **Where the sounds come from:** generated from numbers by a Gradle task, `gradlew.bat
   generateSounds`, and committed as eleven WAVs in `res/raw` (about 430 kB). Changing a tone means
   changing a number and running that, not finding a sound file somewhere.
