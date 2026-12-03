@@ -177,7 +177,12 @@ internal fun SettingsContent(
             onBack = onBack,
             backModifier = Modifier.testTag("settings-back"),
         )
-        if (state.remindersBlocked) RemindersBlocked(onOpenSystemSettings)
+        // Still the first thing under the header: a reminder Android is swallowing is the one
+        // thing in Settings that must not get quieter for having been given a section.
+        RemindersSection(
+            blocked = state.remindersBlocked,
+            onOpenSystemSettings = onOpenSystemSettings,
+        )
 
         GoogleSection(state = state, onSignIn = onSignIn, onSignOut = onSignOut)
 
@@ -406,25 +411,3 @@ private fun formatTimeOfDay(epochMillis: Long): String =
     DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT)
         .format(Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault()))
 
-@Composable
-private fun RemindersBlocked(onOpenSystemSettings: () -> Unit) {
-    Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        modifier = Modifier.fillMaxWidth().testTag("settings-reminders-blocked"),
-    ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Text(
-                text = stringResource(R.string.reminders_blocked),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            OutlinedButton(onClick = onOpenSystemSettings) {
-                Text(stringResource(R.string.open_notification_settings))
-            }
-        }
-    }
-}

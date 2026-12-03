@@ -101,9 +101,9 @@ class SettingsScreenTest {
         google(SettingsState())
         compose.onNodeWithTag("priority-picker-1").assertDoesNotExist()
 
-        compose.onNodeWithTag("priority-colour-row-1").performClick()
+        compose.onNodeWithTag("priority-colour-row-1").performScrollTo().performClick()
 
-        compose.onNodeWithTag("priority-picker-1").assertIsDisplayed()
+        compose.onNodeWithTag("priority-picker-1").performScrollTo().assertIsDisplayed()
         compose.onNodeWithTag("priority-picker-2").assertDoesNotExist()
     }
 
@@ -175,10 +175,10 @@ class SettingsScreenTest {
     fun theSectionShowsTheColoursItIsGiven() {
         google(SettingsState(priorityColors = PriorityColors.Default.with(1, "#123456")))
 
-        compose.onNodeWithTag("priority-colour-row-1").performClick()
+        compose.onNodeWithTag("priority-colour-row-1").performScrollTo().performClick()
 
         // Phase 1's picker shows the colour it was handed in its hex field.
-        compose.onNodeWithTag("hex-field").assertIsDisplayed()
+        compose.onNodeWithTag("hex-field").performScrollTo().assertIsDisplayed()
     }
 
     // Phase 4's Google section.
