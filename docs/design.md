@@ -303,7 +303,7 @@ Every colour (lists, tags, priorities) starts as a preset and can be changed to 
 | 4 · Google Tasks sync | Cloud project, sign-in, import, two-way sync, time in notes | A week, nothing lost or duplicated; tasks in Calendar | 2–4 weekends · **built 29 Nov as 0.4; Cloud project and first sync 2 Dec, released as 0.8; the week still to run** |
 | 4b · Share with Do-day | Tasks and the Inbox shared with Do-day; Inbox goals (every week or month, N times, with a length) | Do-day shows today's tasks, and a task ticked in either app is done in both | 1–2 weekends |
 | 5 · Focus timer and time tracking | Pomodoro and stopwatch, sessions per task and list, stats | A week of focus time tracked in the app | 1–2 weekends |
-| 6 · Switch and polish | TickTick import, backups, widget, quick-add from anywhere | TickTick uninstalled | ongoing |
+| 6 · Switch and polish | TickTick import, backups, widget, quick-add from anywhere, sound, customisable swipe actions | TickTick uninstalled | ongoing |
 | 7 · Long-term planning | Yearly goals and big projects, local only; tasks link to them | Scope set once Phase 6 is in use | later |
 | 8 · Windows app | Shared Kotlin Multiplatform module, desktop screens, browser sign-in, sync while open, Windows notifications | The same tasks on the PC as on the phone for a week | 3–5 weekends |
 
@@ -316,6 +316,16 @@ Decided on 24 November: the Inbox lives in this app, and Do-day (`oldrichfrydryc
 - **How:** a content provider in this app, protected by a signature permission, so only apps signed with Olda's key can read it. Both apps use the debug key on Olda's PC and must share one release key later.
 - **Writing back:** ticking a task in Do-day marks it done here, through the same provider.
 - **Until then:** Do-day works against its own stand-in, so neither app waits for the other.
+
+## Later: swipe actions
+
+Asked for on 3 December, for Phase 6. A task row can be swiped to act on it without opening it —
+complete, snooze, and others — and **which action sits on which swipe is Olda's to set**, rather
+than being fixed by the app.
+
+Nothing else is decided. What the full set of actions is, whether left and right differ, whether a
+short and a long swipe mean different things, whether the choice is per screen or one for the whole
+app, and how this sits beside the completion undo that already exists, all wait for its own design.
 
 ## Later: long-term planning
 
