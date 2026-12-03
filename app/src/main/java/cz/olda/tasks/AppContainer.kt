@@ -18,14 +18,21 @@ import cz.olda.tasks.data.sync.TokenSource
 import cz.olda.tasks.platform.DatabaseBackup
 import cz.olda.tasks.platform.GoogleAuth
 import cz.olda.tasks.platform.ReminderScheduler
+import cz.olda.tasks.platform.SoundPoolCues
 import cz.olda.tasks.platform.SyncScheduling
 import cz.olda.tasks.platform.SyncTrigger
 import cz.olda.tasks.platform.googleTasksHttpClient
+import cz.olda.tasks.ui.sound.SoundCue
+import cz.olda.tasks.ui.sound.SoundLevel
 import io.ktor.client.HttpClient
 import cz.olda.tasks.platform.ReminderSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import java.time.Clock
 
 /** Hand-wired dependencies, one instance for the life of the process. */
@@ -92,6 +99,24 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
     val reminderSync: ReminderSync by lazy {
         ReminderSync(appScope, taskRepository, ReminderScheduler(appContext))
     }
+
+    /**
+     * How much the app says out loud, as a value the player can read at the moment it plays.
+     *
+     * A flow and not a one-off read: flipping the Zvuky setting has to take effect on the next tick
+     * rather than on the next restart. Eagerly, because the first thing that asks is a tap.
+     */
+    val soundLevel: StateFlow<SoundLevel> by lazy {
+        settingsRepository.observeString(SettingsRepository.SOUNDS, null)
+            .map { SoundLevel.fromStored(it) }
+            .stateIn(appScope, SharingStarted.Eagerly, SoundLevel.Important)
+    }
+
+    /**
+     * The sounds. Built once, because `SoundPool` loads eleven samples and the first completion of
+     * the day should not be the one that waits for them.
+     */
+    val soundCue: SoundCue by lazy { SoundPoolCues(appContext) { soundLevel.value } }
 
     /**
      * Phase 4's sign-in. One instance, because it caches the access token for the process.

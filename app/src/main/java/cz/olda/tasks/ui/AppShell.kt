@@ -60,6 +60,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -87,6 +88,9 @@ import cz.olda.tasks.ui.components.CompletionTracker
 import cz.olda.tasks.ui.components.LocalCompletionTracker
 import cz.olda.tasks.ui.quickadd.KeyboardReserve
 import cz.olda.tasks.ui.quickadd.QuickAddSheet
+import cz.olda.tasks.TasksApplication
+import cz.olda.tasks.ui.sound.LocalSoundCue
+import cz.olda.tasks.ui.sound.NoSounds
 import cz.olda.tasks.ui.theme.LocalBottomBarColors
 
 /**
@@ -132,6 +136,13 @@ fun AppShell(
     // Lives beside the snackbar host for the same reason: every screen that lists tasks needs
     // it, and none of them should have to own it.
     val completionTracker = remember { CompletionTracker() }
+    // The player belongs to the process, not to a screen, so it comes from the container rather
+    // than being remembered here. Null-safe on purpose: a preview's context is not the app's, and
+    // a preview that cannot make a sound is better than one that will not render.
+    val context = LocalContext.current
+    val soundCue = remember(context) {
+        (context.applicationContext as? TasksApplication)?.container?.soundCue ?: NoSounds
+    }
 
     // The graph decides which tab is current, so Back and taps cannot disagree. Detail screens
     // belong to no tab and keep the last top-level one, which is the only thing written to the
@@ -196,6 +207,7 @@ fun AppShell(
                 CompositionLocalProvider(
                     LocalSnackbarHostState provides snackbarHostState,
                     LocalCompletionTracker provides completionTracker,
+                    LocalSoundCue provides soundCue,
                 ) {
                     AppNavHost(navController = navController)
                 }
