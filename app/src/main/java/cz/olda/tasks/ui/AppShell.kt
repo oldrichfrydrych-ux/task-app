@@ -173,71 +173,77 @@ fun AppShell(
     var addButtonBounds by remember { mutableStateOf<Rect?>(null) }
     var pulsing by remember { mutableStateOf<Destination?>(null) }
 
-    // Everything below is inside this Box: the Scaffold fills it, and the flying pill is
-    // drawn on top of it, which is the only way it can cross from the content area into the bar.
-    Box(modifier = modifier.fillMaxSize()) {
-        Scaffold(
-            modifier = Modifier.fillMaxSize().nestedScroll(slimOnScroll),
-            containerColor = MaterialTheme.colorScheme.background,
-            bottomBar = {
-                FloatingBottomBar(
-                    selected = selected,
-                    slimmed = slimmed.value,
-                    pulsing = pulsing,
-                    onSelect = { destination ->
-                        // Pop to the graph start so tabs do not pile up on the back stack.
-                        navController.navigate(destination.route) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
-                    },
-                    onAdd = {
-                        // Capture beats decoration: whatever is in flight goes.
-                        flights.cancel()
-                        quickAddOpen = true
-                    },
-                    onTabBounds = { destination, bounds -> tabBounds[destination] = bounds },
-                    onAddButtonBounds = { addButtonBounds = it },
-                )
-            },
-            snackbarHost = { SnackbarHost(snackbarHostState) },
-        ) { innerPadding ->
-            Box(modifier = Modifier.padding(innerPadding)) {
-                CompositionLocalProvider(
-                    LocalSnackbarHostState provides snackbarHostState,
-                    LocalCompletionTracker provides completionTracker,
-                    LocalSoundCue provides soundCue,
-                ) {
+    // **The provider wraps everything the shell draws, not just the graph.** It used to sit inside
+    // the Scaffold's body, around `AppNavHost` alone - which left quick-add, a sibling of the
+    // Scaffold, outside it. `LocalSoundCue` is a static local with a no-op default, so the sheet
+    // quietly got that and Přidáno never played in the real app: no crash, no test failure, just
+    // one of the six sounds missing. Out here there is no "outside" left for a later sibling to
+    // fall into.
+    CompositionLocalProvider(
+        LocalSnackbarHostState provides snackbarHostState,
+        LocalCompletionTracker provides completionTracker,
+        LocalSoundCue provides soundCue,
+    ) {
+        // Everything below is inside this Box: the Scaffold fills it, and the flying pill is
+        // drawn on top of it, which is the only way it can cross from the content area into the bar.
+        Box(modifier = modifier.fillMaxSize()) {
+            Scaffold(
+                modifier = Modifier.fillMaxSize().nestedScroll(slimOnScroll),
+                containerColor = MaterialTheme.colorScheme.background,
+                bottomBar = {
+                    FloatingBottomBar(
+                        selected = selected,
+                        slimmed = slimmed.value,
+                        pulsing = pulsing,
+                        onSelect = { destination ->
+                            // Pop to the graph start so tabs do not pile up on the back stack.
+                            navController.navigate(destination.route) {
+                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+                                launchSingleTop = true
+                                restoreState = true
+                            }
+                        },
+                        onAdd = {
+                            // Capture beats decoration: whatever is in flight goes.
+                            flights.cancel()
+                            quickAddOpen = true
+                        },
+                        onTabBounds = { destination, bounds -> tabBounds[destination] = bounds },
+                        onAddButtonBounds = { addButtonBounds = it },
+                    )
+                },
+                snackbarHost = { SnackbarHost(snackbarHostState) },
+            ) { innerPadding ->
+                Box(modifier = Modifier.padding(innerPadding)) {
                     AppNavHost(navController = navController)
                 }
             }
-        }
 
-        if (quickAddOpen) {
-            QuickAddSheet(
-                onDismiss = { quickAddOpen = false },
-                onSaved = { saved -> flights.startFor(saved, LocalDate.now()) },
-                keyboard = keyboardReserve,
-            )
-        }
-
-        val inFlight = flights.current
-        val from = addButtonBounds
-        val to = inFlight?.let { tabBounds[it.destination] }
-        if (inFlight != null && from != null && to != null) {
-            // Keyed on the flight, so a second save starts a new pill rather than inheriting
-            // the first one's half-finished animation and its finished-callback.
-            key(inFlight.id) {
-                TaskFlight(
-                    label = inFlight.label,
-                    from = from,
-                    to = to,
-                    onFinished = {
-                        pulsing = inFlight.destination
-                        flights.cancel()
-                    },
+            if (quickAddOpen) {
+                QuickAddSheet(
+                    onDismiss = { quickAddOpen = false },
+                    onSaved = { saved -> flights.startFor(saved, LocalDate.now()) },
+                    keyboard = keyboardReserve,
                 )
+            }
+
+            val inFlight = flights.current
+            val from = addButtonBounds
+            val to = inFlight?.let { tabBounds[it.destination] }
+            if (inFlight != null && from != null && to != null) {
+                // Keyed on the flight, so a second save starts a new pill rather than inheriting
+                // the first one's half-finished animation and its finished-callback.
+                key(inFlight.id) {
+                    TaskFlight(
+                        label = inFlight.label,
+                        from = from,
+                        to = to,
+                        onFinished = {
+                            pulsing = inFlight.destination
+                            flights.cancel()
+                        },
+                    )
+                }
             }
         }
     }

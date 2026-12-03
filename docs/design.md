@@ -284,8 +284,9 @@ Olda wants cool, intuitive animations in this app and in the companion calendar;
 ### Sound
 
 Built in Phase 6, from `docs/superpowers/specs/2026-12-03-sounds-design.md`, which has the
-frequencies. Ten sounds were designed; six are in the app, all in D major pentatonic so no two of
-them can clash, and all under 250 ms except the finished day.
+frequencies. Ten sounds were designed; seven are in the app — six the app plays itself and the
+reminder's — all in D major pentatonic so no two of them can clash, and all under 250 ms except
+the finished day.
 
 - **What makes a sound:** a tick (*Hotovo*), the last of a day's own tasks (*Den splněn*, which is
   the one longer sound), adding a task, undoing anything, confirming a delete, and a block landing
@@ -310,6 +311,13 @@ them can clash, and all under 250 ms except the finished day.
 - **Haptics are outside the setting.** `CONFIRM` where a ring fills and a short tick where a block
   lands, whatever Sounds is set to: on a phone switched to silent they are the only confirmation a
   tick gets, which is the whole point of reading the ringer.
+- **Reminders ring in the app's own voice too,** and are outside all of this. The tone belongs to
+  the notification channel, so Android plays it and Android's own per-channel settings are where it
+  is silenced or changed; Sounds → *Off* quietens the app, not the reminding. **This one was a
+  one-way door:** a channel's sound cannot be changed after the channel exists, so the app had to
+  create `reminders_v2` and delete the old `reminders`, which discarded anything set on the old
+  channel by hand and took any un-dealt-with reminder in the shade with it, once. A different tone
+  later means `reminders_v3` and the same cost — `Notifications.kt` says so where it matters.
 - **Where the sounds come from:** generated from numbers by a Gradle task, `gradlew.bat
   generateSounds`, and committed as eleven WAVs in `res/raw` (about 430 kB). Changing a tone means
   changing a number and running that, not finding a sound file somewhere.

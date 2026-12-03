@@ -7,6 +7,7 @@ import android.media.SoundPool
 import cz.olda.tasks.R
 import cz.olda.tasks.ui.sound.Cue
 import cz.olda.tasks.ui.sound.CueDecision
+import cz.olda.tasks.ui.sound.SampleLoading
 import cz.olda.tasks.ui.sound.SoundCue
 import cz.olda.tasks.ui.sound.SoundLevel
 
@@ -46,31 +47,34 @@ class SoundPoolCues(context: Context, level: () -> SoundLevel) : SoundCue {
 
     private val loadedIds: MutableMap<Cue, List<Int>> = mutableMapOf()
 
-    @Volatile
-    private var pending = 0
+    private val loading = SampleLoading()
 
     private val decision = CueDecision(
         level = level,
         ringerNormal = { audioManager?.ringerMode == AudioManager.RINGER_MODE_NORMAL },
-        loaded = { pending == 0 },
+        loaded = { loading.loaded() },
     )
 
     init {
-        val counted = SoundPool.OnLoadCompleteListener { _, _, status ->
-            if (status == 0) {
-                pending--
-            }
+        workPool.setOnLoadCompleteListener { _, sampleId, status ->
+            // Every answer counts, failures included. [SampleLoading] says why.
+            loading.finished(sampleId, ok = status == 0)
         }
-        workPool.setOnLoadCompleteListener(counted)
         for ((cue, resources) in work) {
-            pending += resources.size
-            loadedIds[cue] = resources.map { workPool.load(context, it, 1) }
+            // `load` returning 0 means it would not even start, so there is no callback coming
+            // for it; it is expected and answered in the same breath so nothing waits on it.
+            val ids = resources.map { workPool.load(context, it, 1) }
+            loading.expect(ids)
+            ids.filter { it == 0 }.forEach { loading.finished(it, ok = false) }
+            loadedIds[cue] = ids
         }
     }
 
     override fun play(cue: Cue) {
         val sounding = decision.decide(cue) ?: return
         val id = loadedIds[cue]?.getOrNull(sounding.step) ?: return
+        // A sample that failed to decode costs its own sound, not the app's voice.
+        if (!loading.playable(id)) return
         workPool.play(id, 1f, 1f, 1, 0, 1f)
     }
 

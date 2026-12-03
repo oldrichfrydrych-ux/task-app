@@ -29,17 +29,28 @@ import cz.olda.tasks.R
 object Notifications {
 
     /**
-     * **`_v2` is not a version number, it is a one-way door.** A notification channel's sound
-     * cannot be changed once the channel exists — Android treats it as the user's to set from
-     * there on — so giving reminders the app's own tone meant creating a second channel and
-     * deleting the first. Anyone wanting a different tone later must do the same again: a new id,
-     * [LEGACY_CHANNEL_ID] pointed at the one being retired, and the knowledge that it throws away
-     * whatever Olda has set on the old channel by hand.
+     * **The suffix is not a version number, it is a count of one-way doors.**
+     *
+     * A notification channel's sound cannot be changed once the channel exists — Android treats it
+     * as the user's to set from there on — so giving reminders the app's own tone meant a new
+     * channel and the deletion of the old one. Deleting is not forgetting: Android keeps a deleted
+     * channel's settings and restores them if the same id comes back, **so a sound that went out
+     * wrong on an id is wrong on that id for ever.** `reminders_v2` went out carrying a numeric
+     * resource id, which a later build can renumber; `_v3` is what it took to correct that, and
+     * nothing was lost only because v2 was hours old.
+     *
+     * Anyone wanting a different tone must do the same again: a new id, the old one appended to
+     * [RETIRED_CHANNEL_IDS], and the knowledge that it discards whatever Olda has set on the old
+     * channel by hand and cancels any reminder sitting in the shade.
      */
-    const val CHANNEL_ID = "reminders_v2"
+    const val CHANNEL_ID = "reminders_v3"
 
-    /** The channel [CHANNEL_ID] replaced, deleted so it does not sit in Android's settings dead. */
-    private const val LEGACY_CHANNEL_ID = "reminders"
+    /**
+     * Every id this app has given the reminder channel before [CHANNEL_ID]. Deleted on every
+     * start so none of them sits in Android's settings dead. Append, never replace: a phone can
+     * be upgrading from any of them.
+     */
+    private val RETIRED_CHANNEL_IDS = listOf("reminders", "reminders_v2")
 
     /** Room's ids start at 1, so 0 is free for the group summary and can never be a task. */
     const val SUMMARY_ID = 0
@@ -70,13 +81,21 @@ object Notifications {
             .build()
         val manager = NotificationManagerCompat.from(context)
         manager.createNotificationChannel(channel)
-        // Harmless once it is gone, which is why this can run on every start beside the create.
-        manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+        // Harmless once they are gone, which is why this can run on every start beside the create.
+        RETIRED_CHANNEL_IDS.forEach { manager.deleteNotificationChannel(it) }
     }
 
-    /** The reminder WAV as a URI Android can play. */
+    /**
+     * The reminder WAV as a URI Android can play, **named rather than numbered**.
+     *
+     * `R.raw.snd_reminder` is a number aapt hands out per build, and Android keeps whatever string
+     * it is given on the channel for as long as the channel lives. Add or remove a file in
+     * `res/raw` in a later release and a stored number would name a different resource, or none —
+     * and since a channel's sound cannot be changed afterwards, that would be the wrong tone, or
+     * silence, for ever. The name is resolved when the sound is played, so it cannot drift.
+     */
     private fun reminderSound(context: Context): Uri =
-        Uri.parse("android.resource://${context.packageName}/${R.raw.snd_reminder}")
+        Uri.parse("android.resource://${context.packageName}/raw/snd_reminder")
 
     /**
      * One task's reminder: its title, the name of its list, and nothing else — it is a reminder,

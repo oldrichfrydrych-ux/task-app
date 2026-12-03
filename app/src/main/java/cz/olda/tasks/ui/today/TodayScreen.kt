@@ -96,6 +96,7 @@ fun TodayScreen(
             completionCue(
                 sections = state.sections,
                 taskIsOverdue = state.sections.overdue.any { it.task.id == id },
+                dayIsToday = state.isToday,
             )
         },
     )

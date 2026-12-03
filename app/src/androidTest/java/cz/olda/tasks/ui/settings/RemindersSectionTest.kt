@@ -35,4 +35,19 @@ class RemindersSectionTest {
         show(blocked = false)
         rule.onNodeWithTag("settings-reminders-blocked").assertDoesNotExist()
     }
+
+    /**
+     * Not even the heading. Once the Play button went, the section had nothing of its own left, so
+     * in the ordinary case - reminders allowed - it was a title with a gap under it. A section
+     * that has nothing to say does not announce itself.
+     */
+    @Test fun theSectionIsNotThereAtAllWhileRemindersAreAllowed() {
+        show(blocked = false)
+        rule.onNodeWithTag("settings-reminders").assertDoesNotExist()
+    }
+
+    @Test fun theSectionIsThereWhenItHasTheWarningToShow() {
+        show(blocked = true)
+        rule.onNodeWithTag("settings-reminders").assertExists()
+    }
 }

@@ -4,11 +4,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import cz.olda.tasks.R
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -24,17 +24,22 @@ class NotificationChannelTest {
     private lateinit var context: Context
     private lateinit var manager: NotificationManager
 
-    private val legacyId = "reminders"
+    /** Every id this app has ever given the reminder channel, newest last. */
+    private val legacyIds = listOf("reminders", "reminders_v2")
 
     @Before fun open() {
         context = ApplicationProvider.getApplicationContext()
         manager = context.getSystemService(NotificationManager::class.java)
-        manager.deleteNotificationChannel(legacyId)
-        manager.deleteNotificationChannel(Notifications.CHANNEL_ID)
+        legacyIds.forEach { manager.deleteNotificationChannel(it) }
     }
 
+    /**
+     * Leaves the phone as the app would: the channel the app actually posts to is there. Without
+     * this a failed run could leave his phone with no reminder channel until the app next starts.
+     */
     @After fun close() {
-        manager.deleteNotificationChannel(legacyId)
+        legacyIds.forEach { manager.deleteNotificationChannel(it) }
+        Notifications.ensureChannel(context)
     }
 
     @Test fun theNewChannelCarriesTheReminderSound() {
@@ -44,23 +49,43 @@ class NotificationChannelTest {
         assertNotNull("the channel was not created", channel)
         val sound = channel!!.sound
         assertNotNull("the channel has no sound of its own", sound)
-        assertEquals(
-            "the channel does not point at the app's own reminder file",
-            R.raw.snd_reminder.toString(),
-            sound!!.lastPathSegment,
-        )
+        // Opened, not merely compared: what matters is that the URI Android stored still resolves
+        // to a real file, which is the whole of what a channel's sound has to do.
+        context.contentResolver.openInputStream(sound!!)!!.use { stream ->
+            assertTrue("the channel's sound resolves to nothing", stream.available() > 0)
+        }
     }
 
-    /** A dead channel left behind would sit in the phone's own settings doing nothing. */
-    @Test fun theOldRemindersChannelIsGone() {
-        manager.createNotificationChannel(
-            NotificationChannel(legacyId, "Reminders", NotificationManager.IMPORTANCE_HIGH),
-        )
-        assertNotNull("the fixture did not create one to delete", manager.getNotificationChannel(legacyId))
+    /**
+     * **The id must be the resource's name, not its number.** Android keeps the URI string on the
+     * channel for as long as the channel lives, and `R.raw.*` numbers are handed out per build: a
+     * file added to or removed from `res/raw` in a later release renumbers them, and the stored
+     * number would then name a different resource or none at all. A channel's sound cannot be
+     * changed afterwards, so that would mean the wrong tone - or silence - for ever, and a
+     * `reminders_v3` to get out of it.
+     */
+    @Test fun theSoundIsNamedByResourceNameSoALaterBuildCannotRenumberIt() {
+        Notifications.ensureChannel(context)
+
+        val sound = manager.getNotificationChannel(Notifications.CHANNEL_ID)!!.sound!!
+        assertEquals("snd_reminder", sound.lastPathSegment)
+        assertEquals(listOf("raw", "snd_reminder"), sound.pathSegments)
+    }
+
+    /** Every dead channel, not just the first: each would sit in Android's settings doing nothing. */
+    @Test fun everyOlderRemindersChannelIsGone() {
+        for (id in legacyIds) {
+            manager.createNotificationChannel(
+                NotificationChannel(id, "Reminders", NotificationManager.IMPORTANCE_HIGH),
+            )
+            assertNotNull("the fixture did not create $id", manager.getNotificationChannel(id))
+        }
 
         Notifications.ensureChannel(context)
 
-        assertNull(manager.getNotificationChannel(legacyId))
+        for (id in legacyIds) {
+            assertNull("$id is still there", manager.getNotificationChannel(id))
+        }
     }
 
     /** Called on every start, so the second call must not disturb the first's channel. */

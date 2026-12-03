@@ -12,6 +12,12 @@ import org.junit.Test
  * The rule Olda settled on 3 December: Overdue does not hold the day open, so a stale task from
  * last week can never silence Den splněn — and, following from that, clearing an overdue task is
  * not finishing the day and never plays it.
+ *
+ * Den splněn also belongs to **today** and no other day. The week strip can show any day of the
+ * week, and on another day the repository hands back no Overdue section at all, so a task that IS
+ * overdue arrives looking like an ordinary one — which is how clearing Tuesday on a Thursday came
+ * to play the finished day. "The day is done" about a day that is not today says nothing true
+ * anyway, in either direction.
  */
 class CompletionCueTest {
 
@@ -49,6 +55,30 @@ class CompletionCueTest {
     fun anyOtherTaskGivesDone() {
         val sections = sections(timed = 2, anytime = 1)
         assertEquals(Cue.Done, completionCue(sections, taskIsOverdue = false))
+    }
+
+    /**
+     * Thursday, with Tuesday picked in the week strip. Tuesday's one task is overdue, but on a day
+     * that is not today the repository returns an empty Overdue section, so `taskIsOverdue` is
+     * false and the old rule reached Den splněn — the very sound the overdue ruling forbids.
+     */
+    @Test
+    fun clearingTheLastTaskOfAnotherDayNeverGivesDayDone() {
+        val sections = sections(timed = 1)
+        assertEquals(
+            Cue.Done,
+            completionCue(sections, taskIsOverdue = false, dayIsToday = false),
+        )
+    }
+
+    /** And the same for a day ahead: a day that has not started cannot be finished. */
+    @Test
+    fun clearingTheLastTaskOfADayAheadNeverGivesDayDone() {
+        val sections = sections(anytime = 1)
+        assertEquals(
+            Cue.Done,
+            completionCue(sections, taskIsOverdue = false, dayIsToday = false),
+        )
     }
 
     private fun sections(
