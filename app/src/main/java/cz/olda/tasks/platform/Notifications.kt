@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.net.Uri
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -27,7 +28,18 @@ import cz.olda.tasks.R
  */
 object Notifications {
 
-    const val CHANNEL_ID = "reminders"
+    /**
+     * **`_v2` is not a version number, it is a one-way door.** A notification channel's sound
+     * cannot be changed once the channel exists — Android treats it as the user's to set from
+     * there on — so giving reminders the app's own tone meant creating a second channel and
+     * deleting the first. Anyone wanting a different tone later must do the same again: a new id,
+     * [LEGACY_CHANNEL_ID] pointed at the one being retired, and the knowledge that it throws away
+     * whatever Olda has set on the old channel by hand.
+     */
+    const val CHANNEL_ID = "reminders_v2"
+
+    /** The channel [CHANNEL_ID] replaced, deleted so it does not sit in Android's settings dead. */
+    private const val LEGACY_CHANNEL_ID = "reminders"
 
     /** Room's ids start at 1, so 0 is free for the group summary and can never be a task. */
     const val SUMMARY_ID = 0
@@ -46,9 +58,25 @@ object Notifications {
             .Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
             .setName(context.getString(R.string.reminder_channel_name))
             .setDescription(context.getString(R.string.reminder_channel_description))
+            // The app's own tone, with notification attributes so it rides the notification
+            // volume and routes like the notification it is - not like interface feedback.
+            .setSound(
+                reminderSound(context),
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build(),
+            )
             .build()
-        NotificationManagerCompat.from(context).createNotificationChannel(channel)
+        val manager = NotificationManagerCompat.from(context)
+        manager.createNotificationChannel(channel)
+        // Harmless once it is gone, which is why this can run on every start beside the create.
+        manager.deleteNotificationChannel(LEGACY_CHANNEL_ID)
     }
+
+    /** The reminder WAV as a URI Android can play. */
+    private fun reminderSound(context: Context): Uri =
+        Uri.parse("android.resource://${context.packageName}/${R.raw.snd_reminder}")
 
     /**
      * One task's reminder: its title, the name of its list, and nothing else — it is a reminder,

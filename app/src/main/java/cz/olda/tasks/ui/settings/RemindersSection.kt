@@ -9,25 +9,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
-import cz.olda.tasks.ui.sound.Cue
-import cz.olda.tasks.ui.sound.LocalSoundCue
 
 /**
- * Reminders: whether Android is letting them through, and what one sounds like.
+ * Reminders: whether Android is letting them through.
  *
- * **The Play button is here for one reason.** A notification channel's sound cannot be changed
- * after the channel exists, so giving reminders this app's own tone means creating a second
- * channel and deleting the first - which throws away whatever Olda set on it by hand and cannot
- * be undone. So the tone is offered for a listen first, through the player's notification
- * attributes, which means it rides the notification volume and routes exactly as the real
- * reminder will.
+ * This section briefly had a Play button, so the tone could be heard before the channel it
+ * belongs to was created - a channel's sound cannot be changed afterwards, so the swap deleted a
+ * channel and could not be undone. The tone is approved and the channel exists, so the button has
+ * gone: from here the sound belongs to `reminders_v2`, and Android's own notification settings
+ * are where it is heard and changed.
  */
 @Composable
 fun RemindersSection(
@@ -35,7 +31,6 @@ fun RemindersSection(
     onOpenSystemSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val sounds = LocalSoundCue.current
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
             text = stringResource(R.string.settings_reminders),
@@ -61,12 +56,6 @@ fun RemindersSection(
                     }
                 }
             }
-        }
-        TextButton(
-            onClick = { sounds.play(Cue.Reminder) },
-            modifier = Modifier.testTag("reminder-play"),
-        ) {
-            Text(stringResource(R.string.play_reminder_sound))
         }
     }
 }

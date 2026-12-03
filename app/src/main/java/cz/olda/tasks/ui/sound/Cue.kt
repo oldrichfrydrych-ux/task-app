@@ -25,12 +25,8 @@ enum class Cue {
 
     /** A block settling into a free slot in the Day view. */
     Drop,
-
-    /**
-     * The reminder notification's own tone.
-     *
-     * Played through `SoundPool` **only** as the preview in Settings; once a reminder actually
-     * fires, the sound belongs to the notification channel and Android plays it.
-     */
-    Reminder,
 }
+
+// A Reminder cue briefly lived here, for the Settings button that let the tone be heard before
+// the channel carrying it existed. The channel exists, so the sound is Android's to play and this
+// enum is only the app's own voice - which is also why nothing here needs notification routing.

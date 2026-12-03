@@ -1,54 +1,32 @@
 package cz.olda.tasks.ui.settings
 
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performClick
-import cz.olda.tasks.ui.sound.Cue
-import cz.olda.tasks.ui.sound.LocalSoundCue
-import cz.olda.tasks.ui.sound.SoundCue
 import cz.olda.tasks.ui.theme.AppTheme
-import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 
 /**
- * The button that exists so a tone can be heard before a notification channel is deleted.
+ * Reminders in Settings: the warning that Android is swallowing them, and nothing else.
  *
- * A channel's sound cannot be changed once the channel exists, so giving reminders this app's own
- * tone means a new channel and deleting the old one - which throws away anything set on it by
- * hand, and cannot be undone. This button is how the tone gets approved first.
+ * This section briefly held a button that played the reminder tone, so it could be heard before
+ * the channel carrying it was created - a channel's sound cannot be changed afterwards. The
+ * channel exists now, so the tone is Android's to play and the button has gone;
+ * `NotificationChannelTest` is what guards the sound from here.
  */
 class RemindersSectionTest {
     @get:Rule
     val rule = createComposeRule()
 
-    private val played = mutableListOf<Cue>()
-    private val recorder = object : SoundCue {
-        override fun play(cue: Cue) {
-            played += cue
-        }
-    }
-
-    private fun show(blocked: Boolean = false) {
+    private fun show(blocked: Boolean) {
         rule.setContent {
-            AppTheme {
-                CompositionLocalProvider(LocalSoundCue provides recorder) {
-                    RemindersSection(blocked = blocked, onOpenSystemSettings = {})
-                }
-            }
+            AppTheme { RemindersSection(blocked = blocked, onOpenSystemSettings = {}) }
         }
-    }
-
-    @Test fun playAsksThePlayerForTheReminderCue() {
-        show()
-        rule.onNodeWithTag("reminder-play").performClick()
-        rule.runOnIdle { assertEquals(listOf(Cue.Reminder), played.toList()) }
     }
 
     /** It is the one thing in Settings that must not get quieter for having a section. */
-    @Test fun theBlockedWarningStillShowsInTheNewSection() {
+    @Test fun theBlockedWarningShowsInTheSection() {
         show(blocked = true)
         rule.onNodeWithTag("settings-reminders-blocked").assertIsDisplayed()
     }

@@ -18,16 +18,15 @@ import cz.olda.tasks.ui.sound.SoundLevel
  * three facts off the phone and plays what it is handed. Being here in `platform/` is what keeps
  * `android.media` out of the screens, which is what Phase 8 needs.
  *
- * Two pools, because one sound belongs to a different world than the others: the work sounds are
- * interface feedback and ride the system volume, while the reminder preview has to sound like the
- * notification it is about to become, so it rides the notification volume instead.
+ * One pool, with sonification attributes, because everything it plays is interface feedback. The
+ * reminder is not here: its sound belongs to the `reminders_v2` notification channel, and Android
+ * plays that one.
  */
 class SoundPoolCues(context: Context, level: () -> SoundLevel) : SoundCue {
 
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
 
     private val workPool = pool(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-    private val notificationPool = pool(AudioAttributes.USAGE_NOTIFICATION)
 
     /** Hotovo has five files, one per step of the streak; everything else has one. */
     private val work: Map<Cue, List<Int>> = mapOf(
@@ -46,7 +45,6 @@ class SoundPoolCues(context: Context, level: () -> SoundLevel) : SoundCue {
     )
 
     private val loadedIds: MutableMap<Cue, List<Int>> = mutableMapOf()
-    private var reminderId = 0
 
     @Volatile
     private var pending = 0
@@ -64,21 +62,14 @@ class SoundPoolCues(context: Context, level: () -> SoundLevel) : SoundCue {
             }
         }
         workPool.setOnLoadCompleteListener(counted)
-        notificationPool.setOnLoadCompleteListener(counted)
         for ((cue, resources) in work) {
             pending += resources.size
             loadedIds[cue] = resources.map { workPool.load(context, it, 1) }
         }
-        pending++
-        reminderId = notificationPool.load(context, R.raw.snd_reminder, 1)
     }
 
     override fun play(cue: Cue) {
         val sounding = decision.decide(cue) ?: return
-        if (cue == Cue.Reminder) {
-            notificationPool.play(reminderId, 1f, 1f, 1, 0, 1f)
-            return
-        }
         val id = loadedIds[cue]?.getOrNull(sounding.step) ?: return
         workPool.play(id, 1f, 1f, 1, 0, 1f)
     }

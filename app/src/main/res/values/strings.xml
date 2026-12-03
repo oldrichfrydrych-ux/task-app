@@ -137,9 +137,8 @@
     <string name="backup_failed">Could not finish: %1$s</string>
     <string name="settings_colours">Colours</string>
 
-    <!-- Reminders: whether Android lets them through, and a listen to the tone. -->
+    <!-- Reminders: whether Android lets them through. The tone belongs to the channel. -->
     <string name="settings_reminders">Reminders</string>
-    <string name="play_reminder_sound">Play the reminder sound</string>
 
     <!-- Sounds: one three-way level for the whole app. Reminders are not governed by it. -->
     <string name="settings_sounds">Sounds</string>

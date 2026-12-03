@@ -10,8 +10,8 @@ import org.junit.Test
  */
 class SoundLevelTest {
 
-    /** Everything but the reminder, which no level governs. */
-    private val workCues = Cue.entries.filter { it != Cue.Reminder }
+    /** Every cue there is: the app's own voice, all of it governed by the setting. */
+    private val workCues = Cue.entries
 
     @Test
     fun importantAllowsDoneAndDayDoneOnly() {
@@ -31,10 +31,12 @@ class SoundLevelTest {
         assertEquals(emptyList<Cue>(), workCues.filter { SoundLevel.Off.allows(it) })
     }
 
+    /** Off means off: the reminder is not an exception here, it is not in this enum at all. */
     @Test
-    fun everyLevelAllowsReminder() {
-        for (level in SoundLevel.entries) {
-            assertTrue("$level should let the reminder through", level.allows(Cue.Reminder))
+    fun offSilencesEveryCueThereIs() {
+        assertTrue("a cue was added without a thought for Off", Cue.entries.isNotEmpty())
+        for (cue in Cue.entries) {
+            assertEquals(false, SoundLevel.Off.allows(cue))
         }
     }
 

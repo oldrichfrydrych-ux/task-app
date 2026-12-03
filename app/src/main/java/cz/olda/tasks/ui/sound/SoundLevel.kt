@@ -6,9 +6,9 @@ package cz.olda.tasks.ui.sound
  * [Important] is the default, so a fresh install confirms a tick and a finished day and stays quiet
  * about everything else.
  *
- * No level governs [Cue.Reminder]. A notification's sound belongs to the system, and Android's own
- * per-channel settings are where it is silenced - which also means the Settings preview plays even
- * at [Off], because its whole job is to let the tone be heard.
+ * Reminders are not here at all. A notification's sound belongs to its channel, so Android's own
+ * per-channel settings are where a reminder is silenced - setting this to [Off] quietens the app,
+ * not the reminding.
  */
 enum class SoundLevel(val stored: String) {
     All("all"),
@@ -16,7 +16,6 @@ enum class SoundLevel(val stored: String) {
     Off("off");
 
     fun allows(cue: Cue): Boolean = when {
-        cue == Cue.Reminder -> true
         this == All -> true
         this == Important -> cue == Cue.Done || cue == Cue.DayDone
         else -> false
