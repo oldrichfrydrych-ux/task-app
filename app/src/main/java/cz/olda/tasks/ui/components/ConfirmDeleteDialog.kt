@@ -9,6 +9,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import cz.olda.tasks.R
+import cz.olda.tasks.ui.sound.Cue
+import cz.olda.tasks.ui.sound.LocalSoundCue
 
 /** Asks before deleting, spelling out what happens to whatever the thing holds. */
 @Composable
@@ -18,12 +20,18 @@ internal fun ConfirmDeleteDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    // Smazáno lives here rather than at each caller's delete: this dialog is the one door every
+    // delete in the app goes through, and a dismissed dialog deleted nothing, so it stays silent.
+    val sounds = LocalSoundCue.current
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = { Text(message) },
         confirmButton = {
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag("delete-confirm")) {
+            TextButton(
+                onClick = { sounds.play(Cue.Delete); onConfirm() },
+                modifier = Modifier.testTag("delete-confirm"),
+            ) {
                 Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
             }
         },

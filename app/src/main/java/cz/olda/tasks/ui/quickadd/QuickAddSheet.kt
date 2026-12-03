@@ -43,6 +43,8 @@ import android.text.format.DateFormat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import cz.olda.tasks.R
+import cz.olda.tasks.ui.sound.Cue
+import cz.olda.tasks.ui.sound.LocalSoundCue
 import cz.olda.tasks.ui.task.LengthPickerSheet
 import cz.olda.tasks.ui.task.RepeatPickerSheet
 import cz.olda.tasks.ui.AppViewModelProvider
@@ -81,11 +83,16 @@ fun QuickAddSheet(
     var text by rememberSaveable { mutableStateOf(viewModel.draftInput) }
     var note by rememberSaveable { mutableStateOf(viewModel.draftNote) }
     var picker by rememberSaveable { mutableStateOf(Picker.None) }
+    val sounds = LocalSoundCue.current
 
     fun save() {
         if (!state.canSave) return
         scope.launch {
             val saved = viewModel.save() ?: return@launch
+            // After the write, not on the tap: a save that fell through writes nothing and so
+            // says nothing. Přidáno is the quietest of the work sounds for a reason - adding is
+            // the thing he does most.
+            sounds.play(Cue.Add)
             // Reported before the sheet goes, so the shell can start the pill from here.
             onSaved(saved)
             onDismiss()

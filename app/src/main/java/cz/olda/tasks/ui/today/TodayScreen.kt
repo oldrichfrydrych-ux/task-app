@@ -54,6 +54,8 @@ import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.ui.components.TaskListSection
 import cz.olda.tasks.ui.components.formatDueDay
 import cz.olda.tasks.ui.components.rememberCompletionUndo
+import cz.olda.tasks.ui.sound.Cue
+import cz.olda.tasks.ui.sound.LocalSoundCue
 import cz.olda.tasks.ui.sound.completionCue
 import java.time.LocalDate
 import java.time.LocalTime
@@ -98,10 +100,17 @@ fun TodayScreen(
     // One drag holder for the whole Day view, and the undo that makes a mis-drop survivable: the
     // grid is the only screen here where a slip of the thumb rewrites data.
     val drag = rememberDayDragState()
-    val drop = rememberRescheduleUndo(
+    val moved = rememberRescheduleUndo(
         onMove = viewModel::reschedule,
         onPutBack = viewModel::putBack,
     )
+    // Dopad bloku. One wrap covers the grid and the Anytime strip, which hand down this same
+    // lambda; resize keeps its own path and stays silent, because making a block longer is an
+    // adjustment where putting one down is a decision.
+    val sounds = LocalSoundCue.current
+    val drop: (Long, Int) -> Unit = remember(sounds, moved) {
+        { id, minute -> sounds.play(Cue.Drop); moved(id, minute) }
+    }
     val resize = rememberResizeUndo(
         onResize = viewModel::resize,
         onPutBack = viewModel::putBack,
