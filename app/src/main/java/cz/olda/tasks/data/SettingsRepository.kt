@@ -81,6 +81,13 @@ class SettingsRepository(private val settingDao: SettingDao) {
         const val DAY_VIEW = "dayView"
 
         /**
+         * How much the app says out loud: one of `SoundLevel`'s three stored values. Absent means
+         * "jen důležité", which is what a fresh install gets. `data/` only moves the string; what
+         * it means is `ui/sound/SoundLevel.kt`'s business.
+         */
+        const val SOUNDS = "sounds"
+
+        /**
          * Whether the app has already asked for permission to post notifications. Android stops
          * showing that dialog itself after two refusals, so "asked once" has to be our own memory.
          */
