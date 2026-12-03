@@ -137,6 +137,12 @@
     <string name="backup_failed">Could not finish: %1$s</string>
     <string name="settings_colours">Colours</string>
 
+    <!-- Sounds: one three-way level for the whole app. Reminders are not governed by it. -->
+    <string name="settings_sounds">Sounds</string>
+    <string name="sounds_all">All</string>
+    <string name="sounds_important">Important only</string>
+    <string name="sounds_off">Off</string>
+
     <!-- Appearance: the six themes. A theme changes colours only, never the layout. -->
     <string name="settings_appearance">Appearance</string>
     <string name="theme_edit_custom">Edit the custom theme</string>

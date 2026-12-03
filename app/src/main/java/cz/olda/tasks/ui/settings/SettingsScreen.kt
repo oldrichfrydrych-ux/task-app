@@ -56,6 +56,7 @@ import cz.olda.tasks.platform.suggestedBackupName
 import java.time.LocalDate
 import cz.olda.tasks.ui.components.ColorPicker
 import cz.olda.tasks.ui.theme.parseHex
+import cz.olda.tasks.ui.sound.SoundLevel
 import cz.olda.tasks.ui.theme.ThemeId
 import cz.olda.tasks.ui.theme.LocalThemeShading
 import cz.olda.tasks.ui.theme.priorityShade
@@ -106,6 +107,7 @@ fun SettingsScreen(
         onSignOut = viewModel::signOut,
         onPickPriorityColour = viewModel::setPriorityColour,
         onPickTheme = viewModel::pickTheme,
+        onPickSoundLevel = viewModel::pickSoundLevel,
         onEditCustomTheme = onEditCustomTheme,
         onBack = onBack,
         onBackUp = { backUpPicker.launch(suggestedBackupName(LocalDate.now())) },
@@ -147,6 +149,7 @@ internal fun SettingsContent(
     onSignOut: () -> Unit = {},
     onPickPriorityColour: (Int, String) -> Unit = { _, _ -> },
     onPickTheme: (ThemeId) -> Unit = {},
+    onPickSoundLevel: (SoundLevel) -> Unit = {},
     onEditCustomTheme: () -> Unit = {},
     onBack: () -> Unit = {},
     onBackUp: () -> Unit = {},
@@ -211,6 +214,8 @@ internal fun SettingsContent(
             onPick = onPickTheme,
             onEditCustom = onEditCustomTheme,
         )
+
+        SoundSection(current = state.soundLevel, onPick = onPickSoundLevel)
 
         Text(stringResource(R.string.settings_colours), style = MaterialTheme.typography.titleMedium)
         (1..3).forEach { priority ->

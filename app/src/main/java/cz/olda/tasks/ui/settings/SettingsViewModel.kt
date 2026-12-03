@@ -13,6 +13,7 @@ import cz.olda.tasks.platform.AuthResult
 import cz.olda.tasks.platform.BackupOutcome
 import cz.olda.tasks.platform.DatabaseBackup
 import cz.olda.tasks.platform.GoogleAuth
+import cz.olda.tasks.ui.sound.SoundLevel
 import cz.olda.tasks.ui.theme.PriorityColors
 import cz.olda.tasks.ui.theme.ThemeCatalog
 import cz.olda.tasks.ui.theme.ThemeId
@@ -56,6 +57,8 @@ data class SettingsState(
     val themeId: ThemeId = ThemeId.Paper,
     /** The custom theme as it stands, for its own card and for the editor. */
     val customTheme: ThemePalette = ThemeCatalog.paper,
+    /** Which sounds play. Absent from storage means the middle one; see SoundLevel. */
+    val soundLevel: SoundLevel = SoundLevel.Important,
 ) {
     val remindersBlocked: Boolean get() = asked && !notificationsEnabled
 
@@ -108,14 +111,25 @@ class SettingsViewModel(
     ) { p1, p2, p3 -> PriorityColors(p1, p2, p3) }
 
     /**
-     * The colours, the last backup message and the theme together, so the state combine stays
-     * within five. The theme arrives as its raw rows; what they mean is `StoredTheme.kt`'s job.
+     * The colours, the last backup message, the theme and the sound level together, so the state
+     * combine stays within five. The theme arrives as its raw rows; what they mean is
+     * `StoredTheme.kt`'s job, the same way `SoundLevel` reads its own stored word.
      */
-    private val coloursAndBackup = combine(
+    private val look = combine(
         priorityColors,
         _backupMessage,
         settings.observeTheme(),
-    ) { colours, message, theme -> Triple(colours, message, theme) }
+        settings.observeString(SettingsRepository.SOUNDS, default = null),
+    ) { colours, message, theme, sounds ->
+        Look(colours, message, theme, SoundLevel.fromStored(sounds))
+    }
+
+    private data class Look(
+        val colours: PriorityColors,
+        val backupMessage: String?,
+        val theme: Map<String, String>,
+        val sounds: SoundLevel,
+    )
 
     private val notifications = combine(
         settings.observeBoolean(SettingsRepository.NOTIFICATIONS_ASKED, default = false),
@@ -127,8 +141,8 @@ class SettingsViewModel(
         google,
         counts,
         lists.observeLists(),
-        coloursAndBackup,
-    ) { (asked, isEnabled), (account, lastRun, error), taskCount, allLists, (colours, backupMessage, theme) ->
+        look,
+    ) { (asked, isEnabled), (account, lastRun, error), taskCount, allLists, look ->
         SettingsState(
             asked = asked,
             notificationsEnabled = isEnabled,
@@ -140,12 +154,15 @@ class SettingsViewModel(
             lastSyncError = error,
             taskCount = taskCount,
             listCount = allLists.size,
-            priorityColors = colours,
-            backupMessage = backupMessage,
-            themeId = storedThemeId(theme),
+            priorityColors = look.colours,
+            backupMessage = look.backupMessage,
+            themeId = storedThemeId(look.theme),
             // Custom's own rows while they exist, Paper's values for any that do not, so the
             // Custom card has something to draw before he has ever opened the editor.
-            customTheme = themeFrom(theme + mapOf(SettingsRepository.THEME_ID to ThemeId.Custom.key)),
+            customTheme = themeFrom(
+                look.theme + mapOf(SettingsRepository.THEME_ID to ThemeId.Custom.key),
+            ),
+            soundLevel = look.sounds,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
 
@@ -172,6 +189,14 @@ class SettingsViewModel(
             _backupMessage.value = describe(outcome)
             if (outcome is BackupOutcome.Staged) _restartForRestore.value = true
         }
+    }
+
+    /**
+     * Sets which sounds play. The player reads the same row through `AppContainer`, so this takes
+     * effect on the next tick rather than on the next start.
+     */
+    fun pickSoundLevel(level: SoundLevel) {
+        viewModelScope.launch { settings.setString(SettingsRepository.SOUNDS, level.stored) }
     }
 
     /** Remembers the colour Olda picked for a priority; every task row follows at once. */

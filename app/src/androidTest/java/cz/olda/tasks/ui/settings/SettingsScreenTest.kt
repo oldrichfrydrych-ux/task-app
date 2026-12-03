@@ -71,7 +71,12 @@ class SettingsScreenTest {
         google(SettingsState())
 
         compose.onNodeWithTag("screen-Settings").assertIsDisplayed()
-        (1..3).forEach { compose.onNodeWithTag("priority-colour-row-$it").assertIsDisplayed() }
+        // Scrolled to first: the sections above these - Google, backup, appearance, sounds - are
+        // more than a screenful, so a row can be present and still below the fold. What this test
+        // is about is that there are three of them and no fourth.
+        (1..3).forEach {
+            compose.onNodeWithTag("priority-colour-row-$it").performScrollTo().assertIsDisplayed()
+        }
         compose.onNodeWithTag("priority-colour-row-4").assertDoesNotExist()
     }
 
@@ -106,9 +111,11 @@ class SettingsScreenTest {
     fun tappingTheSameRowAgainClosesIt() {
         google(SettingsState())
 
-        compose.onNodeWithTag("priority-colour-row-2").performClick()
+        // Scrolled to before each tap: a tap on a node that is off screen is a silent no-op, not
+        // an error, so without this the test would pass by never having opened anything.
+        compose.onNodeWithTag("priority-colour-row-2").performScrollTo().performClick()
         compose.onNodeWithTag("priority-picker-2").assertIsDisplayed()
-        compose.onNodeWithTag("priority-colour-row-2").performClick()
+        compose.onNodeWithTag("priority-colour-row-2").performScrollTo().performClick()
 
         compose.onNodeWithTag("priority-picker-2").assertDoesNotExist()
     }
