@@ -43,6 +43,7 @@ import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -51,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -67,6 +69,7 @@ import cz.olda.tasks.ui.components.formatLength
 import cz.olda.tasks.ui.components.formatMinuteOfDay
 import cz.olda.tasks.ui.sound.Cue
 import cz.olda.tasks.ui.sound.LocalSoundCue
+import cz.olda.tasks.ui.sound.confirmFeedback
 import cz.olda.tasks.ui.theme.AppMotion
 import cz.olda.tasks.ui.theme.parseHex
 import kotlinx.coroutines.launch
@@ -168,6 +171,8 @@ private fun TaskFields(
     // so this screen plays its own cue. Den splněn is never its to play: it has no idea what the
     // day holds, and the design leaves the finished day to Today.
     val sounds = LocalSoundCue.current
+    val haptics = LocalHapticFeedback.current
+    val confirm = remember { confirmFeedback() }
     // The ring is a graphic, so it takes the list's raw colour, exactly as a task row's does.
     val listColor = currentList?.colorHex?.let { parseHex(it) }
         ?: MaterialTheme.colorScheme.onSurfaceVariant
@@ -192,7 +197,10 @@ private fun TaskFields(
             onNotesChange = { notes = it; viewModel.setNotes(it) },
             onToggleDone = {
                 // Only the ring filling has a sound; emptying it again is silent.
-                if (!task.done) sounds.play(Cue.Done)
+                if (!task.done) {
+                    sounds.play(Cue.Done)
+                    haptics.performHapticFeedback(confirm)
+                }
                 viewModel.toggleDone()
             },
             modifier = Modifier.arriving(arrivalOf(0)),
@@ -220,6 +228,7 @@ private fun TaskFields(
                 onToggle = { id ->
                     if (state.subtasks.firstOrNull { it.id == id }?.done == false) {
                         sounds.play(Cue.Done)
+                        haptics.performHapticFeedback(confirm)
                     }
                     viewModel.toggleSubtaskDone(id)
                 },

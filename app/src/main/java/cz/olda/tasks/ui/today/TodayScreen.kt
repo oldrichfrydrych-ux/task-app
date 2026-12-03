@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -55,6 +56,7 @@ import cz.olda.tasks.ui.components.TaskListSection
 import cz.olda.tasks.ui.components.formatDueDay
 import cz.olda.tasks.ui.components.rememberCompletionUndo
 import cz.olda.tasks.ui.sound.Cue
+import cz.olda.tasks.ui.sound.DropFeedback
 import cz.olda.tasks.ui.sound.LocalSoundCue
 import cz.olda.tasks.ui.sound.completionCue
 import java.time.LocalDate
@@ -108,8 +110,13 @@ fun TodayScreen(
     // lambda; resize keeps its own path and stays silent, because making a block longer is an
     // adjustment where putting one down is a decision.
     val sounds = LocalSoundCue.current
-    val drop: (Long, Int) -> Unit = remember(sounds, moved) {
-        { id, minute -> sounds.play(Cue.Drop); moved(id, minute) }
+    val haptics = LocalHapticFeedback.current
+    val drop: (Long, Int) -> Unit = remember(sounds, haptics, moved) {
+        { id, minute ->
+            sounds.play(Cue.Drop)
+            haptics.performHapticFeedback(DropFeedback)
+            moved(id, minute)
+        }
     }
     val resize = rememberResizeUndo(
         onResize = viewModel::resize,

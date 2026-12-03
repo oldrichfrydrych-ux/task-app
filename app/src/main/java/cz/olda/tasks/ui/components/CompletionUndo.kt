@@ -11,11 +11,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import cz.olda.tasks.R
 import cz.olda.tasks.ui.LocalSnackbarHostState
 import cz.olda.tasks.ui.sound.Cue
 import cz.olda.tasks.ui.sound.LocalSoundCue
+import cz.olda.tasks.ui.sound.confirmFeedback
 import kotlinx.coroutines.launch
 
 /**
@@ -78,13 +80,17 @@ fun rememberCompletionUndo(
     val host = LocalSnackbarHostState.current
     val tracker = LocalCompletionTracker.current
     val sounds = LocalSoundCue.current
+    // Felt as well as heard, and not gated by the Zvuky setting: on a phone switched to silent
+    // this is the only confirmation the tick gets.
+    val haptics = LocalHapticFeedback.current
+    val confirm = remember { confirmFeedback() }
     val scope = rememberCoroutineScope()
     val message = stringResource(R.string.task_completed)
     val undoLabel = stringResource(R.string.undo)
     val currentOnComplete by rememberUpdatedState(onComplete)
     val currentOnUndo by rememberUpdatedState(onUndo)
     val currentCue by rememberUpdatedState(cue)
-    return remember(host, tracker, sounds, scope, message, undoLabel) {
+    return remember(host, tracker, sounds, haptics, confirm, scope, message, undoLabel) {
         { id: Long ->
             // Stamped before the write, so the list already knows why the row is about to go.
             tracker.justCompleted = id
@@ -92,6 +98,7 @@ fun rememberCompletionUndo(
             // filling rather than on the row leaving, and the day still counts this task as open,
             // which is what tells Today whether this was the last of them.
             sounds.play(currentCue(id))
+            haptics.performHapticFeedback(confirm)
             currentOnComplete(id)
             scope.launch {
                 host.currentSnackbarData?.dismiss()
