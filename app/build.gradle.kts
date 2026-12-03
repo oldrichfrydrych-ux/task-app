@@ -85,6 +85,37 @@ ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
 
+/**
+ * The app's sounds are generated, not recorded: `ToneGenerator` writes them into `res/raw` from the
+ * numbers in the Zvukový profil design. The files are committed, so this runs only when a tone is
+ * being tuned — hence the exclude below, which keeps a normal test run from rewriting them.
+ *
+ * `ToneGeneratorWriter` is shaped as a test because that is how Gradle runs a class with the
+ * module's own classpath. There is no ffmpeg, oggenc or Python on this PC, which is why the output
+ * is WAV rather than the design's .ogg.
+ */
+// Inside afterEvaluate because the Android plugin registers `testDebugUnitTest` after this file is
+// evaluated: reaching for it any earlier fails with "Task with name 'testDebugUnitTest' not found".
+afterEvaluate {
+    val unitTest = tasks.named<Test>("testDebugUnitTest")
+
+    unitTest.configure {
+        filter { excludeTestsMatching("cz.olda.tasks.sound.ToneGeneratorWriter") }
+    }
+
+    tasks.register<Test>("generateSounds") {
+        group = "build"
+        description = "Writes the app's sounds into app/src/main/res/raw from the tone generator."
+        testClassesDirs = unitTest.get().testClassesDirs
+        classpath = unitTest.get().classpath
+        dependsOn(unitTest.get().dependsOn)
+        filter { includeTestsMatching("cz.olda.tasks.sound.ToneGeneratorWriter") }
+        // The point of the task is the side effect, so it never has nothing to do.
+        outputs.upToDateWhen { false }
+        testLogging { showStandardStreams = true }
+    }
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(platform(libs.kotlinx.serialization.bom))
