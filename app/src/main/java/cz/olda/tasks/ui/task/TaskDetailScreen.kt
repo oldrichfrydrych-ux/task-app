@@ -65,6 +65,8 @@ import cz.olda.tasks.ui.components.ConfirmDeleteDialog
 import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.ui.components.formatLength
 import cz.olda.tasks.ui.components.formatMinuteOfDay
+import cz.olda.tasks.ui.sound.Cue
+import cz.olda.tasks.ui.sound.LocalSoundCue
 import cz.olda.tasks.ui.theme.AppMotion
 import cz.olda.tasks.ui.theme.parseHex
 import kotlinx.coroutines.launch
@@ -162,6 +164,10 @@ private fun TaskFields(
     var title by rememberSaveable { mutableStateOf(task.title) }
     var notes by rememberSaveable { mutableStateOf(task.notes) }
     val currentList = state.lists.firstOrNull { it.id == task.listId }
+    // Detail ticks do not go through `rememberCompletionUndo` - there is no undo snackbar here -
+    // so this screen plays its own cue. Den splněn is never its to play: it has no idea what the
+    // day holds, and the design leaves the finished day to Today.
+    val sounds = LocalSoundCue.current
     // The ring is a graphic, so it takes the list's raw colour, exactly as a task row's does.
     val listColor = currentList?.colorHex?.let { parseHex(it) }
         ?: MaterialTheme.colorScheme.onSurfaceVariant
@@ -184,7 +190,11 @@ private fun TaskFields(
             },
             notes = notes,
             onNotesChange = { notes = it; viewModel.setNotes(it) },
-            onToggleDone = viewModel::toggleDone,
+            onToggleDone = {
+                // Only the ring filling has a sound; emptying it again is silent.
+                if (!task.done) sounds.play(Cue.Done)
+                viewModel.toggleDone()
+            },
             modifier = Modifier.arriving(arrivalOf(0)),
         )
 
@@ -207,7 +217,12 @@ private fun TaskFields(
             SubtaskCard(
                 subtasks = state.subtasks,
                 listColor = listColor,
-                onToggle = viewModel::toggleSubtaskDone,
+                onToggle = { id ->
+                    if (state.subtasks.firstOrNull { it.id == id }?.done == false) {
+                        sounds.play(Cue.Done)
+                    }
+                    viewModel.toggleSubtaskDone(id)
+                },
                 onOpen = onOpenTask,
                 onAdd = viewModel::addSubtask,
                 modifier = Modifier.arriving(arrivalOf(3)),

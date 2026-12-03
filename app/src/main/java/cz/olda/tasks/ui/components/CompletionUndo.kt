@@ -14,6 +14,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.res.stringResource
 import cz.olda.tasks.R
 import cz.olda.tasks.ui.LocalSnackbarHostState
+import cz.olda.tasks.ui.sound.Cue
+import cz.olda.tasks.ui.sound.LocalSoundCue
 import kotlinx.coroutines.launch
 
 /**
@@ -66,18 +68,30 @@ val LocalCompletionTracker: ProvidableCompositionLocal<CompletionTracker> =
 fun rememberCompletionUndo(
     onComplete: (Long) -> Unit,
     onUndo: (Long) -> Unit,
+    /**
+     * Which sound this screen wants for the task being ticked. Today hands back `Cue.DayDone` for
+     * the last of the day's own tasks; every other screen has no idea what the day holds, so the
+     * default is the short one.
+     */
+    cue: (Long) -> Cue = { Cue.Done },
 ): (Long) -> Unit {
     val host = LocalSnackbarHostState.current
     val tracker = LocalCompletionTracker.current
+    val sounds = LocalSoundCue.current
     val scope = rememberCoroutineScope()
     val message = stringResource(R.string.task_completed)
     val undoLabel = stringResource(R.string.undo)
     val currentOnComplete by rememberUpdatedState(onComplete)
     val currentOnUndo by rememberUpdatedState(onUndo)
-    return remember(host, tracker, scope, message, undoLabel) {
+    val currentCue by rememberUpdatedState(cue)
+    return remember(host, tracker, sounds, scope, message, undoLabel) {
         { id: Long ->
             // Stamped before the write, so the list already knows why the row is about to go.
             tracker.justCompleted = id
+            // Before the write as well, for two reasons: the design puts the sound on the ring
+            // filling rather than on the row leaving, and the day still counts this task as open,
+            // which is what tells Today whether this was the last of them.
+            sounds.play(currentCue(id))
             currentOnComplete(id)
             scope.launch {
                 host.currentSnackbarData?.dismiss()
@@ -88,6 +102,7 @@ fun rememberCompletionUndo(
                 )
                 if (result == SnackbarResult.ActionPerformed) {
                     tracker.justCompleted = null
+                    sounds.play(Cue.Undo)
                     currentOnUndo(id)
                 }
             }

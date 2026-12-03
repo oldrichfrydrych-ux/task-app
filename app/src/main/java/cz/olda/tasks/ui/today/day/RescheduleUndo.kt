@@ -14,6 +14,8 @@ import cz.olda.tasks.R
 import cz.olda.tasks.data.TaskWhen
 import cz.olda.tasks.ui.LocalSnackbarHostState
 import cz.olda.tasks.ui.components.formatLength
+import cz.olda.tasks.ui.sound.Cue
+import cz.olda.tasks.ui.sound.LocalSoundCue
 import kotlinx.coroutines.launch
 import java.util.Calendar
 import java.util.Date
@@ -84,13 +86,14 @@ private fun rememberWhenUndo(
     onPutBack: (Long, TaskWhen) -> Unit,
 ): (Long, Int) -> Unit {
     val host = LocalSnackbarHostState.current
+    val sounds = LocalSoundCue.current
     val scope = rememberCoroutineScope()
     val undoLabel = stringResource(R.string.undo)
     val write by rememberUpdatedState(onWrite)
     val putBack by rememberUpdatedState(onPutBack)
 
     val say by rememberUpdatedState(message)
-    return remember(host, scope, undoLabel) {
+    return remember(host, sounds, scope, undoLabel) {
         { id: Long, value: Int ->
             scope.launch {
                 // Nothing is offered until the write has happened and said what it replaced: a
@@ -102,7 +105,12 @@ private fun rememberWhenUndo(
                     actionLabel = undoLabel,
                     duration = SnackbarDuration.Short,
                 )
-                if (result == SnackbarResult.ActionPerformed) putBack(id, previous)
+                if (result == SnackbarResult.ActionPerformed) {
+                    // Every Undo sounds the same, not only the completion one: the design puts the
+                    // sound on tapping Zpět, and a drop or a resize is just as undone as a tick.
+                    sounds.play(Cue.Undo)
+                    putBack(id, previous)
+                }
             }
             Unit
         }

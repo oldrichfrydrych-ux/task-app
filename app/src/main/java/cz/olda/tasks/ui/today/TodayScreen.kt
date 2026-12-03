@@ -54,6 +54,7 @@ import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.ui.components.TaskListSection
 import cz.olda.tasks.ui.components.formatDueDay
 import cz.olda.tasks.ui.components.rememberCompletionUndo
+import cz.olda.tasks.ui.sound.completionCue
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.format.DateTimeFormatter
@@ -84,6 +85,15 @@ fun TodayScreen(
     val complete = rememberCompletionUndo(
         onComplete = viewModel::complete,
         onUndo = viewModel::undoCompletion,
+        // Today is the only screen that knows what the day still holds, so it is the only one that
+        // can ask for Den splněn. The sections are read before the write, so the ticked task is
+        // still among them.
+        cue = { id ->
+            completionCue(
+                sections = state.sections,
+                taskIsOverdue = state.sections.overdue.any { it.task.id == id },
+            )
+        },
     )
     // One drag holder for the whole Day view, and the undo that makes a mis-drop survivable: the
     // grid is the only screen here where a slip of the thumb rewrites data.
