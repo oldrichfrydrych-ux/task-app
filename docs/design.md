@@ -281,6 +281,41 @@ Olda wants cool, intuitive animations in this app and in the companion calendar;
 - **Tab icons:** tapping a tab makes its icon do the thing the icon draws, and the part that moves is the part that means something: the clock's face sweeps a whole turn, the calendar's page slides out and the next one in while its frame stays put, something falls into the inbox and the tray gives under it, and a wave runs through the four tiles of the Lists icon, top-left to bottom-right. Each gesture winds up or recoils rather than sliding politely from A to B: the clock turns backwards before it spins, the tray rebounds past its own level before it settles. Every tap, including one on the tab you are already on. These are the one place the 200–350 ms rule above does not hold: they run close to a second, because nothing waits for them — the tab switches on the tap and the icon finishes afterwards — and at the speed the rest of the app moves they went by unread. Material 3 Expressive asks for spring physics and for things that answer a touch; the four gestures themselves are ours. A gesture that would suit any icon — a tilt, a bounce — suits none of them, which is why the three icons that need it are drawn from parts rather than as one shape.
 - **The phone's setting wins:** with Android's "Remove animations" on, everything still works, with simple fades.
 
+### Sound
+
+Built in Phase 6, from `docs/superpowers/specs/2026-12-03-sounds-design.md`, which has the
+frequencies. Ten sounds were designed; six are in the app, all in D major pentatonic so no two of
+them can clash, and all under 250 ms except the finished day.
+
+- **What makes a sound:** a tick (*Hotovo*), the last of a day's own tasks (*Den splněn*, which is
+  the one longer sound), adding a task, undoing anything, confirming a delete, and a block landing
+  in the Day view.
+- **The ring filling is the sound,** not the row leaving: the cue fires before the write. Ticking a
+  task on its detail screen sounds too, subtasks included, but completing a parent sounds **once**,
+  however many subtasks the database rewrites with it.
+- **A streak:** ticks within four seconds of each other climb four steps in pitch and then stay
+  there. The day ending, or an undo, puts it back to the bottom.
+- **Overdue is not part of the day.** A task left from last week does not hold *Den splněn* open,
+  and clearing one never plays it — if overdue work is not the day, finishing it is not finishing
+  the day.
+- **Deliberately silent:** typing, switching tabs, opening a task, scrolling, syncing, snoozing,
+  errors, and making a block longer. A resize is an adjustment; a drop is a decision.
+- **The three levels** — Settings → Sounds: *All*, *Important only* (the default: just the tick and
+  the finished day), *Off*. One switch, not six, and no volume slider of the app's own: the
+  phone's volume is the volume.
+- **A silent phone is silent.** Before any sound the app reads the ringer switch; anything but
+  normal plays nothing. **Do Not Disturb is deliberately not read** — priority-only mode leaves the
+  ringer normal, and Olda silences meetings with the volume rocker, which the ringer check already
+  catches.
+- **Haptics are outside the setting.** `CONFIRM` where a ring fills and a short tick where a block
+  lands, whatever Sounds is set to: on a phone switched to silent they are the only confirmation a
+  tick gets, which is the whole point of reading the ringer.
+- **Where the sounds come from:** generated from numbers by a Gradle task, `gradlew.bat
+  generateSounds`, and committed as eleven WAVs in `res/raw` (about 430 kB). Changing a tone means
+  changing a number and running that, not finding a sound file somewhere.
+- **The three focus sounds** from the design wait for Phase 5, because one of them has to sound
+  with the screen off, which needs its own notification channel.
+
 ### Colours: presets plus any hex code
 
 Every colour (lists, tags, priorities) starts as a preset and can be changed to any colour by hex code, as Olda asked. The details are Claude's proposal; built in Phase 1 with the lists.
