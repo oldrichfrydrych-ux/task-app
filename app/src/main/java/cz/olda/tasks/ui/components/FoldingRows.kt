@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.ui.theme.AppMotion
@@ -139,6 +140,7 @@ internal fun FoldingRow(
     onToggleDone: () -> Unit,
     onClick: () -> Unit,
     onGone: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val state = remember { MutableTransitionState(!entering) }
 
@@ -149,6 +151,7 @@ internal fun FoldingRow(
     }
 
     AnimatedVisibility(
+        modifier = modifier,
         visibleState = state,
         // The height on both sides is the row fold; only the fade differs, because the words
         // should be gone before the gap is, not with it.

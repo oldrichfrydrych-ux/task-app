@@ -1,12 +1,10 @@
 package cz.olda.tasks.ui.inbox
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
@@ -19,9 +17,11 @@ import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.ui.components.SyncRefreshBox
 import cz.olda.tasks.ui.components.EmptyStateText
 import cz.olda.tasks.ui.components.ScreenHeader
-import cz.olda.tasks.ui.components.TaskListSection
 import cz.olda.tasks.ui.components.RowGestures
+import cz.olda.tasks.ui.components.rememberFoldingRows
 import cz.olda.tasks.ui.components.rememberRowGestures
+import cz.olda.tasks.ui.components.rememberTimeColumn
+import cz.olda.tasks.ui.components.taskListSection
 
 /** The tasks that have not been filed into a list yet. */
 @Composable
@@ -52,32 +52,42 @@ fun InboxContent(
     modifier: Modifier = Modifier,
     gestures: RowGestures? = null,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("screen-Inbox")
-            .verticalScroll(rememberScrollState()),
-    ) {
-        ScreenHeader(title = stringResource(R.string.inbox), titleModifier = Modifier.testTag("inbox-header"))
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            TaskListSection(
-                null,
-                tasks.orEmpty(),
-                onToggleDone,
-                onOpenTask,
-                showDate = true,
-                showList = false,
-                gestures = gestures,
-            )
-            if (tasks != null && tasks.isEmpty()) {
+    // Both of these have to be called here rather than inside the list: a lazy builder block is
+    // not a composable scope, so neither `remember` is available down there.
+    val rows = rememberFoldingRows(tasks.orEmpty())
+    val timeColumn = rememberTimeColumn(rows.rows, showDate = true)
+
+    LazyColumn(modifier = modifier.fillMaxSize().testTag("screen-Inbox")) {
+        item(key = "inbox/header", contentType = "header") {
+            ScreenHeader(title = stringResource(R.string.inbox), titleModifier = Modifier.testTag("inbox-header"))
+        }
+        taskListSection(
+            section = "inbox",
+            title = null,
+            rows = rows,
+            timeColumn = timeColumn,
+            onToggleDone = onToggleDone,
+            onClick = onOpenTask,
+            // The side margin goes on each item, never on the list's `contentPadding`, which
+            // would inset ScreenHeader as well - and it pads itself.
+            itemModifier = Modifier.padding(horizontal = 20.dp),
+            showDate = true,
+            showList = false,
+            gestures = gestures,
+            gapAbove = 4.dp,
+        )
+        if (tasks != null && tasks.isEmpty()) {
+            item(key = "inbox/empty") {
                 EmptyStateText(
                     text = stringResource(R.string.inbox_empty),
-                    modifier = Modifier.testTag("inbox-empty"),
+                    modifier = Modifier
+                        .padding(horizontal = 20.dp)
+                        .padding(top = 4.dp)
+                        .testTag("inbox-empty"),
                 )
             }
         }
+        // The clearance the old scrolling Column carried as its own bottom padding.
+        item(key = "inbox/bottom") { Spacer(Modifier.height(12.dp)) }
     }
 }
