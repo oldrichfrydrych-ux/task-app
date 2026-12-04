@@ -19,6 +19,7 @@ import cz.olda.tasks.data.sync.SyncReset
 import cz.olda.tasks.data.sync.TokenSource
 import cz.olda.tasks.platform.DatabaseBackup
 import cz.olda.tasks.platform.GoogleAuth
+import cz.olda.tasks.platform.InboxNotifier
 import cz.olda.tasks.platform.ReminderScheduler
 import cz.olda.tasks.platform.SoundPoolCues
 import cz.olda.tasks.platform.SyncScheduling
@@ -101,6 +102,12 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
     val reminderSync: ReminderSync by lazy {
         ReminderSync(appScope, taskRepository, ReminderScheduler(appContext))
     }
+
+    /**
+     * Tells Do-day that something it reads has changed. Started by [TasksApplication], because a
+     * change made with no screen open — a sync run in a worker, say — still has to reach it.
+     */
+    val inboxNotifier: InboxNotifier by lazy { InboxNotifier(appContext, database) }
 
     /**
      * How much the app says out loud, as a value the player can read at the moment it plays.

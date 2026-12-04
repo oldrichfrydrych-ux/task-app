@@ -78,7 +78,9 @@ class InboxProvider : ContentProvider() {
         val given = values ?: ContentValues()
         return when (matcher.match(uri)) {
             ITEMS -> ContentUris.withAppendedId(uri, addItem(uri, given))
+                .also { announce(InboxContract.PATH_ITEMS) }
             GOALS -> ContentUris.withAppendedId(uri, addGoal(uri, given))
+                .also { announce(InboxContract.PATH_GOALS) }
             else -> refuse(uri)
         }
     }
@@ -91,18 +93,18 @@ class InboxProvider : ContentProvider() {
     ): Int {
         val given = values ?: ContentValues()
         return when (matcher.match(uri)) {
-            TASK -> tick(uri, given)
-            GOAL -> editGoal(uri, given)
+            TASK -> tick(uri, given).announcing(InboxContract.PATH_TASKS)
+            GOAL -> editGoal(uri, given).announcing(InboxContract.PATH_GOALS)
             else -> refuse(uri)
         }
     }
 
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
         when (matcher.match(uri)) {
-            ITEM -> removeItem(ContentUris.parseId(uri))
+            ITEM -> removeItem(ContentUris.parseId(uri)).announcing(InboxContract.PATH_ITEMS)
             GOAL -> runBlocking {
                 parts().database.goalDao().markDeleted(ContentUris.parseId(uri), parts().clock.millis())
-            }
+            }.announcing(InboxContract.PATH_GOALS)
             else -> refuse(uri)
         }
 
@@ -196,6 +198,21 @@ class InboxProvider : ContentProvider() {
     }
 
     /**
+     * Says at once that this address changed.
+     *
+     * `InboxNotifier` would say it anyway, a refresh tick later, and a doubled notification costs
+     * nothing because the observers coalesce. But the write Do-day cares about most is its own: a
+     * line he has just captured should be on its Inbox screen on the next frame.
+     */
+    private fun announce(vararg paths: String) {
+        val context = contextOrFail()
+        paths.forEach { context.contentResolver.notifyChange(uriFor(context, it), null) }
+    }
+
+    /** Announces [path] when the write actually touched something, and answers the same count. */
+    private fun Int.announcing(path: String): Int = also { if (it > 0) announce(path) }
+
+    /**
      * Refuses a write this address does not take.
      *
      * A throw rather than a count of zero: Do-day never sends one, because an unwritable address
@@ -279,6 +296,10 @@ class InboxProvider : ContentProvider() {
         /** `<applicationId>.provider`, so the authority is a literal on neither side. */
         fun authority(context: Context): String =
             context.packageName + InboxContract.AUTHORITY_SUFFIX
+
+        /** One place that builds an address, so the provider and `InboxNotifier` cannot drift. */
+        fun uriFor(context: Context, path: String): Uri =
+            Uri.parse("content://${authority(context)}/$path")
 
         /**
          * Set by a device test to point the provider at an in-memory database.
