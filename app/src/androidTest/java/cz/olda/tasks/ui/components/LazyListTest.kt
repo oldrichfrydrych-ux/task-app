@@ -25,7 +25,10 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import cz.olda.tasks.R
@@ -171,6 +174,53 @@ class LazyListTest {
         restorer.emulateSavedInstanceStateRestore()
         rule.onNodeWithTag("screen-Inbox").assertIsDisplayed()
         rule.onNodeWithText("Task 4").assertIsDisplayed()
+    }
+
+    /**
+     * Undo, after a *swipe* rather than a tick.
+     *
+     * `InboxScreenTest.completingARowRemovesItWithAnUndo` already asks this of a ticked row and is
+     * green: a tick never moves the row sideways, so there is no gesture state to come back wrong.
+     * A swipe is different. The row settles dismissed, off the screen edge, and in a lazy list its
+     * `rememberSaveable` state is kept against its key even after the item is gone - so the row
+     * undo brings back is restored still dismissed: present, tappable in the semantics tree, and
+     * invisible. A `Column` never had this, because state keyed on a row that left was simply lost.
+     */
+    @Test fun anUndoneRowIsNotRestoredOffTheScreenEdge() {
+        val id = runBlocking { repo.add("Zavolat na urad", inbox, null, null, 4) }
+        showInbox()
+        rule.onNodeWithTag("task-$id").performTouchInput { swipeRight() }
+        awaitGoneTag("task-$id")
+
+        rule.onNodeWithText("Undo").performClick()
+        awaitShownTag("task-$id")
+        rule.onNodeWithTag("task-$id").assertIsDisplayed()
+    }
+
+    /**
+     * The same question with the item disposed in between, which is the only way its saved state
+     * can outlive it: undo arrives while the row is far off screen, so it is rebuilt from whatever
+     * the list kept against its key rather than recomposed in place.
+     */
+    @Test fun anUndoneRowIsVisibleEvenWhenItWasRestoredOffScreen() {
+        val ids = runBlocking { (0 until 60).map { repo.add("Task $it", inbox, null, null, 4) } }
+        showInbox()
+        rule.onNodeWithTag("task-${ids[0]}").performTouchInput { swipeRight() }
+        awaitGoneTag("task-${ids[0]}")
+
+        rule.onNodeWithTag("screen-Inbox").performScrollToIndex(50)
+        rule.onNodeWithText("Undo").performClick()
+        rule.onNodeWithTag("screen-Inbox").performScrollToIndex(0)
+        awaitShownTag("task-${ids[0]}")
+        rule.onNodeWithTag("task-${ids[0]}").assertIsDisplayed()
+    }
+
+    private fun awaitGoneTag(tag: String) = rule.waitUntil(timeoutMillis = 10_000) {
+        rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isEmpty()
+    }
+
+    private fun awaitShownTag(tag: String) = rule.waitUntil(timeoutMillis = 10_000) {
+        rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
     }
 
     /** What the repository does when a row is completed: stamp it, then stop emitting it. */
