@@ -28,7 +28,8 @@ import cz.olda.tasks.data.UpcomingDay
 import cz.olda.tasks.ui.components.EmptyStateText
 import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.ui.components.TaskListSection
-import cz.olda.tasks.ui.components.rememberCompletionUndo
+import cz.olda.tasks.ui.components.RowGestures
+import cz.olda.tasks.ui.components.rememberRowGestures
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
@@ -41,18 +42,16 @@ fun UpcomingScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val complete = rememberCompletionUndo(
-        onComplete = viewModel::complete,
-        onUndo = viewModel::undoCompletion,
-    )
+    val gestures = rememberRowGestures(viewModel)
     SyncRefreshBox {
         UpcomingContent(
             days = state.days,
             hideRepeats = state.hideRepeats,
             onHideRepeats = viewModel::setHideRepeats,
-            onToggleDone = complete,
+            onToggleDone = gestures.complete,
             onOpenTask = onOpenTask,
             modifier = modifier,
+            gestures = gestures,
         )
     }
 }
@@ -66,6 +65,7 @@ fun UpcomingContent(
     hideRepeats: Boolean = false,
     onHideRepeats: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
+    gestures: RowGestures? = null,
 ) {
     val formatter = DateTimeFormatter.ofLocalizedDate(FormatStyle.FULL).withLocale(Locale.getDefault())
     // Which days have been peeked at, for this visit only: the screen's own state, not a setting.
@@ -92,6 +92,7 @@ fun UpcomingContent(
                     onToggleDone = onToggleDone,
                     onClick = onOpenTask,
                     headerModifier = Modifier.testTag("upcoming-day-${day.date}"),
+                    gestures = gestures,
                 )
                 // A section with no rows draws no title, so a day whose every task is a hidden
                 // repeat would show a bare "1 repeat hidden" with no date on it — and two such

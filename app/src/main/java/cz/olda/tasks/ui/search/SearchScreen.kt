@@ -35,7 +35,7 @@ import cz.olda.tasks.R
 import cz.olda.tasks.ui.AppIcons
 import cz.olda.tasks.ui.components.EmptyStateText
 import cz.olda.tasks.ui.components.TaskListSection
-import cz.olda.tasks.ui.components.rememberCompletionUndo
+import cz.olda.tasks.ui.components.rememberRowGestures
 
 /** A search field and the open tasks whose title or notes match it. */
 @Composable
@@ -46,10 +46,7 @@ fun SearchScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val complete = rememberCompletionUndo(
-        onComplete = viewModel::complete,
-        onUndo = viewModel::undoCompletion,
-    )
+    val gestures = rememberRowGestures(viewModel)
     // The field keeps its own text so typing never waits on the database; the ViewModel follows it.
     var text by rememberSaveable { mutableStateOf(state.query) }
     val focus = remember { FocusRequester() }
@@ -99,7 +96,14 @@ fun SearchScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            TaskListSection(null, state.results, complete, onOpenTask, showDate = true)
+            TaskListSection(
+                null,
+                state.results,
+                gestures.complete,
+                onOpenTask,
+                showDate = true,
+                gestures = gestures,
+            )
             // Only once the results for what is typed have arrived, so it never flashes mid-typing.
             if (text.isNotBlank() && state.query == text && state.results.isEmpty()) {
                 EmptyStateText(

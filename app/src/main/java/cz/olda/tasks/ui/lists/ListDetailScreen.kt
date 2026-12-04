@@ -40,7 +40,7 @@ import cz.olda.tasks.ui.components.ConfirmDeleteDialog
 import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.ui.AppIcons
 import cz.olda.tasks.ui.components.TaskListSection
-import cz.olda.tasks.ui.components.rememberCompletionUndo
+import cz.olda.tasks.ui.components.rememberRowGestures
 
 /** One list: its loose tasks first, then each heading with the tasks filed under it. */
 @Composable
@@ -51,10 +51,8 @@ fun ListDetailScreen(
     modifier: Modifier = Modifier,
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val complete = rememberCompletionUndo(
-        onComplete = viewModel::complete,
-        onUndo = viewModel::undoCompletion,
-    )
+    val gestures = rememberRowGestures(viewModel)
+    val complete = gestures.complete
     var addingHeading by rememberSaveable { mutableStateOf(false) }
     var deletingHeadingId by rememberSaveable { mutableStateOf<Long?>(null) }
     var renamingHeadingId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -99,7 +97,15 @@ fun ListDetailScreen(
                     .padding(top = 4.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                TaskListSection(null, state.unheaded, complete, onOpenTask, showDate = true, showList = false)
+                TaskListSection(
+                    null,
+                    state.unheaded,
+                    complete,
+                    onOpenTask,
+                    showDate = true,
+                    showList = false,
+                    gestures = gestures,
+                )
                 state.sections.forEach { section ->
                     val heading = section.heading
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -125,7 +131,15 @@ fun ListDetailScreen(
                                 modifier = Modifier.testTag("heading-delete-${heading.id}"),
                             ) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
                         }
-                        TaskListSection(null, section.tasks, complete, onOpenTask, showDate = true, showList = false)
+                        TaskListSection(
+                            null,
+                            section.tasks,
+                            complete,
+                            onOpenTask,
+                            showDate = true,
+                            showList = false,
+                            gestures = gestures,
+                        )
                     }
                 }
                 if (state.unheaded.isEmpty() && state.sections.all { it.tasks.isEmpty() }) {

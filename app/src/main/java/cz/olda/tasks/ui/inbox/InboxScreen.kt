@@ -20,7 +20,8 @@ import cz.olda.tasks.ui.components.SyncRefreshBox
 import cz.olda.tasks.ui.components.EmptyStateText
 import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.ui.components.TaskListSection
-import cz.olda.tasks.ui.components.rememberCompletionUndo
+import cz.olda.tasks.ui.components.RowGestures
+import cz.olda.tasks.ui.components.rememberRowGestures
 
 /** The tasks that have not been filed into a list yet. */
 @Composable
@@ -30,12 +31,15 @@ fun InboxScreen(
     modifier: Modifier = Modifier,
 ) {
     val tasks by viewModel.state.collectAsStateWithLifecycle()
-    val complete = rememberCompletionUndo(
-        onComplete = viewModel::complete,
-        onUndo = viewModel::undoCompletion,
-    )
+    val gestures = rememberRowGestures(viewModel)
     SyncRefreshBox {
-        InboxContent(tasks = tasks, onToggleDone = complete, onOpenTask = onOpenTask, modifier = modifier)
+        InboxContent(
+            tasks = tasks,
+            onToggleDone = gestures.complete,
+            onOpenTask = onOpenTask,
+            modifier = modifier,
+            gestures = gestures,
+        )
     }
 }
 
@@ -46,6 +50,7 @@ fun InboxContent(
     onToggleDone: (Long) -> Unit,
     onOpenTask: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    gestures: RowGestures? = null,
 ) {
     Column(
         modifier = modifier
@@ -58,7 +63,15 @@ fun InboxContent(
             modifier = Modifier.padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 12.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            TaskListSection(null, tasks.orEmpty(), onToggleDone, onOpenTask, showDate = true, showList = false)
+            TaskListSection(
+                null,
+                tasks.orEmpty(),
+                onToggleDone,
+                onOpenTask,
+                showDate = true,
+                showList = false,
+                gestures = gestures,
+            )
             if (tasks != null && tasks.isEmpty()) {
                 EmptyStateText(
                     text = stringResource(R.string.inbox_empty),

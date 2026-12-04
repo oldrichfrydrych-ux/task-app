@@ -4,16 +4,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.olda.tasks.data.DaySections
 import cz.olda.tasks.data.SettingsRepository
-import cz.olda.tasks.data.day.busySpans
-import cz.olda.tasks.data.day.DayLayout
-import cz.olda.tasks.data.day.PlacedBlock
-import cz.olda.tasks.data.day.dayWindow
-import cz.olda.tasks.data.day.layOutDay
-import cz.olda.tasks.data.day.timedTasks
-import cz.olda.tasks.data.day.freeMinutes
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.data.TaskWhen
 import cz.olda.tasks.data.TaskWithList
+import cz.olda.tasks.data.day.DayLayout
+import cz.olda.tasks.data.day.PlacedBlock
+import cz.olda.tasks.data.day.busySpans
+import cz.olda.tasks.data.day.dayWindow
+import cz.olda.tasks.data.day.freeMinutes
+import cz.olda.tasks.data.day.layOutDay
+import cz.olda.tasks.data.day.timedTasks
+import cz.olda.tasks.ui.components.TaskRowActions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
@@ -110,7 +111,7 @@ class TodayViewModel(
     private val repository: TaskRepository,
     private val clock: Clock,
     private val settings: SettingsRepository,
-) : ViewModel() {
+) : ViewModel(), TaskRowActions {
 
     private val hideRepeats = settings.observeBoolean(SettingsRepository.HIDE_REPEATS, default = false)
 
@@ -209,17 +210,17 @@ class TodayViewModel(
     }.await()
 
     /** The undo behind both. */
-    fun putBack(id: Long, previous: TaskWhen) {
+    override fun putBack(id: Long, previous: TaskWhen) {
         viewModelScope.launch { repository.putBack(id, previous) }
     }
 
     /** Completes the task. Screens call it through rememberCompletionUndo, never directly. */
-    fun complete(id: Long) {
+    override fun complete(id: Long) {
         viewModelScope.launch { repository.setDone(id, true) }
     }
 
     /** Reverses [complete], subtasks included. */
-    fun undoCompletion(id: Long) {
+    override fun undoCompletion(id: Long) {
         viewModelScope.launch { repository.undoCompletion(id) }
     }
 
@@ -243,5 +244,19 @@ class TodayViewModel(
             weekStart = today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
             isLoaded = false,
         )
+    }
+
+    /** Moves the task to another day, slipping a repeat rather than moving its series. */
+    override suspend fun moveDay(id: Long, date: LocalDate): TaskWhen? =
+        viewModelScope.async { repository.moveDay(id, date) }.await()
+
+    /** The gesture's delete. Soft, and one tap from coming back - which is why it does not ask. */
+    override fun delete(id: Long) {
+        viewModelScope.launch { repository.softDelete(id) }
+    }
+
+    /** Reverses [delete]. */
+    override fun restore(id: Long) {
+        viewModelScope.launch { repository.restore(id) }
     }
 }

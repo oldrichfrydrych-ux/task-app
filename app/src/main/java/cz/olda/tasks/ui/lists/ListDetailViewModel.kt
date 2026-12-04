@@ -4,15 +4,20 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import cz.olda.tasks.data.ListRepository
 import cz.olda.tasks.data.TaskRepository
+import cz.olda.tasks.data.TaskWhen
 import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.entity.HeadingEntity
 import cz.olda.tasks.data.entity.ListEntity
+import cz.olda.tasks.ui.components.TaskRowActions
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 /** One heading and the open tasks filed under it; [tasks] may be empty. */
 data class HeadingSection(val heading: HeadingEntity, val tasks: List<TaskWithList>)
@@ -29,7 +34,7 @@ class ListDetailViewModel(
     private val listId: Long,
     private val listRepository: ListRepository,
     private val taskRepository: TaskRepository,
-) : ViewModel() {
+) : ViewModel(), TaskRowActions {
 
     val state: StateFlow<ListDetailState> = combine(
         listRepository.observeLists().map { all -> all.firstOrNull { it.id == listId } },
@@ -62,12 +67,31 @@ class ListDetailViewModel(
     }
 
     /** Completes the task. Screens call it through rememberCompletionUndo, never directly. */
-    fun complete(id: Long) {
+    override fun complete(id: Long) {
         viewModelScope.launch { taskRepository.setDone(id, true) }
     }
 
     /** Reverses [complete], subtasks included. */
-    fun undoCompletion(id: Long) {
+    override fun undoCompletion(id: Long) {
         viewModelScope.launch { taskRepository.undoCompletion(id) }
+    }
+
+    /** Moves the task to another day, slipping a repeat rather than moving its series. */
+    override suspend fun moveDay(id: Long, date: LocalDate): TaskWhen? =
+        viewModelScope.async { taskRepository.moveDay(id, date) }.await()
+
+    /** The undo behind a day move: day, hour and length together. */
+    override fun putBack(id: Long, previous: TaskWhen) {
+        viewModelScope.launch { taskRepository.putBack(id, previous) }
+    }
+
+    /** The gesture's delete. Soft, and one tap from coming back - which is why it does not ask. */
+    override fun delete(id: Long) {
+        viewModelScope.launch { taskRepository.softDelete(id) }
+    }
+
+    /** Reverses [delete]. */
+    override fun restore(id: Long) {
+        viewModelScope.launch { taskRepository.restore(id) }
     }
 }

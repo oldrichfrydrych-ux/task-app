@@ -21,13 +21,27 @@ import cz.olda.tasks.ui.sound.confirmFeedback
 import kotlinx.coroutines.launch
 
 /**
- * The id of the task completed most recently, so a list can tell a completion apart from the
- * many other reasons a row leaves it - a search re-querying on every keystroke, the week strip
- * swapping the day, a task re-filed on its detail screen. Only a completion folds; everything
- * else simply goes.
+ * A departure the app caused on purpose: which task, and whether what happened to it was a
+ * completion.
+ *
+ * [asDone] is not decoration. A row folding after a tick is drawn filled and struck through,
+ * because that is what happened to it; a row folding after *Zítra* or *Smazat* has not been
+ * completed, and striking it through on the way out would tell Olda something untrue about a
+ * task that is still waiting for him.
+ */
+data class Departure(val id: Long, val asDone: Boolean)
+
+/**
+ * The task Olda's own hand acted on most recently - a tick, a swipe to *Hotovo*, a *Zítra*, a
+ * *Smazat* - so a list can tell that apart from the many other reasons a row leaves it: a search
+ * re-querying on every keystroke, the week strip swapping the day, a sync bringing a change down.
+ * Only a row he acted on folds; everything else simply goes.
+ *
+ * It holds one departure, not a set: two flicks faster than one fold is the section's problem, and
+ * the section already keeps its own map of what is on its way out.
  */
 interface CompletionTracker {
-    var justCompleted: Long?
+    var justActedOn: Departure?
 }
 
 /** The real one. Call it as a constructor: `CompletionTracker()`. */
@@ -35,7 +49,7 @@ interface CompletionTracker {
 fun CompletionTracker(): CompletionTracker = RememberingTracker()
 
 private class RememberingTracker : CompletionTracker {
-    override var justCompleted: Long? by mutableStateOf(null)
+    override var justActedOn: Departure? by mutableStateOf(null)
 }
 
 /**
@@ -45,7 +59,7 @@ private class RememberingTracker : CompletionTracker {
  * a row with the same small id could watch it fold for no reason it could see.
  */
 private object NoCompletions : CompletionTracker {
-    override var justCompleted: Long?
+    override var justActedOn: Departure?
         get() = null
         set(_) = Unit
 }
@@ -93,7 +107,7 @@ fun rememberCompletionUndo(
     return remember(host, tracker, sounds, haptics, confirm, scope, message, undoLabel) {
         { id: Long ->
             // Stamped before the write, so the list already knows why the row is about to go.
-            tracker.justCompleted = id
+            tracker.justActedOn = Departure(id, asDone = true)
             // Before the write as well, for two reasons: the design puts the sound on the ring
             // filling rather than on the row leaving, and the day still counts this task as open,
             // which is what tells Today whether this was the last of them.
@@ -108,7 +122,7 @@ fun rememberCompletionUndo(
                     duration = SnackbarDuration.Short,
                 )
                 if (result == SnackbarResult.ActionPerformed) {
-                    tracker.justCompleted = null
+                    tracker.justActedOn = null
                     sounds.play(Cue.Undo)
                     currentOnUndo(id)
                 }

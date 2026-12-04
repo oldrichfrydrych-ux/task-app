@@ -37,6 +37,7 @@ fun rememberDayMoveUndo(
     onPutBack: (Long, TaskWhen) -> Unit,
 ): (Long, LocalDate) -> Unit {
     val host = LocalSnackbarHostState.current
+    val tracker = LocalCompletionTracker.current
     val sounds = LocalSoundCue.current
     val scope = rememberCoroutineScope()
     val template = stringResource(R.string.task_moved_to_day)
@@ -47,10 +48,18 @@ fun rememberDayMoveUndo(
     val write by rememberUpdatedState(onMove)
     val putBack by rememberUpdatedState(onPutBack)
 
-    return remember(host, sounds, scope, template, undoLabel, locale) {
+    return remember(host, tracker, sounds, scope, template, undoLabel, locale) {
         { id: Long, date: LocalDate ->
             scope.launch {
-                val previous = write(id, date) ?: return@launch
+                // Stamped before the write, so a section the task is moving out of holds the row
+                // and folds it rather than letting it blink out from under the thumb. Not as done:
+                // a moved task is still waiting for him.
+                tracker.justActedOn = Departure(id, asDone = false)
+                val previous = write(id, date) ?: run {
+                    // Nothing moved, so nothing is leaving: take the stamp back.
+                    if (tracker.justActedOn?.id == id) tracker.justActedOn = null
+                    return@launch
+                }
                 host.currentSnackbarData?.dismiss()
                 val result = host.showSnackbar(
                     // The same day formatter the rows and the sheet use, so one move is named the
@@ -60,6 +69,7 @@ fun rememberDayMoveUndo(
                     duration = SnackbarDuration.Short,
                 )
                 if (result == SnackbarResult.ActionPerformed) {
+                    if (tracker.justActedOn?.id == id) tracker.justActedOn = null
                     sounds.play(Cue.Undo)
                     putBack(id, previous)
                 }

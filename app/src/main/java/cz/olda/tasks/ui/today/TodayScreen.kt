@@ -54,7 +54,8 @@ import cz.olda.tasks.ui.components.RailCentre
 import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.ui.components.TaskListSection
 import cz.olda.tasks.ui.components.formatDueDay
-import cz.olda.tasks.ui.components.rememberCompletionUndo
+import cz.olda.tasks.ui.components.RowGestures
+import cz.olda.tasks.ui.components.rememberRowGestures
 import cz.olda.tasks.ui.sound.Cue
 import cz.olda.tasks.ui.sound.DropFeedback
 import cz.olda.tasks.ui.sound.LocalSoundCue
@@ -86,9 +87,8 @@ fun TodayScreen(
     now: LocalTime = LocalTime.now(),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val complete = rememberCompletionUndo(
-        onComplete = viewModel::complete,
-        onUndo = viewModel::undoCompletion,
+    val gestures = rememberRowGestures(
+        actions = viewModel,
         // Today is the only screen that knows what the day still holds, so it is the only one that
         // can ask for Den splněn. The sections are read before the write, so the ticked task is
         // still among them.
@@ -100,6 +100,7 @@ fun TodayScreen(
             )
         },
     )
+    val complete = gestures.complete
     // One drag holder for the whole Day view, and the undo that makes a mis-drop survivable: the
     // grid is the only screen here where a slip of the thumb rewrites data.
     val drag = rememberDayDragState()
@@ -130,6 +131,7 @@ fun TodayScreen(
             state = state,
             onToggleDone = complete,
             onOpenTask = onOpenTask,
+            gestures = gestures,
             onPickDay = viewModel::showDay,
             onBackToToday = viewModel::showToday,
             onHideRepeats = viewModel::setHideRepeats,
@@ -161,6 +163,7 @@ fun TodayContent(
     onDrop: (Long, Int) -> Unit = { _, _ -> },
     onResize: ((Long, Int) -> Unit)? = null,
     drag: DayDragState? = null,
+    gestures: RowGestures? = null,
     modifier: Modifier = Modifier,
     now: LocalTime = LocalTime.now(),
 ) {
@@ -287,6 +290,7 @@ fun TodayContent(
                         tasks = sections.overdue,
                         onOpenTask = onOpenTask,
                         onToggleDone = onToggleDone,
+                        gestures = gestures,
                     )
                 }
                 DayGrid(
@@ -335,11 +339,11 @@ fun TodayContent(
                     )
                 }
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TaskListSection(stringResource(R.string.section_overdue), sections.overdue, onToggleDone, onOpenTask)
-                    TaskListSection(null, beforeNow, onToggleDone, onOpenTask)
+                    TaskListSection(stringResource(R.string.section_overdue), sections.overdue, onToggleDone, onOpenTask, gestures = gestures)
+                    TaskListSection(null, beforeNow, onToggleDone, onOpenTask, gestures = gestures)
                     if (showNow) NowRow(nowMinute)
-                    TaskListSection(null, afterNow, onToggleDone, onOpenTask)
-                    TaskListSection(stringResource(R.string.section_anytime), sections.anytime, onToggleDone, onOpenTask)
+                    TaskListSection(null, afterNow, onToggleDone, onOpenTask, gestures = gestures)
+                    TaskListSection(stringResource(R.string.section_anytime), sections.anytime, onToggleDone, onOpenTask, gestures = gestures)
                 }
             }
         }

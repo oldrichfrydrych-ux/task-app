@@ -20,6 +20,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import cz.olda.tasks.R
@@ -200,6 +202,23 @@ class DayFurnitureTest {
         val banner = rule.onNodeWithTag("grid-overdue").getUnclippedBoundsInRoot()
         val grid = rule.onNodeWithTag("day-grid").getUnclippedBoundsInRoot()
         assertTrue("$banner is above $grid", banner.bottom <= grid.top)
+    }
+
+    /**
+     * The strip is the only other place in the app that draws a task row, so it carries the
+     * gesture too. Swiped right with the default mapping, the task is completed and the row goes.
+     */
+    @Test fun aRowInTheOverdueStripSwipesToo() {
+        val id = runBlocking { repo.add("Zaplatit nájem", work, today.minusDays(1), null, 4) }
+        showDayView()
+        rule.onNodeWithTag("grid-overdue").assertIsDisplayed()
+
+        rule.onNodeWithTag("task-$id").performTouchInput { swipeRight() }
+
+        rule.waitUntil(timeoutMillis = 10_000) {
+            runBlocking { repo.getTask(id)?.done } == true
+        }
+        assertTrue("the swipe has to complete the task", runBlocking { repo.getTask(id)!!.done })
     }
 
     @Test fun overdueIsAbsentOnADayThatIsNotToday() {

@@ -35,8 +35,11 @@ import kotlinx.coroutines.delay
  */
 private const val HoldMillis = 120L
 
-/** A row held past its data so it can fold, and where in the list it was when it left. */
-private class Folding(val item: TaskWithList, val index: Int)
+/**
+ * A row held past its data so it can fold: where in the list it was when it left, and whether
+ * what took it away was a completion - which is what decides if it folds struck through.
+ */
+private class Folding(val item: TaskWithList, val index: Int, val asDone: Boolean = false)
 
 /** What this section has seen, outside snapshot state so writing it costs no recomposition. */
 private class RowMemory {
@@ -58,12 +61,12 @@ private class RowMemory {
  * same list, such as the Inbox.
  * Renders nothing at all when there is nothing to show.
  *
- * A completed row does not simply vanish. Completing writes to the repository, which re-emits
- * this list without that row, so the row has to outlive its own data to animate at all: the
- * section keeps drawing it, as done, until it has folded away. Only completions are held -
- * rows leave for many other reasons, and folding a search result on every keystroke would be
- * absurd - which is what [LocalCompletionTracker] is for. The header is held too, so it cannot
- * disappear out from over a row that is still folding.
+ * A row Olda acted on does not simply vanish. Ticking it, or swiping it to *Hotovo* or *Smazat*,
+ * writes to the repository, which re-emits this list without that row - so the row has to outlive
+ * its own data to animate at all: the section keeps drawing it, as done, until it has folded away.
+ * Only rows he acted on are held - rows leave for many other reasons, and folding a search result
+ * on every keystroke would be absurd - which is what [LocalCompletionTracker] is for. The header
+ * is held too, so it cannot disappear out from over a row that is still folding.
  */
 @Composable
 fun TaskListSection(
@@ -75,6 +78,7 @@ fun TaskListSection(
     headerModifier: Modifier = Modifier,
     showDate: Boolean = false,
     showList: Boolean = true,
+    gestures: RowGestures? = null,
 ) {
     val animate = LocalAnimationsEnabled.current
     val tracker = LocalCompletionTracker.current
@@ -83,10 +87,12 @@ fun TaskListSection(
 
     remember(items) {
         val present = items.mapTo(mutableSetOf()) { it.task.id }
-        val completed = tracker.justCompleted
-        if (animate && completed != null && completed !in present) {
-            val wasAt = memory.last.indexOfFirst { it.task.id == completed }
-            if (wasAt >= 0) folding[completed] = Folding(memory.last[wasAt], wasAt)
+        val actedOn = tracker.justActedOn
+        if (animate && actedOn != null && actedOn.id !in present) {
+            val wasAt = memory.last.indexOfFirst { it.task.id == actedOn.id }
+            if (wasAt >= 0) {
+                folding[actedOn.id] = Folding(memory.last[wasAt], wasAt, actedOn.asDone)
+            }
         }
         // A row that came back - undo - is no longer folding.
         folding.keys.filter { it in present }.forEach { folding.remove(it) }
@@ -148,12 +154,13 @@ fun TaskListSection(
                     timeColumn = timeColumn,
                     onToggleDone = { if (!isFolding) onToggleDone(id) },
                     onClick = { if (!isFolding) onClick(id) },
+                    asDone = row.asDone,
+                    gestures = gestures,
                     onGone = {
                         folding.remove(id)
-                        // Stop remembering the completion once its row has gone, or the same
-                        // task restored and later re-filed would fold on a departure that is
-                        // not a completion.
-                        if (tracker.justCompleted == id) tracker.justCompleted = null
+                        // Stop remembering the gesture once its row has gone, or the same task
+                        // restored and later re-filed would fold on a departure nobody asked for.
+                        if (tracker.justActedOn?.id == id) tracker.justActedOn = null
                     },
                 )
             }
@@ -169,6 +176,8 @@ private fun FoldingRow(
     showDate: Boolean,
     showList: Boolean,
     timeColumn: Dp?,
+    asDone: Boolean,
+    gestures: RowGestures?,
     onToggleDone: () -> Unit,
     onClick: () -> Unit,
     onGone: () -> Unit,
@@ -194,14 +203,27 @@ private fun FoldingRow(
         enter = expandVertically(AppMotion.spatial()) + fadeIn(AppMotion.effects()),
         exit = shrinkVertically(AppMotion.fastEffects()) + fadeOut(AppMotion.fastEffects()),
     ) {
-        TaskRow(
-            item = item,
-            onToggleDone = onToggleDone,
-            onClick = onClick,
-            showDate = showDate,
-            showList = showList,
-            timeColumn = timeColumn,
-            showAsDone = folding,
-        )
+        val row: @Composable () -> Unit = {
+            TaskRow(
+                item = item,
+                onToggleDone = onToggleDone,
+                onClick = onClick,
+                showDate = showDate,
+                showList = showList,
+                timeColumn = timeColumn,
+                // Folding is not the same as completed: a row on its way out after *Zítra* keeps
+                // its own look, because it is still a task waiting for him.
+                showAsDone = folding && asDone,
+                onLongClick = gestures?.let { g -> { g.onLongPress(item) } },
+            )
+        }
+        if (gestures != null) {
+            // Inside the fold, not around it, and kept for the fold as well as before it: a row
+            // the swipe has already carried off the edge must not spring back into place to
+            // collapse. What Olda sees close is the gap it left.
+            SwipeActionBox(onAction = { if (!folding) gestures.onSwipe(item, it) }) { row() }
+        } else {
+            row()
+        }
     }
 }

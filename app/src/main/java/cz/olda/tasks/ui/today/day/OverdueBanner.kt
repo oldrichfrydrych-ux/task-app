@@ -13,6 +13,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.data.TaskWithList
+import cz.olda.tasks.ui.components.RowGestures
+import cz.olda.tasks.ui.components.SwipeActionBox
 import cz.olda.tasks.ui.components.TaskRow
 
 /**
@@ -29,6 +31,7 @@ fun OverdueBanner(
     onOpenTask: (Long) -> Unit,
     onToggleDone: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    gestures: RowGestures? = null,
 ) {
     if (tasks.isEmpty()) return
 
@@ -42,12 +45,23 @@ fun OverdueBanner(
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
         tasks.forEach { row ->
-            TaskRow(
-                item = row,
-                onToggleDone = { onToggleDone(row.task.id) },
-                onClick = { onOpenTask(row.task.id) },
-                showDate = true,
-            )
+            // The only other place in the app that draws a TaskRow, and so the only other place
+            // that has to grow the gesture. There is no fold here: the strip's own list simply
+            // shortens, which is what the design asks of it.
+            val taskRow: @Composable () -> Unit = {
+                TaskRow(
+                    item = row,
+                    onToggleDone = { onToggleDone(row.task.id) },
+                    onClick = { onOpenTask(row.task.id) },
+                    showDate = true,
+                    onLongClick = gestures?.let { g -> { g.onLongPress(row) } },
+                )
+            }
+            if (gestures != null) {
+                SwipeActionBox(onAction = { gestures.onSwipe(row, it) }) { taskRow() }
+            } else {
+                taskRow()
+            }
         }
     }
 }

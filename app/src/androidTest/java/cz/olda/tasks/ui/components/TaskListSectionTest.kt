@@ -1,6 +1,7 @@
 package cz.olda.tasks.ui.components
 
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -9,19 +10,25 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import cz.olda.tasks.data.TaskWhen
 import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.entity.TaskEntity
+import cz.olda.tasks.ui.LocalSnackbarHostState
 import cz.olda.tasks.ui.theme.AppTheme
 import cz.olda.tasks.ui.theme.LocalAnimationsEnabled
 import org.junit.After
@@ -30,6 +37,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.time.LocalDate
 
 /**
  * The fold a completed task leaves behind. Everything here drives the clock by hand and
@@ -66,7 +74,17 @@ class TaskListSectionTest {
     ) {
         /** What the repository does when a row is completed: stamp it, then stop emitting it. */
         fun complete(id: Long) {
-            tracker.justCompleted = id
+            tracker.justActedOn = Departure(id, asDone = true)
+            items.value = items.value.filterNot { it.task.id == id }
+        }
+
+        /**
+         * A gesture that takes the row away without completing it - *Zítra*, *Smazat*. It folds
+         * just the same, because Olda's own hand is why it is going; it just must not be drawn as
+         * done on the way out.
+         */
+        fun gesture(id: Long) {
+            tracker.justActedOn = Departure(id, asDone = false)
             items.value = items.value.filterNot { it.task.id == id }
         }
 
@@ -76,7 +94,7 @@ class TaskListSectionTest {
         }
 
         fun restore(item: TaskWithList) {
-            tracker.justCompleted = null
+            tracker.justActedOn = null
             items.value = items.value + item
         }
 
@@ -253,6 +271,23 @@ class TaskListSectionTest {
     }
 
     /**
+     * And a row that folds after *Zítra* or *Smazat* does not. It is leaving, not done, and
+     * striking it through on the way out would tell him something untrue about a task that is
+     * still waiting for him.
+     */
+    @Test
+    fun aRowFoldingAfterANonCompletingGestureIsNotShownAsDone() {
+        val section = show(listOf(task(1, "Zavolat na urad")))
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { section.gesture(1) }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+
+        rule.onNodeWithTag("task-1").assertIsDisplayed()
+        rule.onNodeWithTag("task-checkbox-1").assertIsOff()
+    }
+
+    /**
      * Review Focus 4. Rows leave a list constantly without being completed - a search
      * re-queries on every keystroke, the week strip swaps the whole day, a task gets
      * re-filed. Folding those would be wrong, and search would fold letter by letter.
@@ -335,5 +370,171 @@ class TaskListSectionTest {
         rule.mainClock.advanceTimeByFrame()
         rule.mainClock.advanceTimeByFrame()
         rule.onNodeWithTag("task-1").assertDoesNotExist()
+    }
+
+    /**
+     * The fold is not about completion any more: a row that leaves because a gesture acted on it
+     * folds, whichever gesture that was.
+     */
+    @Test
+    fun aRowThatLeftAfterAGestureFolds() {
+        val section = show(listOf(task(1, "Zavolat na urad")))
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { section.gesture(1) }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithTag("task-1").assertIsDisplayed()
+
+        rule.mainClock.advanceTimeBy(2000)
+        rule.onNodeWithTag("task-1").assertDoesNotExist()
+    }
+
+    /**
+     * [Review Focus 1] Two flicks in a row, faster than the first fold. The tracker holds one id
+     * at a time, so the second stamp replaces the first - and the section's own `folding` map is
+     * what has to remember the row already on its way out.
+     */
+    @Test
+    fun aGestureOnASecondRowWhileTheFirstFoldsFoldsBoth() {
+        val section = show(listOf(task(1, "Prvni"), task(2, "Druhy"), task(3, "Treti")))
+        rule.mainClock.autoAdvance = false
+
+        rule.runOnUiThread { section.gesture(1) }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnUiThread { section.gesture(2) }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+
+        rule.onNodeWithTag("task-1").assertIsDisplayed()
+        rule.onNodeWithTag("task-2").assertIsDisplayed()
+
+        rule.mainClock.advanceTimeBy(2000)
+        rule.onNodeWithTag("task-1").assertDoesNotExist()
+        rule.onNodeWithTag("task-2").assertDoesNotExist()
+        rule.onNodeWithTag("task-3").assertIsDisplayed()
+    }
+
+    /**
+     * What a ViewModel is asked for, with nothing behind it. The section's own job ends at
+     * "the gesture reached the actions"; what the repository then does is TaskRepositoryTest's.
+     */
+    private class FakeActions : TaskRowActions {
+        val completed = mutableListOf<Long>()
+        val deleted = mutableListOf<Long>()
+        val moved = mutableListOf<Pair<Long, LocalDate>>()
+
+        override fun complete(id: Long) { completed += id }
+        override fun undoCompletion(id: Long) = Unit
+        override suspend fun moveDay(id: Long, date: LocalDate): TaskWhen? {
+            moved += id to date
+            return TaskWhen(dueDate = null, dueMinute = null, durationMinutes = null, seriesAnchor = null)
+        }
+        override fun putBack(id: Long, previous: TaskWhen) = Unit
+        override fun delete(id: Long) { deleted += id }
+        override fun restore(id: Long) = Unit
+    }
+
+    /** A section whose rows carry the gestures, with a snackbar host the test can read. */
+    private fun showWithGestures(
+        initial: List<TaskWithList>,
+        mapping: SwipeMapping = SwipeMapping.Default,
+    ): Triple<Section, FakeActions, SnackbarHostState> {
+        val section = Section(mutableStateOf(initial), CompletionTracker())
+        val actions = FakeActions()
+        val host = SnackbarHostState()
+        rule.setContent {
+            CompositionLocalProvider(
+                LocalCompletionTracker provides section.tracker,
+                LocalSnackbarHostState provides host,
+                LocalSwipeMapping provides mapping,
+            ) {
+                AppTheme {
+                    val gestures = rememberRowGestures(actions)
+                    TaskListSection(
+                        title = header,
+                        items = section.items.value,
+                        onToggleDone = gestures.complete,
+                        onClick = {},
+                        modifier = Modifier.width(400.dp),
+                        gestures = gestures,
+                    )
+                }
+            }
+        }
+        return Triple(section, actions, host)
+    }
+
+    /** The swipe goes through the same "completed, with undo" the ring does - one path, not two. */
+    @Test
+    fun aSwipeOnARowCompletesItThroughTheCompletionUndo() {
+        val (section, actions, host) = showWithGestures(listOf(task(1, "Zavolat na urad")))
+
+        rule.onNodeWithTag("task-1").performTouchInput { swipeRight() }
+        rule.waitForIdle()
+
+        assertEquals(listOf(1L), actions.completed)
+        assertEquals("the section has to know why the row is going", 1L, section.tracker.justActedOn?.id)
+        assertEquals(true, section.tracker.justActedOn?.asDone)
+        rule.waitUntil(2_000) { host.currentSnackbarData != null }
+        assertEquals("Undo has to be offered", true, host.currentSnackbarData?.visuals?.actionLabel != null)
+    }
+
+    /** Delete does not stop to ask; the snackbar is what makes that safe. */
+    @Test
+    fun aSwipeSetToDeleteRemovesTheRowAndOffersUndo() {
+        val (section, actions, host) = showWithGestures(
+            listOf(task(1, "Zavolat na urad")),
+            mapping = SwipeMapping(right = SwipeAction.Delete, left = SwipeAction.None),
+        )
+
+        rule.onNodeWithTag("task-1").performTouchInput { swipeRight() }
+        rule.waitForIdle()
+
+        assertEquals(listOf(1L), actions.deleted)
+        // Leaving, but not completed: the row must not be struck through on its way out.
+        assertEquals(1L, section.tracker.justActedOn?.id)
+        assertEquals(false, section.tracker.justActedOn?.asDone)
+        rule.waitUntil(2_000) { host.currentSnackbarData != null }
+        assertEquals(true, host.currentSnackbarData?.visuals?.actionLabel != null)
+    }
+
+    /** *Zítra* writes the day itself, with no sheet in the way. */
+    @Test
+    fun aSwipeSetToTomorrowMovesTheRowToTomorrow() {
+        val (_, actions, _) = showWithGestures(
+            listOf(task(1, "Zavolat na urad")),
+            mapping = SwipeMapping(right = SwipeAction.Tomorrow, left = SwipeAction.None),
+        )
+
+        rule.onNodeWithTag("task-1").performTouchInput { swipeRight() }
+        rule.waitForIdle()
+
+        assertEquals(listOf(1L to LocalDate.now().plusDays(1)), actions.moved)
+    }
+
+    /** A long press opens the sheet with all four actions on it. */
+    @Test
+    fun aLongPressOnARowOpensTheActionSheet() {
+        showWithGestures(listOf(task(1, "Zavolat na urad")))
+
+        rule.onNodeWithTag("task-1").performTouchInput { longClick() }
+        rule.waitForIdle()
+
+        rule.onNodeWithTag("row-action-done").assertIsDisplayed()
+        rule.onNodeWithTag("row-action-delete").assertIsDisplayed()
+    }
+
+    /** [Review Focus 4] With animations off a gesture's row goes at once, and nothing hangs on. */
+    @Test
+    fun withAnimationsOffAGesturesRowLeavesAtOnce() {
+        val section = show(listOf(task(1, "Prvni"), task(2, "Druhy")), animate = false)
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { section.gesture(1) }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+
+        rule.onNodeWithTag("task-1").assertDoesNotExist()
+        rule.onNodeWithTag("task-2").assertIsDisplayed()
     }
 }
