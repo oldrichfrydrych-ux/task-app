@@ -9,8 +9,10 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -19,8 +21,11 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import cz.olda.tasks.R
@@ -30,6 +35,7 @@ import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.ui.LocalSnackbarHostState
+import cz.olda.tasks.ui.inbox.InboxContent
 import cz.olda.tasks.ui.inbox.InboxScreen
 import cz.olda.tasks.ui.inbox.InboxViewModel
 import cz.olda.tasks.ui.theme.AppTheme
@@ -104,6 +110,67 @@ class LazyListTest {
 
         rule.mainClock.advanceTimeBy(2000)
         rule.onNodeWithTag("task-1").assertDoesNotExist()
+    }
+
+    /**
+     * The fold's clock, from the other side. A row Olda ticked is held so it can fold; in a lazy
+     * list he can scroll it out of sight while it is folding, and the item - with any timer inside
+     * it - is disposed. If nothing above the items is counting, the row is held for ever and comes
+     * back struck through every time he scrolls past it.
+     */
+    @Test fun aRowTickedAndScrolledAwayDoesNotComeBack() {
+        val section = showSection((1L..60L).map { task(it, "Task $it") })
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { section.complete(1) }
+        rule.mainClock.advanceTimeByFrame()
+
+        // Away while it is still folding, so its item - and anything inside it - is disposed
+        // halfway through. The whole fold then runs its course with nothing on screen.
+        rule.onNodeWithTag("lazy-list").performScrollToIndex(50)
+        rule.mainClock.advanceTimeBy(1500)
+        rule.onNodeWithTag("task-2").assertDoesNotExist()
+
+        // Back at the top, the row he ticked is simply gone. With the clock inside the row this is
+        // where it reappeared, struck through, to fold a second time in front of him.
+        rule.onNodeWithTag("lazy-list").performScrollToIndex(0)
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithTag("task-1").assertDoesNotExist()
+        rule.onNodeWithTag("task-2").assertIsDisplayed()
+    }
+
+    /**
+     * Review Focus 4: each held row owns its clock, so two of them overlapping both finish. The
+     * known limitation stands - two gestures inside one frame hold only the second, because the
+     * tracker has one slot - so these are a frame apart, which is as close as two thumbs get.
+     */
+    @Test fun twoHeldRowsEachFoldOnTheirOwnClock() {
+        val section = showSection((1L..3L).map { task(it, "Task $it") })
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { section.complete(1) }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnUiThread { section.complete(2) }
+        rule.mainClock.advanceTimeBy(3000)
+
+        rule.onNodeWithTag("task-1").assertDoesNotExist()
+        rule.onNodeWithTag("task-2").assertDoesNotExist()
+        rule.onNodeWithTag("task-3").assertIsDisplayed()
+    }
+
+    /**
+     * Review Focus 3: `rememberLazyListState` is saveable and restores by item *index*. After
+     * process death the list behind it may be shorter - tasks done on another device, a sync, a
+     * list emptied - and an index past the end must leave him at the end of what is left rather
+     * than on a blank screen or a crash.
+     */
+    @Test fun aRestoredScrollIndexPastTheEndIsHarmless() {
+        val restorer = StateRestorationTester(rule)
+        var tasks by mutableStateOf((0 until 60).map { task(it.toLong(), "Task $it") })
+        restorer.setContent { AppTheme { InboxContent(tasks, {}, {}) } }
+        rule.onNodeWithTag("screen-Inbox").performScrollToIndex(55)
+        tasks = (0 until 5).map { task(it.toLong(), "Task $it") }
+        restorer.emulateSavedInstanceStateRestore()
+        rule.onNodeWithTag("screen-Inbox").assertIsDisplayed()
+        rule.onNodeWithText("Task 4").assertIsDisplayed()
     }
 
     /** What the repository does when a row is completed: stamp it, then stop emitting it. */

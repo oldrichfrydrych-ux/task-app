@@ -67,6 +67,7 @@ fun OverdueBanner(
                 FoldingRow(
                     item = row.item,
                     folding = row.leaving,
+                    collapsing = folding.collapsing(row),
                     entering = folding.entering(row),
                     showDate = true,
                     showList = true,

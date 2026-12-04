@@ -62,6 +62,7 @@ fun TaskListSection(
                 FoldingRow(
                     item = row.item,
                     folding = row.leaving,
+                    collapsing = folding.collapsing(row),
                     entering = folding.entering(row),
                     showDate = showDate,
                     showList = showList,
@@ -136,6 +137,7 @@ internal fun LazyListScope.taskListSection(
         FoldingRow(
             item = row.item,
             folding = row.leaving,
+            collapsing = rows.collapsing(row),
             entering = rows.entering(row),
             showDate = showDate,
             showList = showList,

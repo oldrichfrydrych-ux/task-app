@@ -7,7 +7,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -22,6 +24,19 @@ import kotlinx.coroutines.delay
  * Short enough not to delay anything, long enough to read as "done" rather than as "gone".
  */
 internal const val HoldMillis = 120L
+
+/**
+ * How long after the hold a held row is dropped even if no item is on screen to say it folded.
+ *
+ * A row normally reports its own end: the fold finishes, `onGone` fires, the row is forgotten. In a
+ * lazy list it may not be there to report anything - scrolled out of sight, its item disposed
+ * mid-fold - and a row nobody drops is a row that comes back struck through the next time Olda
+ * scrolls past. So the holder waits this long after the hold and drops it anyway.
+ *
+ * It is a backstop, not the fold's clock: [FoldClockTest] pins it longer than the fold itself, so
+ * it never snatches a row away while it is still collapsing on screen.
+ */
+internal const val FoldCeilingMillis = 400L
 
 /**
  * A row held past its data so it can fold: where in the list it was when it left, and whether
@@ -59,6 +74,7 @@ internal class FoldingRows(
     val rows: List<Folding>,
     private val firstLoad: Set<Long>,
     private val held: MutableMap<Long, Folding>,
+    private val collapsingIds: MutableMap<Long, Boolean>,
     private val tracker: CompletionTracker,
     private val animate: Boolean,
 ) {
@@ -68,8 +84,12 @@ internal class FoldingRows(
     fun entering(row: Folding): Boolean =
         animate && !row.leaving && row.item.task.id !in firstLoad
 
+    /** True once the hold has elapsed: this row should be collapsing now, on screen or not. */
+    fun collapsing(row: Folding): Boolean = collapsingIds[row.item.task.id] == true
+
     fun gone(id: Long) {
         held.remove(id)
+        collapsingIds.remove(id)
         // Stop remembering the gesture once its row has gone, or the same task restored and
         // later re-filed would fold on a departure nobody asked for.
         if (tracker.justActedOn?.id == id) tracker.justActedOn = null
@@ -87,6 +107,7 @@ internal fun rememberFoldingRows(items: List<TaskWithList>): FoldingRows {
     val animate = LocalAnimationsEnabled.current
     val tracker = LocalCompletionTracker.current
     val held = remember { mutableStateMapOf<Long, Folding>() }
+    val collapsing = remember { mutableStateMapOf<Long, Boolean>() }
     val memory = remember { RowMemory() }
 
     remember(items) {
@@ -98,8 +119,11 @@ internal fun rememberFoldingRows(items: List<TaskWithList>): FoldingRows {
                 held[actedOn.id] = Folding(memory.last[wasAt], wasAt, actedOn.asDone)
             }
         }
-        // A row that came back - undo - is no longer folding.
-        held.keys.filter { it in present }.forEach { held.remove(it) }
+        // A row that came back - undo - is no longer folding, and is not collapsing either.
+        held.keys.filter { it in present }.forEach {
+            held.remove(it)
+            collapsing.remove(it)
+        }
         if (!memory.loaded && items.isNotEmpty()) {
             memory.loaded = true
             memory.firstLoad.addAll(present)
@@ -118,7 +142,29 @@ internal fun rememberFoldingRows(items: List<TaskWithList>): FoldingRows {
         }
     }
 
-    return FoldingRows(rows, memory.firstLoad, held, tracker, animate)
+    // The fold's clock lives here, above the items, and not in the row it belongs to. In a lazy
+    // list the folding row is an item like any other, so Olda scrolling past it disposes it - and a
+    // timer in a disposed composition never fires. The row would be left in `held` for good and
+    // would come back struck through every time he scrolled back to it.
+    //
+    // `key(id)` is what makes each held row its own clock: one `LaunchedEffect` per id, started
+    // when the row is held and cancelled when it is removed, whether by its own fold or by undo.
+    held.keys.sorted().forEach { id ->
+        key(id) {
+            LaunchedEffect(id) {
+                // Fill the circle and strike the title first; collapse once that has registered.
+                delay(HoldMillis)
+                collapsing[id] = true
+                // And if there is no row on screen to say the fold ended, end it here.
+                delay(FoldCeilingMillis)
+                held.remove(id)
+                collapsing.remove(id)
+                if (tracker.justActedOn?.id == id) tracker.justActedOn = null
+            }
+        }
+    }
+
+    return FoldingRows(rows, memory.firstLoad, held, collapsing, tracker, animate)
 }
 
 /**
@@ -131,6 +177,7 @@ internal fun rememberFoldingRows(items: List<TaskWithList>): FoldingRows {
 internal fun FoldingRow(
     item: TaskWithList,
     folding: Boolean,
+    collapsing: Boolean,
     entering: Boolean,
     showDate: Boolean,
     showList: Boolean,
@@ -142,11 +189,13 @@ internal fun FoldingRow(
     onGone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val state = remember { MutableTransitionState(!entering) }
+    // Seeded from `collapsing`, not only from `entering`: a row whose hold has already elapsed
+    // while it was off screen must not arrive open and fold a second time. It arrives closed.
+    val state = remember { MutableTransitionState(!entering && !collapsing) }
 
-    LaunchedEffectOnFolding(folding, state)
+    LaunchedEffect(collapsing) { state.targetState = !collapsing }
 
-    if (folding && state.isIdle && !state.currentState) {
+    if (collapsing && state.isIdle && !state.currentState) {
         SideEffect { onGone() }
     }
 
@@ -183,16 +232,3 @@ internal fun FoldingRow(
     }
 }
 
-/** Separate so the transition's own state is the only thing the effect keys on. */
-@Composable
-private fun LaunchedEffectOnFolding(folding: Boolean, state: MutableTransitionState<Boolean>) {
-    androidx.compose.runtime.LaunchedEffect(folding) {
-        if (folding) {
-            // Fill the circle and strike the title first; collapse once that has registered.
-            delay(HoldMillis)
-            state.targetState = false
-        } else {
-            state.targetState = true
-        }
-    }
-}
