@@ -301,6 +301,73 @@ class InboxProviderWriteTest {
     }
 
     // --- everything else -----------------------------------------------------------------------
+    /**
+     * A goal's numbers have to mean something.
+     *
+     * Nothing downstream checks them: Do-day's `Suggest` skips a goal whose length is zero or
+     * less, so a goal typed as "-5 minutes twice a week" would be stored, listed, and silently
+     * never suggested — a cíl that exists and does nothing, with nothing on screen to say why.
+     * Better refused at the door, where the write came from.
+     */
+    @Test fun aGoalWithNumbersThatMeanNothingIsRefusedAndNoRowIsWritten() {
+        val backwards = goalValues().apply { put(InboxContract.COL_LENGTH_MINUTES, -5) }
+        assertThrows("a goal cannot take -5 minutes", IllegalArgumentException::class.java) {
+            context.contentResolver.insert(uri(InboxContract.PATH_GOALS), backwards)
+        }
+
+        val never = goalValues().apply { put(InboxContract.COL_TIMES_PER_PERIOD, 0) }
+        assertThrows("nor happen zero times a week", IllegalArgumentException::class.java) {
+            context.contentResolver.insert(uri(InboxContract.PATH_GOALS), never)
+        }
+
+        assertEquals(0, count(uri(InboxContract.PATH_GOALS)))
+    }
+
+    /**
+     * An edit may carry only what changed.
+     *
+     * Do-day's goal sheet sends all four columns, so nothing needs this yet — but demanding all
+     * four means any later screen that nudges one number has to read the row back first and
+     * resend the other three, and a resend is a chance to overwrite something that changed in
+     * between. What is not in the write keeps the value it had.
+     */
+    @Test fun aGoalEditMayCarryOnlyTheColumnThatChanged() {
+        val id = runBlocking {
+            db.goalDao().insert(
+                GoalEntity(title = "Běh", lengthMinutes = 45, timesPerPeriod = 2, period = "WEEK"),
+            )
+        }
+
+        val touched = context.contentResolver.update(
+            goalUri(id),
+            ContentValues().apply { put(InboxContract.COL_LENGTH_MINUTES, 30) },
+            null,
+            null,
+        )
+
+        assertEquals(1, touched)
+        read(goalUri(id))!!.use { answer ->
+            assertTrue(answer.moveToFirst())
+            assertEquals("the title it had", "Běh", answer.text(InboxContract.COL_TITLE))
+            assertEquals(30L, answer.long(InboxContract.COL_LENGTH_MINUTES))
+            assertEquals("the count it had", 2L, answer.long(InboxContract.COL_TIMES_PER_PERIOD))
+            assertEquals("the period it had", "WEEK", answer.text(InboxContract.COL_PERIOD))
+        }
+    }
+
+    /** A goal that is not there takes nothing, however little the write carries. */
+    @Test fun anEditOfAGoalThatIsNotThereAnswersZero() {
+        assertEquals(
+            0,
+            context.contentResolver.update(
+                goalUri(404),
+                ContentValues().apply { put(InboxContract.COL_TITLE, "Nic") },
+                null,
+                null,
+            ),
+        )
+    }
+
 
     @Test fun writingToAReadOnlyAddressIsRefused() {
         assertThrows("a task may not be created from Do-day", UnsupportedOperationException::class.java) {

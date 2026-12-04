@@ -3,11 +3,12 @@ package cz.olda.tasks.data.share
 /**
  * The names Do-day and this app address the shared Inbox by.
  *
- * **Both apps hold their own copy of these strings, and both copies come from the one document**:
+ * **The one document both sides answer to** is
  * `docs/superpowers/specs/2026-12-04-inbox-sharing-design.md`. A name changed on one side only is
- * a column the other side reads as absent — which is why they are constants here rather than
- * literals in a query, and why Do-day's `InboxContract` is the file to compare against if one of
- * them ever looks wrong.
+ * a column the other side reads as absent, which is why these are constants here rather than
+ * literals in a query. Do-day has a file of this name too, but the two are not mirrors: it holds
+ * only the names it reads, plus the `Uri` builders this file deliberately has none of. Where they
+ * overlap they must agree, and the document — not the other file — is what says what is right.
  *
  * No `Uri` building lives here: that is `android.net`, and `data/` carries no Android imports so
  * Phase 8 can move it to a shared module unchanged. The provider assembles its own addresses.

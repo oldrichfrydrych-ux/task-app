@@ -118,15 +118,6 @@ class InboxProviderReadTest {
         }
     }
 
-    @Test fun aJunkWindowIsTreatedAsNoWindow() {
-        val listId = list("Práce", "#3D6BE0")
-        task(title = "První", listId = listId, dueDate = 100)
-        task(title = "Druhý", listId = listId, dueDate = 200)
-
-        read(window(from = "zítra", to = null))!!.use { row ->
-            assertEquals("a window nobody can read is no window", 2, row.count)
-        }
-    }
 
     @Test fun aReversedWindowAnswersNothing() {
         task(title = "Někde", listId = list("Práce", "#3D6BE0"), dueDate = 150)
@@ -210,8 +201,12 @@ class InboxProviderReadTest {
      * that crashed.
      */
     @Test fun onCreateTouchesNothing() {
-        val fresh = InboxProvider()
+        // Taken away deliberately, and not put back: with parts to hand, an `onCreate` that did
+        // reach for the database would find them and this test would pass on a provider that
+        // crashes on Olda's phone. `@Before` gives the next test its own, and `@After` would
+        // have cleared this one anyway.
         InboxProvider.testParts = null
+        val fresh = InboxProvider()
 
         assertTrue("onCreate asked for something it cannot have yet", fresh.onCreate())
     }
@@ -244,6 +239,30 @@ class InboxProviderReadTest {
     }
 
     // --- the fixture ---------------------------------------------------------------------------
+    /**
+     * A window bound that is not a day is refused, not quietly dropped.
+     *
+     * **This reverses the plan's own Review Focus 3**, which mapped junk onto absent, on the
+     * grounds that the alternative was throwing across the process boundary into a flow Do-day
+     * collects. That reason turned out not to hold: Do-day's reads catch a `RuntimeException`
+     * and keep the rows they had, and `IllegalArgumentException` is a type Binder can carry. The
+     * rule it replaced sounds harmless until only one of the two bounds is junk — then
+     * `?from=abc&to=20800` means "everything up to 20800", which is every dated task Olda has
+     * ever written instead of the week a screen asked for, with nothing anywhere saying the
+     * question was wrong.
+     */
+    @Test fun aWindowBoundThatIsNotADayIsRefused() {
+        assertThrows("a bound nobody can read", IllegalArgumentException::class.java) {
+            read(window(from = "zítra", to = null))
+        }
+        assertThrows("one junk bound is not a half-open window", IllegalArgumentException::class.java) {
+            read(window("abc", "20800"))
+        }
+        assertThrows("nor is an empty one", IllegalArgumentException::class.java) {
+            read(window("20795", ""))
+        }
+    }
+
 
     private fun uri(path: String): Uri =
         Uri.parse("content://${InboxProvider.authority(context)}/$path")

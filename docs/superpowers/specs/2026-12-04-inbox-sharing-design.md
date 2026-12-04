@@ -159,7 +159,10 @@ all, so the Inbox's most interesting half would still need another channel.
 takes the query parameters `from` and `to` — inclusive local epoch days. Do-day asks for the
 window it is drawing and nothing more: without this, every Agenda scroll and every widget render
 would drag every dated task ever written across a process hop. Omitting both parameters means
-every dated task, which is what a backup would want and no screen does.
+every dated task, which is what a backup would want and no screen does. A bound that is present
+but not a number is refused with `IllegalArgumentException` (corrected on 4 December: it was
+treated as absent, which made `?from=abc&to=20800` a window over every task Olda has, silently);
+a window the wrong way round answers nothing, because `BETWEEN` holds nothing.
 
 ### Columns, tasks
 

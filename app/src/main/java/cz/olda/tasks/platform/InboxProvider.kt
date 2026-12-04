@@ -161,17 +161,27 @@ class InboxProvider : ContentProvider() {
         }
     }
 
+    /**
+     * Changes a goal, carrying only the columns that changed.
+     *
+     * Do-day's goal sheet sends all four, so nothing needs the partial form yet — but demanding
+     * all four means any later screen that nudges one number has to read the row back and resend
+     * the other three, and a resend is a chance to overwrite something that moved in between.
+     * What the write leaves out keeps the value the row has.
+     */
     private fun editGoal(uri: Uri, values: ContentValues): Int {
         values.only(GOAL_WRITABLE, uri)
-        val goal = values.asGoal()
+        val id = ContentUris.parseId(uri)
         val parts = parts()
         return runBlocking {
+            val stored = parts.database.goalDao().goal(id) ?: return@runBlocking 0
+            val wanted = values.appliedTo(stored)
             parts.database.goalDao().edit(
-                id = ContentUris.parseId(uri),
-                title = goal.title,
-                lengthMinutes = goal.lengthMinutes,
-                timesPerPeriod = goal.timesPerPeriod,
-                period = goal.period,
+                id = id,
+                title = wanted.title,
+                lengthMinutes = wanted.lengthMinutes,
+                timesPerPeriod = wanted.timesPerPeriod,
+                period = wanted.period,
                 now = parts.clock.millis(),
             )
         }
@@ -259,24 +269,64 @@ class InboxProvider : ContentProvider() {
     }
 
     /** Every column a goal needs, or `IllegalArgumentException` before any row exists. */
-    private fun ContentValues.asGoal(): GoalEntity {
-        val title = getAsString(InboxContract.COL_TITLE)?.trim()
-        require(!title.isNullOrBlank()) { "a goal needs a title" }
-        val length = requireNotNull(getAsInteger(InboxContract.COL_LENGTH_MINUTES)) {
-            "a goal needs a ${InboxContract.COL_LENGTH_MINUTES}"
+    private fun ContentValues.asGoal(): GoalEntity = goalOf(
+        title = getAsString(InboxContract.COL_TITLE),
+        length = getAsInteger(InboxContract.COL_LENGTH_MINUTES),
+        times = getAsInteger(InboxContract.COL_TIMES_PER_PERIOD),
+        period = getAsString(InboxContract.COL_PERIOD),
+    )
+
+    /** What this write carries, over the row as it stands — and the result judged as a whole. */
+    private fun ContentValues.appliedTo(stored: GoalEntity): GoalEntity = goalOf(
+        title = if (containsKey(InboxContract.COL_TITLE)) {
+            getAsString(InboxContract.COL_TITLE)
+        } else {
+            stored.title
+        },
+        length = if (containsKey(InboxContract.COL_LENGTH_MINUTES)) {
+            getAsInteger(InboxContract.COL_LENGTH_MINUTES)
+        } else {
+            stored.lengthMinutes
+        },
+        times = if (containsKey(InboxContract.COL_TIMES_PER_PERIOD)) {
+            getAsInteger(InboxContract.COL_TIMES_PER_PERIOD)
+        } else {
+            stored.timesPerPeriod
+        },
+        period = if (containsKey(InboxContract.COL_PERIOD)) {
+            getAsString(InboxContract.COL_PERIOD)
+        } else {
+            stored.period
+        },
+    )
+
+    /**
+     * The one place a goal's words and numbers are judged, for an insert and an edit alike.
+     *
+     * The numbers have to mean something: nothing downstream checks them, and Do-day's `Suggest`
+     * skips a goal whose length is zero or less — so "-5 minutes twice a week" would be stored,
+     * listed, and silently never suggested, with nothing on screen to say why.
+     */
+    private fun goalOf(title: String?, length: Int?, times: Int?, period: String?): GoalEntity {
+        val name = title?.trim()
+        require(!name.isNullOrBlank()) { "a goal needs a title" }
+        val minutes = requireNotNull(length) { "a goal needs a ${InboxContract.COL_LENGTH_MINUTES}" }
+        require(minutes > 0) {
+            "a goal's ${InboxContract.COL_LENGTH_MINUTES} is minutes, and more than none: $minutes"
         }
-        val times = requireNotNull(getAsInteger(InboxContract.COL_TIMES_PER_PERIOD)) {
+        val howOften = requireNotNull(times) {
             "a goal needs a ${InboxContract.COL_TIMES_PER_PERIOD}"
         }
-        val period = getAsString(InboxContract.COL_PERIOD)
-        require(period in InboxContract.PERIODS) {
-            "a goal's ${InboxContract.COL_PERIOD} is one of ${InboxContract.PERIODS}, not $period"
+        require(howOften > 0) { "a goal happens at least once in its period, not $howOften times" }
+        val every = requireNotNull(period) { "a goal needs a ${InboxContract.COL_PERIOD}" }
+        require(every in InboxContract.PERIODS) {
+            "a goal's ${InboxContract.COL_PERIOD} is one of ${InboxContract.PERIODS}, not $every"
         }
         return GoalEntity(
-            title = title,
-            lengthMinutes = length,
-            timesPerPeriod = times,
-            period = period,
+            title = name,
+            lengthMinutes = minutes,
+            timesPerPeriod = howOften,
+            period = every,
         )
     }
 
@@ -288,14 +338,20 @@ class InboxProvider : ContentProvider() {
         }
 
     /**
-     * A window bound read off the URI, or null when it is absent **or unreadable**.
+     * A window bound read off the URI: null when it is absent, refused when it is not a day.
      *
-     * Treating junk as absent is the spec's own behaviour for a missing bound — every dated task —
-     * and the alternative is throwing across the process boundary into a flow Do-day is
-     * collecting. A window the wrong way round needs no case of its own: `BETWEEN` holds nothing.
+     * Junk was treated as absent until 4 December, which sounds harmless until only one of the
+     * two bounds is junk: `?from=abc&to=20800` then means "everything up to 20800", which is
+     * every dated task Olda has ever written rather than the week a screen asked for, and
+     * nothing anywhere says the question was wrong. `IllegalArgumentException` crosses the
+     * process boundary intact, and Do-day's reads keep the rows they had rather than going down
+     * with it. A window the wrong way round needs no case of its own: `BETWEEN` holds nothing.
      */
-    private fun day(uri: Uri, parameter: String): Long? =
-        uri.getQueryParameter(parameter)?.toLongOrNull()
+    private fun day(uri: Uri, parameter: String): Long? {
+        val given = uri.getQueryParameter(parameter) ?: return null
+        return given.toLongOrNull()
+            ?: throw IllegalArgumentException("$parameter is a day as a number, not \"$given\"")
+    }
 
     private fun parts(): Parts = testParts ?: resolved ?: resolve().also { resolved = it }
 
