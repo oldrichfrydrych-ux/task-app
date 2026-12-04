@@ -255,6 +255,12 @@
     <!-- After a swipe or the sheet moves a task. %1$s is the new day, like "8 Dec". -->
     <string name="task_moved_to_day">Moved to %1$s</string>
 
+    <!-- Row gestures: the pill a swipe reveals, in capitals as it is drawn -->
+    <string name="swipe_done">DONE</string>
+    <string name="swipe_tomorrow">TOMORROW</string>
+    <string name="swipe_reschedule">RESCHEDULE</string>
+    <string name="swipe_delete">DELETE</string>
+
     <!-- Reminders -->
     <string name="reminder_channel_name">Reminders</string>
     <string name="reminder_channel_description">A notification when a task is due</string>

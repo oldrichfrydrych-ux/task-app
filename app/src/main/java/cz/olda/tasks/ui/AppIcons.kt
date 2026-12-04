@@ -100,6 +100,18 @@ object AppIcons {
         pathData = "M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z",
     )
 
+    /** Arrow pointing right: the swipe pill for *Zítra*, a task pushed one day on. */
+    val Forward: ImageVector = filledIcon(
+        name = "Forward",
+        pathData = "M12 4l-1.41 1.41L16.17 11H4v2h12.17l-5.58 5.59L12 20l8-8z",
+    )
+
+    /** Bin: the swipe pill and the row sheet's *Smazat*. */
+    val Delete: ImageVector = filledIcon(
+        name = "Delete",
+        pathData = "M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z",
+    )
+
     /**
      * Two arrows round a loop: the mark every repeating task carries, on every screen that lists
      * tasks. Small and in the secondary text colour, so it never competes with the title.
