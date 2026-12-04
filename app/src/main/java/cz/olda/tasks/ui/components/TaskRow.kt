@@ -362,12 +362,19 @@ private fun priorityBarColor(priority: Int, shading: ThemeShading): Color? =
 @Composable
 internal fun formatDueDay(epochDay: Long, weekday: Boolean = true): String {
     val locale = Locale.getDefault()
-    return remember(epochDay, locale, weekday) {
-        val day = LocalDate.ofEpochDay(epochDay)
-        val prefix = if (weekday) "EEE" else ""
-        val skeleton = if (day.year == LocalDate.now().year) "${prefix}d MMM" else "${prefix}d MMM y"
-        day.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
-    }
+    return remember(epochDay, locale, weekday) { formatDayLabel(epochDay, locale, weekday) }
+}
+
+/**
+ * The same day, without a composition to cache it in. A snackbar's message is built inside a
+ * stored lambda, where `@Composable` cannot be called - the locale is read at composition and
+ * handed in, exactly as `rememberRescheduleUndo` does with the clock format.
+ */
+internal fun formatDayLabel(epochDay: Long, locale: Locale, weekday: Boolean = true): String {
+    val day = LocalDate.ofEpochDay(epochDay)
+    val prefix = if (weekday) "EEE" else ""
+    val skeleton = if (day.year == LocalDate.now().year) "${prefix}d MMM" else "${prefix}d MMM y"
+    return day.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
 }
 
 /** Formats minutes since midnight with the device's locale and 12/24-hour setting. */

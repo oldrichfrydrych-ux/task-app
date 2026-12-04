@@ -245,6 +245,16 @@
     <string name="repeat_more">More</string>
     <string name="remove_repeat">Remove the repeat</string>
 
+    <!-- Row gestures: moving a task to another day -->
+    <!-- %1$s is the task's title. -->
+    <string name="reschedule_title">Reschedule “%1$s”</string>
+    <string name="reschedule_today">Today</string>
+    <string name="reschedule_tomorrow">Tomorrow</string>
+    <string name="reschedule_next_week">Next week</string>
+    <string name="reschedule_pick_date">Choose a date…</string>
+    <!-- After a swipe or the sheet moves a task. %1$s is the new day, like "8 Dec". -->
+    <string name="task_moved_to_day">Moved to %1$s</string>
+
     <!-- Reminders -->
     <string name="reminder_channel_name">Reminders</string>
     <string name="reminder_channel_description">A notification when a task is due</string>
