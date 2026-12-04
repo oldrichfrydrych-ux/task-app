@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getBoundsInRoot
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -204,10 +206,9 @@ class SwipeActionBoxTest {
      */
     @Test
     fun thePillDoesNotGrowTheRowAtTheLargestFontScale() {
-        val scale = mutableStateOf(1f)
         compose.setContent {
             CompositionLocalProvider(
-                LocalDensity provides Density(LocalDensity.current.density, fontScale = scale.value),
+                LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f),
             ) {
                 AppTheme {
                     CompositionLocalProvider(LocalSwipeMapping provides SwipeMapping.Default) {
@@ -221,12 +222,33 @@ class SwipeActionBoxTest {
                 }
             }
         }
-        val normal = compose.onNodeWithTag("box").getBoundsInRoot().height.value
+        // The thumb goes down and stays down: the pill is only composed while a swipe is under
+        // way, so a test that lets go measures an empty background and would pass whatever the
+        // pill did. The scale is fixed rather than changed mid-drag, because a new Density
+        // recomputes the anchors and settles the swipe. PŘEPLÁNOVAT is the longest of the four
+        // words and it is the one on the left swipe.
+        compose.onNodeWithTag("content").performTouchInput {
+            down(Offset(width - 1f, centerY))
+            advanceEventTime(40)
+            moveBy(Offset(-width * 0.4f, 0f))
+        }
+        val pill = compose.onNodeWithTag("swipe-pill")
+        pill.assertTextContains("resched", substring = true, ignoreCase = true)
 
-        scale.value = 2f
-        compose.waitForIdle()
+        val height = compose.onNodeWithTag("box").getBoundsInRoot().height.value
+        assertEquals("the pill must not push the row taller", 64f, height, 0.5f)
 
-        val big = compose.onNodeWithTag("box").getBoundsInRoot().height.value
-        assertEquals("the pill must not push the row taller", normal, big, 0.5f)
+        val layouts = mutableListOf<TextLayoutResult>()
+        pill.fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!.invoke(layouts)
+        // Not `didOverflowWidth`: that is true of any text narrower than the width it was
+        // offered, because it compares the laid-out size with the offer. What says "not clipped"
+        // is that the ink of the one line fits inside the width the pill was given.
+        val layout = layouts.single()
+        val ink = layout.getLineRight(0) - layout.getLineLeft(0)
+        val offered = layout.layoutInput.constraints.maxWidth
+        assertTrue(
+            "the word must not be clipped mid-way: $ink px of ink in $offered px",
+            ink <= offered,
+        )
     }
 }

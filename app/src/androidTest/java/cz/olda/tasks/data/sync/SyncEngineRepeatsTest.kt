@@ -96,6 +96,45 @@ class SyncEngineRepeatsTest {
 
     // --- completions ---
 
+    /**
+     * A gesture slips one occurrence; an edit decides where the series is - and a date set in
+     * Gmail is an edit. If the slip's anchor survived it, the next occurrence would be counted
+     * from where the series used to be rather than from the day Google now says.
+     */
+    @Test
+    fun aDateSetInGmailClearsASlippedRepeatsAnchor() = runBlocking {
+        val id = seedSynced("Běh", due = mon, repeat = "FREQ=WEEKLY")
+        repo.moveDay(id, wed)
+        // The slip goes up first. The engine merges field by field, so a local day that has not
+        // been pushed yet simply wins the field and no date ever comes down.
+        engine.runOnce()
+        assertNotNull("the gesture has to have left an anchor", db.taskDao().getTask(id)!!.seriesAnchor)
+
+        replaceRemote(inboxGoogleId, "g-Běh") { it.copy(due = "2026-12-09T00:00:00.000Z") }
+        engine.runOnce()
+
+        assertEquals(LocalDate.of(2026, 12, 9).toEpochDay(), db.taskDao().getTask(id)!!.dueDate)
+        assertNull(
+            "a date set in Gmail is an edit, so the slip goes with it",
+            db.taskDao().getTask(id)!!.seriesAnchor,
+        )
+    }
+
+    /** A pull that does not touch the date leaves the slip exactly where the gesture put it. */
+    @Test
+    fun aTitleChangedInGmailLeavesASlippedRepeatsAnchorAlone() = runBlocking {
+        val id = seedSynced("Běh", due = mon, repeat = "FREQ=WEEKLY")
+        repo.moveDay(id, wed)
+        engine.runOnce()
+        val anchor = db.taskDao().getTask(id)!!.seriesAnchor
+
+        replaceRemote(inboxGoogleId, "g-Běh") { it.copy(title = "Běh v parku") }
+        engine.runOnce()
+
+        assertEquals("Běh v parku", db.taskDao().getTask(id)!!.title)
+        assertEquals("the date did not change, so neither does the slip", anchor, db.taskDao().getTask(id)!!.seriesAnchor)
+    }
+
     @Test
     fun aTickInGmailMarksTheTaskDoneHere() = runBlocking {
         val id = seedSynced("Zavolat zubaři")

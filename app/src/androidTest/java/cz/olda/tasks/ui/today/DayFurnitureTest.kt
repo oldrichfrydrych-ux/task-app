@@ -221,6 +221,30 @@ class DayFurnitureTest {
         assertTrue("the swipe has to complete the task", runBlocking { repo.getTask(id)!!.done })
     }
 
+    /**
+     * The strip has no fold: its list simply shortens, and the row below moves up into the slot
+     * the swiped one was drawn in. The gesture's state is remembered per slot, so without a key
+     * per task that row inherits a settled-at-dismissed state and is drawn off the screen edge,
+     * with the pill still in its place - a task that is still there and cannot be seen.
+     */
+    @Test fun aSwipeInTheOverdueStripLeavesTheRowBelowWhereItIs() {
+        val first = runBlocking { repo.add("Zaplatit nájem", work, today.minusDays(2), null, 4) }
+        val second = runBlocking { repo.add("Odvézt papír", work, today.minusDays(1), null, 4) }
+        showDayView()
+        rule.onNodeWithTag("grid-overdue").assertIsDisplayed()
+
+        val topOf = { id: Long -> rule.onNodeWithTag("task-$id").getUnclippedBoundsInRoot().top.value }
+        val upper = if (topOf(first) <= topOf(second)) first else second
+        val lower = if (upper == first) second else first
+
+        rule.onNodeWithTag("task-$upper").performTouchInput { swipeRight() }
+        rule.waitUntil(timeoutMillis = 10_000) { runBlocking { repo.getTask(upper)?.done } == true }
+        rule.waitForIdle()
+
+        rule.onAllNodesWithTag("swipe-pill").assertCountEquals(0)
+        rule.onNodeWithTag("task-$lower").assertIsDisplayed()
+    }
+
     @Test fun overdueIsAbsentOnADayThatIsNotToday() {
         runBlocking {
             repo.add("Zaplatit nájem", work, today.minusDays(1), null, 4)

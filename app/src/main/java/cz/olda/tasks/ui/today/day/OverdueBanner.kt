@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
@@ -44,23 +45,29 @@ fun OverdueBanner(
             .testTag("grid-overdue"),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
+        // Keyed by the task, not by the slot. The strip has no fold: its list simply shortens,
+        // and without a key the row that moves up inherits the gesture state of the row that
+        // left - settled at dismissed, so it is drawn off the screen edge with the pill still in
+        // its place, a task that is still there and cannot be seen.
         tasks.forEach { row ->
-            // The only other place in the app that draws a TaskRow, and so the only other place
-            // that has to grow the gesture. There is no fold here: the strip's own list simply
-            // shortens, which is what the design asks of it.
-            val taskRow: @Composable () -> Unit = {
-                TaskRow(
-                    item = row,
-                    onToggleDone = { onToggleDone(row.task.id) },
-                    onClick = { onOpenTask(row.task.id) },
-                    showDate = true,
-                    onLongClick = gestures?.let { g -> { g.onLongPress(row) } },
-                )
-            }
-            if (gestures != null) {
-                SwipeActionBox(onAction = { gestures.onSwipe(row, it) }) { taskRow() }
-            } else {
-                taskRow()
+            key(row.task.id) {
+                // The only other place in the app that draws a TaskRow, and so the only other
+                // place that has to grow the gesture. There is no fold here: the strip's own
+                // list simply shortens, which is what the design asks of it.
+                val taskRow: @Composable () -> Unit = {
+                    TaskRow(
+                        item = row,
+                        onToggleDone = { onToggleDone(row.task.id) },
+                        onClick = { onOpenTask(row.task.id) },
+                        showDate = true,
+                        onLongClick = gestures?.let { g -> { g.onLongPress(row) } },
+                    )
+                }
+                if (gestures != null) {
+                    SwipeActionBox(onAction = { gestures.onSwipe(row, it) }) { taskRow() }
+                } else {
+                    taskRow()
+                }
             }
         }
     }

@@ -17,7 +17,10 @@ import cz.olda.tasks.ui.theme.PriorityColors
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import cz.olda.tasks.ui.theme.contrastRatio
+import androidx.compose.ui.hapticfeedback.HapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
@@ -577,6 +580,31 @@ class TaskRowTest {
         rule.onNodeWithTag("task-7").performTouchInput { longClick() }
 
         assertEquals("a long press has to reach the row's own handler", 1, pressed)
+    }
+
+    /**
+     * One buzz under the thumb, not two. `combinedClickable` performs the long-press haptic itself
+     * as soon as it has called `onLongClick`, so a row that asks for one as well gives Olda a
+     * double tick on every long press.
+     */
+    @Test
+    fun aLongPressBuzzesExactlyOnce() {
+        val buzzes = mutableListOf<HapticFeedbackType>()
+        val counting = object : HapticFeedback {
+            override fun performHapticFeedback(hapticFeedbackType: HapticFeedbackType) {
+                buzzes += hapticFeedbackType
+            }
+        }
+        rule.setContent {
+            CompositionLocalProvider(LocalHapticFeedback provides counting) {
+                AppTheme { TaskRow(sample, {}, {}, onLongClick = {}) }
+            }
+        }
+
+        rule.onNodeWithTag("task-7").performTouchInput { longClick() }
+        rule.waitForIdle()
+
+        assertEquals("a long press is one haptic", listOf(HapticFeedbackType.LongPress), buzzes)
     }
 
     /** A long press must not swallow the tap that opens the task. */

@@ -418,11 +418,18 @@ abstract class TaskDao {
      * every completion in this app uses, so a repeat ticked in Gmail creates its next occurrence
      * here. Priority, tags, the heading, the duration, the goal link, the repeat rule, the snooze
      * and the order are absent too, because Google has never heard of them.
+     *
+     * `seriesAnchor` is the one exception, and only in one direction: a gesture slips an
+     * occurrence, an edit decides where the series is, and a date set in Gmail is an edit - so a
+     * day that arrives different from the stored one takes the slip with it. A pull that leaves
+     * the date alone leaves the slip alone. Google never sees the column either way.
      */
     @Query(
         "UPDATE tasks SET title = :title, titleNormalised = :titleNormalised, notes = :notes, " +
             "notesNormalised = :notesNormalised, listId = :listId, dueDate = :dueDate, " +
-            "dueMinute = :dueMinute, parentTaskId = :parentTaskId, updatedAt = :now " +
+            "dueMinute = :dueMinute, parentTaskId = :parentTaskId, " +
+            "seriesAnchor = CASE WHEN dueDate IS :dueDate THEN seriesAnchor ELSE NULL END, " +
+            "updatedAt = :now " +
             "WHERE id = :id AND deletedAt IS NULL",
     )
     abstract suspend fun applyFromGoogle(

@@ -24,9 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -107,7 +105,6 @@ fun TaskRow(
     onLongClick: (() -> Unit)? = null,
 ) {
     val task = item.task
-    val haptics = LocalHapticFeedback.current
     val shading = LocalThemeShading.current
     // The list colour is its identity; text in it uses a shade that keeps 4.5:1 contrast.
     val listColor = parseHex(item.listColorHex)?.let { textShade(it, shading) }
@@ -263,17 +260,11 @@ fun TaskRow(
                     // The tap belongs to the row, which already owns it; a press handled in the
                     // wrapper outside would be swallowed by this one. A null onLongClick leaves
                     // the row exactly as it has always been, so every existing caller is untouched.
-                    .combinedClickable(
-                        onClick = onClick,
-                        onLongClick = onLongClick?.let {
-                            {
-                                // The same tick the Day view's lift gives, so a press landing
-                                // feels the same wherever Olda does it.
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                it()
-                            }
-                        },
-                    )
+                    // The tick under the thumb is `combinedClickable`'s own: it performs
+                    // LongPress itself as soon as it has called onLongClick, so asking for one
+                    // here as well gave every press two. The Day view's lift has to ask, because
+                    // `detectDragGesturesAfterLongPress` has no haptic of its own; this does not.
+                    .combinedClickable(onClick = onClick, onLongClick = onLongClick)
                     .heightIn(min = 48.dp)
                     .padding(start = 4.dp, end = 12.dp),
             ) {

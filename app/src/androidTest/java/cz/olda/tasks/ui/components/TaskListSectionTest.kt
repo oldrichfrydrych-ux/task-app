@@ -439,6 +439,7 @@ class TaskListSectionTest {
     private fun showWithGestures(
         initial: List<TaskWithList>,
         mapping: SwipeMapping = SwipeMapping.Default,
+        animate: Boolean = true,
     ): Triple<Section, FakeActions, SnackbarHostState> {
         val section = Section(mutableStateOf(initial), CompletionTracker())
         val actions = FakeActions()
@@ -449,7 +450,7 @@ class TaskListSectionTest {
                 LocalSnackbarHostState provides host,
                 LocalSwipeMapping provides mapping,
             ) {
-                AppTheme {
+                AppTheme(animationsEnabled = animate) {
                     val gestures = rememberRowGestures(actions)
                     TaskListSection(
                         title = header,
@@ -523,6 +524,30 @@ class TaskListSectionTest {
 
         rule.onNodeWithTag("row-action-done").assertIsDisplayed()
         rule.onNodeWithTag("row-action-delete").assertIsDisplayed()
+    }
+
+    /**
+     * [Review Focus 4] The other half of it: with animations off the swipe itself still has to
+     * fire. The veto and the firing are driven by the gesture settling, not by an animation, and
+     * this is what says so.
+     */
+    @Test
+    fun withAnimationsOffASwipeStillFires() {
+        val (section, actions, _) = showWithGestures(
+            listOf(task(1, "Prvni"), task(2, "Druhy")),
+            mapping = SwipeMapping(right = SwipeAction.Tomorrow, left = SwipeAction.None),
+            animate = false,
+        )
+
+        rule.onNodeWithTag("task-1").performTouchInput { swipeRight() }
+        rule.waitForIdle()
+
+        assertEquals(listOf(1L to LocalDate.now().plusDays(1)), actions.moved)
+
+        rule.runOnUiThread { section.gesture(1) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("task-1").assertDoesNotExist()
+        rule.onNodeWithTag("task-2").assertIsDisplayed()
     }
 
     /** [Review Focus 4] With animations off a gesture's row goes at once, and nothing hangs on. */
