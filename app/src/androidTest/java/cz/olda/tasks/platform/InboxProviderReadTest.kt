@@ -17,6 +17,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -213,6 +214,33 @@ class InboxProviderReadTest {
         InboxProvider.testParts = null
 
         assertTrue("onCreate asked for something it cannot have yet", fresh.onCreate())
+    }
+
+    /**
+     * **A caller's own SQL must not be able to kill this app's process.**
+     *
+     * `selection` and `sortOrder` are passed through to SQLite, so a later Do-day reaching for a
+     * column by this app's own entity name instead of the contract's gets a `SQLiteException` —
+     * which `Parcel.writeException` cannot carry. Across the process boundary that is not an
+     * error Do-day can catch: it kills the task app's process mid-read, and everything that was
+     * running in it (the Google Tasks sync, the reminder scheduler) goes with it.
+     *
+     * So anything SQLite refuses leaves as `IllegalArgumentException`, which marshals, and which
+     * is the conventional answer to a caller that asked for something impossible.
+     */
+    @Test fun sqlTheTablesCannotAnswerIsRefusedInsteadOfKillingTheProcess() {
+        assertThrows(
+            "a sort order naming the entity's column, not the contract's",
+            IllegalArgumentException::class.java,
+        ) {
+            context.contentResolver.query(uri(InboxContract.PATH_TASKS), null, null, null, "updatedAt DESC")
+        }
+        assertThrows(
+            "a selection on a column no table has",
+            IllegalArgumentException::class.java,
+        ) {
+            context.contentResolver.query(uri(InboxContract.PATH_ITEMS), null, "nonsense = 1", null, null)
+        }
     }
 
     // --- the fixture ---------------------------------------------------------------------------

@@ -309,6 +309,15 @@ side, and the move exists for the switch to the provider, which comes after.
 
 ## What is left to the builder
 
+- **Nobody yet writes `tasks.goal_id`, so goal progress has nothing to count.** The column is
+  exported, the goals table exists, and Goal progress above says a task whose `goal_id` matches
+  counts toward its goal — but neither app has a way to set it. The contract's writable item
+  columns do not include it (deliberately: a captured line is not yet work toward anything), and
+  the task app has no screen for linking a task to a goal. So until something does, every goal's
+  progress is zero out of N. Assigned to no one by this contract; it needs its own decision —
+  does Olda link a task to a goal in the task app, or does Do-day do it when it plans an item
+  into a gap? — and whichever it is, it is a later phase's. Recorded on 4 December, after the
+  provider shipped.
 - **The task app:** a goals table and its DAO, which do not exist — `TaskEntity.goalId` is the
   only trace of them. How a goal looks to Google Tasks is the task app's own decision (its design
   proposes an undated task with a line in its notes) and is invisible through this contract.

@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.UriMatcher
 import android.database.Cursor
 import android.database.MatrixCursor
+import android.database.SQLException
 import android.net.Uri
 import androidx.annotation.VisibleForTesting
 import androidx.sqlite.db.SimpleSQLiteQuery
@@ -69,9 +70,24 @@ class InboxProvider : ContentProvider() {
             else -> null
         } ?: return null
 
-        return parts().database.openHelper.readableDatabase
+        return run(query).apply { setNotificationUri(contextOrFail().contentResolver, uri) }
+    }
+
+    /**
+     * Runs a statement, and lets nothing SQLite refuses leave as a `SQLiteException`.
+     *
+     * `selection` and `sortOrder` arrive from the caller and go to SQLite as written, so a Do-day
+     * reaching for a column by this app's entity name rather than the contract's gets one. It is
+     * not a type `Parcel.writeException` can carry: across the process boundary it does not reach
+     * Do-day as an error at all — it kills **this** app's process mid-read, taking the Google
+     * Tasks sync and the reminder scheduler with it. `IllegalArgumentException` marshals, and is
+     * what a provider conventionally answers a caller that asked for something impossible.
+     */
+    private fun run(query: InboxSql): Cursor = try {
+        parts().database.openHelper.readableDatabase
             .query(SimpleSQLiteQuery(query.sql, query.args.toTypedArray()))
-            .apply { setNotificationUri(contextOrFail().contentResolver, uri) }
+    } catch (refused: SQLException) {
+        throw IllegalArgumentException("the Inbox provider cannot answer that: ${refused.message}")
     }
 
     override fun insert(uri: Uri, values: ContentValues?): Uri? {
@@ -185,15 +201,23 @@ class InboxProvider : ContentProvider() {
         }
     }
 
+    /**
+     * Takes away an Inbox item — and nothing else that happens to carry that id.
+     *
+     * The same clause the read side uses, so "is this an item?" has one answer in this file: a
+     * live, open, top-level task of the Inbox list with no day. Asking only whether *a task* with
+     * that id exists was enough for one off-by-one in a later Do-day to soft-delete a dated task
+     * of his through an address whose whole meaning is "a line I captured and have not planned
+     * yet" — and there is no cloud copy to get it back from.
+     */
     private fun removeItem(id: Long): Int {
         val parts = parts()
+        val isItem = run(InboxQuery.items(listOf(InboxContract.COL_ID), rowId = id))
+            .use { it.moveToFirst() }
+        if (!isItem) return 0
         return runBlocking {
-            if (parts.tasks.getTask(id) == null) {
-                0
-            } else {
-                parts.tasks.softDelete(id)
-                1
-            }
+            parts.tasks.softDelete(id)
+            1
         }
     }
 

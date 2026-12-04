@@ -151,6 +151,25 @@ class InboxProviderWriteTest {
         )
     }
 
+    /**
+     * **`…/items/<id>` deletes an Inbox item, never any task that happens to carry that id.**
+     *
+     * The read side is narrow — an item is a live, open, top-level task of the Inbox list with no
+     * day — but the delete only asked whether a task with that id exists. One off-by-one in a
+     * later Do-day, and a dated task of his would be soft-deleted through an address whose whole
+     * meaning is "a line I captured and have not planned yet". The spec's non-goals put creating,
+     * editing and deleting tasks outside this contract, and there is no cloud copy to get one
+     * back from.
+     */
+    @Test fun deletingThroughTheItemsAddressCannotTouchADatedTask() {
+        val id = dated("Zubař", dueDate = today)
+
+        val gone = context.contentResolver.delete(itemUri(id), null, null)
+
+        assertEquals("a dated task is not an Inbox item", 0, gone)
+        assertEquals("and it is still there", 1, count(taskUri(id)))
+    }
+
     // --- ticking -------------------------------------------------------------------------------
 
     @Test fun tickingATaskGoesThroughTheDoorEveryCompletionUses() {

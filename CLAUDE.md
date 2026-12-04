@@ -23,6 +23,10 @@ Olda's personal Android task app. He is new to Android development: you write mo
 - Ask Olda before adding any new library or permission.
 - Commit at the end of each task with a clear message, then push.
 - Never commit `local.properties`, keystores or API keys.
+- Release signing, and what the first real-key install costs: Do-day's `docs/signing.md`. One key
+  signs both apps, they are re-keyed together, and uninstalling this app throws its database away
+  — so a backup from Settings → Backup comes first. Read that section before telling Olda to
+  install a real-key build.
 
 ## Talking to Olda
 - After each task, explain in plain language what changed and what he should check on his phone.
