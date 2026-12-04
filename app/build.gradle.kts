@@ -19,7 +19,12 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. 15 / "0.15" is the fold a person can follow: a
+        // each new APK installs over the last. 16 / "0.16" is the fold reaching the strip it was
+        // missing from: the Day view's overdue tasks, which on Olda's Today are nearly all of
+        // them, had no fold at all - a ticked row was simply absent from the next list and the
+        // gap shut in one frame. The holding now lives in FoldingRows.kt and both lists use it.
+        // 15 / "0.15" never got a release; it is folded into this one. It is the fold a person
+        // can follow: a
         // ticked row lost 90% of its height in four frames and had done since the animation was
         // written, which is what Olda saw the moment 0.14's notes told him to look at it. The two
         // sides of the fold now have their own springs - the exit critically damped, so it cannot
@@ -50,8 +55,8 @@ android {
         // editor behind a Settings screen that can finally be opened, the add-task sheet rebuilt
         // as a page rather than a strip, and the task page as four cards with the priority back as
         // a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced TickTick.
-        versionCode = 15
-        versionName = "0.15"
+        versionCode = 16
+        versionName = "0.16"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
