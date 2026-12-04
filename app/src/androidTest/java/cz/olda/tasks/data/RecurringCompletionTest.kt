@@ -363,4 +363,85 @@ class RecurringCompletionTest {
         assertNull(repo.getTask(id)!!.rolledFromTaskId)
         assertNull(db.taskDao().occurrenceRolledFrom(id))
     }
+
+    // ---- Phase 6: a gesture slips one occurrence ----
+
+    /**
+     * The whole point of the anchor, in one test. Monday's chore is pushed to Tuesday and ticked
+     * there; next week it is a Monday chore again, because the series never moved — only this
+     * occurrence of it did. Without the anchor the rhythm would be read off Tuesday and the chore
+     * would be a Tuesday chore for good.
+     */
+    @Test
+    fun aWeeklyMondayTaskSlippedToTuesdayComesBackOnMonday() = runBlocking {
+        val id = add("Vynést koše", due = mon, repeat = "FREQ=WEEKLY;BYDAY=MO")
+
+        repo.moveDay(id, wed.plusDays(1))
+        val created = repo.setDone(id, true)!!
+
+        assertEquals(
+            "the series kept its Monday",
+            mon.plusWeeks(1).toEpochDay(),
+            repo.getTask(created)!!.dueDate,
+        )
+    }
+
+    /** The occurrence lands on a true series day, so it is its own anchor and carries none. */
+    @Test
+    fun theOccurrenceACompletionCreatesCarriesNoAnchor() = runBlocking {
+        val id = add("Vynést koše", due = mon, repeat = "FREQ=WEEKLY;BYDAY=MO")
+        repo.moveDay(id, wed.plusDays(1))
+
+        val created = repo.setDone(id, true)!!
+
+        assertNull(repo.getTask(created)!!.seriesAnchor)
+    }
+
+    /**
+     * A rule the app cannot read completes the task and creates nothing rather than landing one
+     * on a guessed day — and slipping such a task first must not change that.
+     */
+    @Test
+    fun slippingATaskWhoseRuleCannotBeReadStillCompletesAndCreatesNothing() = runBlocking {
+        val id = add("Vynést koše", due = mon, repeat = "FREQ=DAILY;FREQ=WEEKLY")
+        val before = liveTasks()
+
+        repo.moveDay(id, wed.plusDays(1))
+
+        assertNull("nothing was created", repo.setDone(id, true))
+        assertTrue("and the task is done", repo.getTask(id)!!.done)
+        assertEquals(before, liveTasks())
+    }
+
+    /**
+     * The other half of Olda's rule: an edit decides. Setting a date on task detail means "this
+     * task is on Tuesdays now", so whatever a gesture remembered about the old series goes.
+     */
+    @Test
+    fun changingTheDateOnTaskDetailClearsTheAnchor() = runBlocking {
+        val id = add("Vynést koše", due = mon, repeat = "FREQ=WEEKLY")
+        repo.moveDay(id, wed.plusDays(1))
+        val fri = wed.plusDays(2)
+
+        repo.update(repo.getTask(id)!!.copy(dueDate = fri.toEpochDay()))
+
+        assertNull(repo.getTask(id)!!.seriesAnchor)
+        val created = repo.setDone(id, true)!!
+        assertEquals(
+            "the series moved with the edit",
+            fri.plusWeeks(1).toEpochDay(),
+            repo.getTask(created)!!.dueDate,
+        )
+    }
+
+    /** An edit that is not about the date leaves a slip alone: renaming decides nothing. */
+    @Test
+    fun renamingASlippedTaskKeepsItsAnchor() = runBlocking {
+        val id = add("Vynést koše", due = mon, repeat = "FREQ=WEEKLY;BYDAY=MO")
+        repo.moveDay(id, wed.plusDays(1))
+
+        repo.update(repo.getTask(id)!!.copy(title = "Vynést koše a sklo"))
+
+        assertEquals(mon.toEpochDay(), repo.getTask(id)!!.seriesAnchor)
+    }
 }

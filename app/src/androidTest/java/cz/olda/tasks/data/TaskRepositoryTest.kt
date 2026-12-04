@@ -524,7 +524,7 @@ class TaskRepositoryTest {
 
         val previous = repo.reschedule(id, today.plusDays(1), 15 * 60)
 
-        assertEquals(TaskWhen(today, 9 * 60, 60), previous)
+        assertEquals(TaskWhen(today, 9 * 60, 60, null), previous)
         val task = repo.getTask(id)!!
         assertEquals(today.plusDays(1).toEpochDay(), task.dueDate)
         assertEquals(15 * 60, task.dueMinute)
@@ -546,7 +546,7 @@ class TaskRepositoryTest {
 
         val previous = repo.resize(id, 45)
 
-        assertEquals(TaskWhen(today, 9 * 60, 60), previous)
+        assertEquals(TaskWhen(today, 9 * 60, 60, null), previous)
         val task = repo.getTask(id)!!
         assertEquals(45, task.durationMinutes)
         assertEquals(today.toEpochDay(), task.dueDate)
@@ -581,7 +581,7 @@ class TaskRepositoryTest {
 
         val previous = repo.reschedule(id, today, 10 * 60)
 
-        assertEquals(TaskWhen(today, null, 90), previous)
+        assertEquals(TaskWhen(today, null, 90, null), previous)
         assertEquals(10 * 60, repo.getTask(id)!!.dueMinute)
         assertEquals("its length is its own", 90, repo.getTask(id)!!.durationMinutes)
     }
@@ -632,5 +632,90 @@ class TaskRepositoryTest {
         val task = repo.observeTask(id).first()!!
         assertEquals("the number is on the fridge", task.notes)
         assertEquals(normalise("the number is on the fridge"), task.notesNormalised)
+    }
+
+    // ---- Phase 6: a gesture moves the day, and slips a repeat by one occurrence ----
+
+    /**
+     * `moveDay` is the gesture's write, beside `reschedule`'s. The difference is deliberate: the
+     * grid's drop always knows an hour, and a swipe never does — *Přeplánovat* moves the day and
+     * the hour stays where Olda put it.
+     */
+    @Test fun aDayMoveKeepsTheHourAndTheLength() = runBlocking {
+        val id = repo.add("Porada", inbox, today, 9 * 60, 4, durationMinutes = 60)
+
+        val previous = repo.moveDay(id, today.plusDays(1))
+
+        assertEquals(TaskWhen(today, 9 * 60, 60, null), previous)
+        val task = repo.getTask(id)!!
+        assertEquals(today.plusDays(1).toEpochDay(), task.dueDate)
+        assertEquals("the hour is his, not the gesture's", 9 * 60, task.dueMinute)
+        assertEquals(60, task.durationMinutes)
+    }
+
+    @Test fun aDayMoveGivesAnUndatedTaskADay() = runBlocking {
+        val id = repo.add("Koupit mléko", inbox, null, null, 4)
+
+        val previous = repo.moveDay(id, today.plusDays(1))
+
+        assertEquals(TaskWhen(null, null, null, null), previous)
+        val task = repo.getTask(id)!!
+        assertEquals(today.plusDays(1).toEpochDay(), task.dueDate)
+        assertNull("an undated task gains no hour either", task.dueMinute)
+    }
+
+    /** Nothing is offered until the write has happened, so a task gone under the thumb writes nothing. */
+    @Test fun aDayMoveReturnsNullForATaskThatIsGone() = runBlocking {
+        assertNull("no such task", repo.moveDay(9999, today))
+        val deleted = repo.add("Smazaný", inbox, today, 9 * 60, 4)
+        repo.softDelete(deleted)
+
+        assertNull("a deleted task", repo.moveDay(deleted, today.plusDays(1)))
+
+        // Read straight from the table: a deleted row is invisible to getTask, and "nothing was
+        // written" is exactly the claim that needs to see it.
+        db.query("SELECT dueDate FROM tasks WHERE id = $deleted", null).use { row ->
+            assertTrue(row.moveToFirst())
+            assertEquals("and its day is untouched", today.toEpochDay(), row.getLong(0))
+        }
+    }
+
+    @Test fun aDayMoveSetsTheAnchorOnlyForARepeat() = runBlocking {
+        val plain = repo.add("Zavolat", inbox, today, 9 * 60, 4)
+        val repeating = repo.add("Vynést koše", inbox, today, 9 * 60, 4, recurrence = "FREQ=WEEKLY;BYDAY=MO")
+
+        repo.moveDay(plain, today.plusDays(1))
+        repo.moveDay(repeating, today.plusDays(1))
+
+        assertNull("a task that does not repeat has no series", repo.getTask(plain)!!.seriesAnchor)
+        assertEquals(
+            "the repeat remembers where its series was",
+            today.toEpochDay(),
+            repo.getTask(repeating)!!.seriesAnchor,
+        )
+    }
+
+    /** The anchor is where the series was, not where the last slip left it. */
+    @Test fun aSecondSlipLeavesTheAnchorWhereItWas() = runBlocking {
+        val id = repo.add("Vynést koše", inbox, today, 9 * 60, 4, recurrence = "FREQ=DAILY")
+
+        repo.moveDay(id, today.plusDays(1))
+        repo.moveDay(id, today.plusDays(3))
+
+        assertEquals(today.toEpochDay(), repo.getTask(id)!!.seriesAnchor)
+        assertEquals(today.plusDays(3).toEpochDay(), repo.getTask(id)!!.dueDate)
+    }
+
+    @Test fun putBackRestoresTheDayTheHourTheLengthAndTheAnchor() = runBlocking {
+        val id = repo.add("Vynést koše", inbox, today, 9 * 60, 4, durationMinutes = 30, recurrence = "FREQ=DAILY")
+
+        val previous = repo.moveDay(id, today.plusDays(1))!!
+        repo.putBack(id, previous)
+
+        val task = repo.getTask(id)!!
+        assertEquals(today.toEpochDay(), task.dueDate)
+        assertEquals(9 * 60, task.dueMinute)
+        assertEquals(30, task.durationMinutes)
+        assertNull("undoing the slip leaves no anchor behind", task.seriesAnchor)
     }
 }

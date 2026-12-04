@@ -303,7 +303,7 @@ abstract class TaskDao {
      */
     @Query(
         "UPDATE tasks SET dueDate = :dueDate, dueMinute = :dueMinute, " +
-            "durationMinutes = :durationMinutes, updatedAt = :now " +
+            "durationMinutes = :durationMinutes, seriesAnchor = :seriesAnchor, updatedAt = :now " +
             "WHERE id = :id AND deletedAt IS NULL",
     )
     abstract suspend fun setWhen(
@@ -311,8 +311,23 @@ abstract class TaskDao {
         dueDate: Long?,
         dueMinute: Int?,
         durationMinutes: Int?,
+        seriesAnchor: Long?,
         now: Long,
     )
+
+    /**
+     * Sets a task's day and its series anchor, leaving the hour and the length alone — the row
+     * gesture's write, where [setTime] is the grid's.
+     *
+     * Both columns in one statement because they are one fact: this occurrence is here now, and
+     * the series it belongs to is there. Written even when [seriesAnchor] is null, which is what a
+     * task that does not repeat gets.
+     */
+    @Query(
+        "UPDATE tasks SET dueDate = :dueDate, seriesAnchor = :seriesAnchor, updatedAt = :now " +
+            "WHERE id = :id AND deletedAt IS NULL",
+    )
+    abstract suspend fun setDay(id: Long, dueDate: Long?, seriesAnchor: Long?, now: Long)
 
     /** Sets how long a task takes and nothing else — the Day view's lower-edge drag. */
     @Query(
@@ -502,6 +517,9 @@ abstract class TaskDao {
                 snoozedUntil = null,
                 googleId = null,
                 syncShadow = null,
+                // Its due date **is** a series date, worked out from the anchor rather than from
+                // where a slip left the task it came from, so it is its own anchor and needs none.
+                seriesAnchor = null,
                 rolledFromTaskId = id,
                 position = nextPosition(task.listId, task.headingId, task.parentTaskId),
                 updatedAt = now,

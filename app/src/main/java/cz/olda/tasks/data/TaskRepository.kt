@@ -36,7 +36,17 @@ data class DaySections(
  * [TaskRepository.resize] hand back and [TaskRepository.putBack] takes, which is how the Day
  * view's undo returns a block to where it was.
  */
-data class TaskWhen(val dueDate: LocalDate?, val dueMinute: Int?, val durationMinutes: Int?)
+/**
+ * When a task is, as the undo behind a gesture needs it back: its day, its hour, its length, and
+ * — for a repeat that has been slipped — where its series was. All four together, because a move
+ * that put one of them back and not the others would be an undo that undid most of it.
+ */
+data class TaskWhen(
+    val dueDate: LocalDate?,
+    val dueMinute: Int?,
+    val durationMinutes: Int?,
+    val seriesAnchor: LocalDate?,
+)
 
 data class UpcomingDay(
     val date: LocalDate,
@@ -179,6 +189,28 @@ class TaskRepository(
         return previous
     }
 
+    /**
+     * Moves a task to [date] **keeping the hour**, returning when it was — or null if it is gone
+     * or deleted, in which case nothing is written.
+     *
+     * The gesture's write, beside [reschedule]'s. Two functions rather than one with a nullable
+     * minute, because the two mean different things: the grid's drop always knows an hour, and a
+     * swipe never does. *Přeplánovat* moves the day; the hour is Olda's.
+     *
+     * **A repeat slips rather than moving.** The first slip records where the series was in
+     * `seriesAnchor`, which is what [setDone] then counts the next occurrence from, so a Monday
+     * chore pushed to Tuesday is a Tuesday chore this once and a Monday chore next week. A later
+     * slip of the same occurrence leaves the anchor alone — it is where the series was, not where
+     * the last thumb left it.
+     */
+    suspend fun moveDay(id: Long, date: LocalDate): TaskWhen? {
+        val task = taskDao.getTask(id) ?: return null
+        val previous = whenOf(task)
+        val anchor = if (task.recurrence != null) task.seriesAnchor ?: task.dueDate else null
+        taskDao.setDay(id, date.toEpochDay(), anchor, now())
+        return previous
+    }
+
     /** Sets how long a task takes, returning when it was. The Day view's lower-edge drag. */
     suspend fun resize(id: Long, durationMinutes: Int): TaskWhen? {
         val previous = whenOf(id) ?: return null
@@ -186,22 +218,28 @@ class TaskRepository(
         return previous
     }
 
-    /** Puts a task's day, time and length back to [previous]. The undo behind both of the above. */
+    /**
+     * Puts a task's day, time, length and series back to [previous]. The undo behind all three
+     * of the writes above — including the anchor, so undoing a slip leaves nothing behind for the
+     * next completion to count from.
+     */
     suspend fun putBack(id: Long, previous: TaskWhen) = taskDao.setWhen(
         id = id,
         dueDate = previous.dueDate?.toEpochDay(),
         dueMinute = previous.dueMinute,
         durationMinutes = previous.durationMinutes,
+        seriesAnchor = previous.seriesAnchor?.toEpochDay(),
         now = now(),
     )
 
-    private suspend fun whenOf(id: Long): TaskWhen? = taskDao.getTask(id)?.let { task ->
-        TaskWhen(
-            dueDate = task.dueDate?.let(LocalDate::ofEpochDay),
-            dueMinute = task.dueMinute,
-            durationMinutes = task.durationMinutes,
-        )
-    }
+    private suspend fun whenOf(id: Long): TaskWhen? = taskDao.getTask(id)?.let(::whenOf)
+
+    private fun whenOf(task: TaskEntity) = TaskWhen(
+        dueDate = task.dueDate?.let(LocalDate::ofEpochDay),
+        dueMinute = task.dueMinute,
+        durationMinutes = task.durationMinutes,
+        seriesAnchor = task.seriesAnchor?.let(LocalDate::ofEpochDay),
+    )
 
     /** Matches title or notes, ignoring case and diacritics; [query] is treated as plain text. */
     fun search(query: String): Flow<List<TaskWithList>> {
@@ -254,7 +292,18 @@ class TaskRepository(
      * Writes only the editable columns of a live task; a stale or deleted snapshot changes nothing else.
      * A parent's live subtasks follow it to its list and heading.
      */
-    suspend fun update(task: TaskEntity) = taskDao.updateEditableAndFollow(
+    suspend fun update(task: TaskEntity) {
+        // An edit decides where the series is; a gesture only slips one occurrence off it. So
+        // changing the date here throws away what a slip remembered - and nothing else does,
+        // because renaming a task Olda pushed to tomorrow says nothing about its rhythm.
+        val stored = taskDao.getTask(task.id)
+        if (stored != null && stored.seriesAnchor != null && stored.dueDate != task.dueDate) {
+            taskDao.setDay(task.id, stored.dueDate, seriesAnchor = null, now = now())
+        }
+        updateEditable(task)
+    }
+
+    private suspend fun updateEditable(task: TaskEntity) = taskDao.updateEditableAndFollow(
         id = task.id,
         title = task.title,
         titleNormalised = normalise(task.title),
@@ -289,8 +338,11 @@ class TaskRepository(
             return null
         }
         val task = taskDao.getTask(id) ?: return null
+        // Counted from where the series is, which is the due date until a gesture has slipped
+        // this occurrence off it. That is the whole difference between a slip and a move.
+        val anchor = task.seriesAnchor ?: task.dueDate
         val next = task.recurrence
-            ?.let { nextOccurrence(it, task.dueDate?.let(LocalDate::ofEpochDay), today()) }
+            ?.let { nextOccurrence(it, anchor?.let(LocalDate::ofEpochDay), today()) }
         if (next == null) {
             taskDao.setDone(id, true, now())
             return null
