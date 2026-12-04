@@ -129,12 +129,19 @@ all, so the Inbox's most interesting half would still need another channel.
   permission for read and write: the only app that can hold it is one signed with Olda's key, and
   that is the trust boundary.
 - **Authority** is `<task app applicationId>.provider`, so it is **not a literal on either
-  side**. The task app's debug build is `cz.olda.tasks.debug`, so the debug authority is
-  `cz.olda.tasks.debug.provider`. Both sides put it in a build constant, and Do-day's debug build
-  points at the task app's debug build.
-- **`<queries>`** in Do-day's manifest names only `cz.olda.tasks` today. It gains
-  `cz.olda.tasks.debug`, or a debug Do-day cannot see the debug task app at all and the resolver
-  answers null however right the authority constant is.
+  side**: the provider's manifest entry uses `${applicationId}.provider` and Do-day keeps a build
+  constant. **Corrected on 4 December, while Phase 4b was being built:** the first draft of this
+  line said the task app's debug build is `cz.olda.tasks.debug` and had Do-day's debug build dial
+  `cz.olda.tasks.debug.provider`. The task app has no `applicationIdSuffix` — its debug build *is*
+  `cz.olda.tasks`, and that one app is where Olda's real tasks are — so a debug Do-day was dialling
+  an authority nothing was behind, and the resolver answered null however right every address was.
+  **Both builds of Do-day dial `cz.olda.tasks.provider`.** The alternative, giving the task app a
+  `.debug` suffix, would rename the package those tasks live in: a second, empty app on the phone
+  and his tasks stranded in the old one.
+- **`<queries>`** in Do-day's manifest names `cz.olda.tasks` **and** `cz.olda.tasks.debug`.
+  Without the package being named there, package visibility on API 30 and up makes the resolver
+  answer null however right the authority constant is. Both ids, because a suffixed task app build
+  is a thing that may yet exist, and naming a package that is not installed costs nothing.
 
 ### URIs
 
@@ -322,7 +329,8 @@ a glance while reading.
 2. `…/tasks` takes `from`/`to` and honours `selection`/`sortOrder`, so no screen pulls a year of
    tasks across a process hop.
 3. Both apps declare the permission identically, so install order stops mattering.
-4. `<queries>` gains `cz.olda.tasks.debug`.
+4. `<queries>` names both ids. (The authority itself is `cz.olda.tasks.provider` in both builds —
+   see the correction under Authority and permission.)
 5. The first contract version is 1, and Do-day gates the goal URIs on the version instead of
    learning by exception.
 6. The kept local goals are a safety copy, not a live fallback.
