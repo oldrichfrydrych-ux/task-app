@@ -13,10 +13,13 @@ import androidx.sqlite.db.SimpleSQLiteQuery
 import cz.olda.tasks.TasksApplication
 import cz.olda.tasks.data.AppDatabase
 import cz.olda.tasks.data.TaskRepository
+import cz.olda.tasks.data.entity.GoalEntity
 import cz.olda.tasks.data.share.InboxContract
 import cz.olda.tasks.data.share.InboxQuery
 import cz.olda.tasks.data.share.InboxSql
+import kotlinx.coroutines.runBlocking
 import java.time.Clock
+import java.time.LocalDate
 
 /**
  * The door Do-day comes through: this app's dated tasks, its Inbox and Do-day's standing goals.
@@ -71,18 +74,170 @@ class InboxProvider : ContentProvider() {
             .apply { setNotificationUri(contextOrFail().contentResolver, uri) }
     }
 
-    override fun insert(uri: Uri, values: ContentValues?): Uri? =
-        throw UnsupportedOperationException("not writable: $uri")
+    override fun insert(uri: Uri, values: ContentValues?): Uri? {
+        val given = values ?: ContentValues()
+        return when (matcher.match(uri)) {
+            ITEMS -> ContentUris.withAppendedId(uri, addItem(uri, given))
+            GOALS -> ContentUris.withAppendedId(uri, addGoal(uri, given))
+            else -> refuse(uri)
+        }
+    }
 
     override fun update(
         uri: Uri,
         values: ContentValues?,
         selection: String?,
         selectionArgs: Array<out String>?,
-    ): Int = throw UnsupportedOperationException("not writable: $uri")
+    ): Int {
+        val given = values ?: ContentValues()
+        return when (matcher.match(uri)) {
+            TASK -> tick(uri, given)
+            GOAL -> editGoal(uri, given)
+            else -> refuse(uri)
+        }
+    }
 
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int =
+        when (matcher.match(uri)) {
+            ITEM -> removeItem(ContentUris.parseId(uri))
+            GOAL -> runBlocking {
+                parts().database.goalDao().markDeleted(ContentUris.parseId(uri), parts().clock.millis())
+            }
+            else -> refuse(uri)
+        }
+
+    /**
+     * A captured line becomes an undated task in the Inbox list.
+     *
+     * Through [TaskRepository.add] and not at the table, so it gets its position among its
+     * siblings and its stamp the way every other task in this app does. The day his line mentioned
+     * travels as a wish and **not** as a due date: an item is undated in both apps until he plans
+     * it, which is the whole difference between Do-day's *Někdy* and its Agenda.
+     */
+    private fun addItem(uri: Uri, values: ContentValues): Long {
+        values.only(ITEM_WRITABLE, uri)
+        val title = values.getAsString(InboxContract.COL_TITLE)?.trim()
+        require(!title.isNullOrBlank()) { "an Inbox item needs a title" }
+        val parts = parts()
+        return runBlocking {
+            parts.tasks.add(
+                title = title,
+                listId = parts.database.listDao().inboxId(),
+                dueDate = null,
+                dueMinute = null,
+                priority = NO_PRIORITY,
+                durationMinutes = values.getAsInteger(InboxContract.COL_DURATION_MINUTES),
+                wishedForDate = values.getAsLong(InboxContract.COL_WISHED_FOR_DATE)
+                    ?.let(LocalDate::ofEpochDay),
+                wishedForMinute = values.getAsInteger(InboxContract.COL_WISHED_FOR_MINUTE),
+            )
+        }
+    }
+
+    private fun addGoal(uri: Uri, values: ContentValues): Long {
+        values.only(GOAL_WRITABLE, uri)
+        val goal = values.asGoal()
+        val parts = parts()
+        return runBlocking {
+            parts.database.goalDao().insert(goal.copy(updatedAt = parts.clock.millis()))
+        }
+    }
+
+    private fun editGoal(uri: Uri, values: ContentValues): Int {
+        values.only(GOAL_WRITABLE, uri)
+        val goal = values.asGoal()
+        val parts = parts()
+        return runBlocking {
+            parts.database.goalDao().edit(
+                id = ContentUris.parseId(uri),
+                title = goal.title,
+                lengthMinutes = goal.lengthMinutes,
+                timesPerPeriod = goal.timesPerPeriod,
+                period = goal.period,
+                now = parts.clock.millis(),
+            )
+        }
+    }
+
+    /**
+     * Done, and nothing else.
+     *
+     * [TaskRepository.setDone] is the one door every completion in this app goes through, so
+     * everything that follows a tick — the completion stamp, the next occurrence of a repeat, the
+     * sync a minute later — happens here too, and this file never has to know about any of it.
+     */
+    private fun tick(uri: Uri, values: ContentValues): Int {
+        values.only(TASK_WRITABLE, uri)
+        val done = requireNotNull(values.getAsInteger(InboxContract.COL_DONE)) {
+            "a task update carries ${InboxContract.COL_DONE} and nothing else"
+        }
+        val id = ContentUris.parseId(uri)
+        val parts = parts()
+        return runBlocking {
+            if (parts.tasks.getTask(id) == null) {
+                0
+            } else {
+                parts.tasks.setDone(id, done != 0)
+                1
+            }
+        }
+    }
+
+    private fun removeItem(id: Long): Int {
+        val parts = parts()
+        return runBlocking {
+            if (parts.tasks.getTask(id) == null) {
+                0
+            } else {
+                parts.tasks.softDelete(id)
+                1
+            }
+        }
+    }
+
+    /**
+     * Refuses a write this address does not take.
+     *
+     * A throw rather than a count of zero: Do-day never sends one, because an unwritable address
+     * or column is a bug on its side rather than a case to draw on screen — and its `ProviderInbox`
+     * wraps every write in `runCatching`, so a refusal cannot reach Olda as a crash either way.
+     */
+    private fun refuse(uri: Uri): Nothing =
         throw UnsupportedOperationException("not writable: $uri")
+
+    /**
+     * Refuses the whole write if it carries a column this address does not take — **before**
+     * anything is written. A half-applied write to a task is worse than a refusal, because
+     * nothing would tell Olda which half landed.
+     */
+    private fun ContentValues.only(allowed: Set<String>, uri: Uri) {
+        val extra = keySet() - allowed
+        if (extra.isNotEmpty()) {
+            throw UnsupportedOperationException("$uri does not take ${extra.sorted()}")
+        }
+    }
+
+    /** Every column a goal needs, or `IllegalArgumentException` before any row exists. */
+    private fun ContentValues.asGoal(): GoalEntity {
+        val title = getAsString(InboxContract.COL_TITLE)?.trim()
+        require(!title.isNullOrBlank()) { "a goal needs a title" }
+        val length = requireNotNull(getAsInteger(InboxContract.COL_LENGTH_MINUTES)) {
+            "a goal needs a ${InboxContract.COL_LENGTH_MINUTES}"
+        }
+        val times = requireNotNull(getAsInteger(InboxContract.COL_TIMES_PER_PERIOD)) {
+            "a goal needs a ${InboxContract.COL_TIMES_PER_PERIOD}"
+        }
+        val period = getAsString(InboxContract.COL_PERIOD)
+        require(period in InboxContract.PERIODS) {
+            "a goal's ${InboxContract.COL_PERIOD} is one of ${InboxContract.PERIODS}, not $period"
+        }
+        return GoalEntity(
+            title = title,
+            lengthMinutes = length,
+            timesPerPeriod = times,
+            period = period,
+        )
+    }
 
     /** One row, one Int, so Do-day can tell a provider older than its contract from this one. */
     private fun version(uri: Uri): Cursor =
@@ -134,6 +289,25 @@ class InboxProvider : ContentProvider() {
         @VisibleForTesting
         @Volatile
         var testParts: Parts? = null
+
+        /** What an item arrives with: the `tasks` table's own default, "no priority". */
+        private const val NO_PRIORITY = 4
+
+        private val ITEM_WRITABLE = setOf(
+            InboxContract.COL_TITLE,
+            InboxContract.COL_DURATION_MINUTES,
+            InboxContract.COL_WISHED_FOR_DATE,
+            InboxContract.COL_WISHED_FOR_MINUTE,
+        )
+
+        private val GOAL_WRITABLE = setOf(
+            InboxContract.COL_TITLE,
+            InboxContract.COL_LENGTH_MINUTES,
+            InboxContract.COL_TIMES_PER_PERIOD,
+            InboxContract.COL_PERIOD,
+        )
+
+        private val TASK_WRITABLE = setOf(InboxContract.COL_DONE)
 
         private const val TASKS = 1
         private const val TASK = 2
