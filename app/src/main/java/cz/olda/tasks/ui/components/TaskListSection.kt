@@ -200,8 +200,8 @@ private fun FoldingRow(
 
     AnimatedVisibility(
         visibleState = state,
-        enter = expandVertically(AppMotion.spatial()) + fadeIn(AppMotion.effects()),
-        exit = shrinkVertically(AppMotion.fastEffects()) + fadeOut(AppMotion.fastEffects()),
+        enter = expandVertically(AppMotion.spatialSize()) + fadeIn(AppMotion.effects()),
+        exit = shrinkVertically(AppMotion.fastEffectsSize()) + fadeOut(AppMotion.fastEffects()),
     ) {
         val row: @Composable () -> Unit = {
             TaskRow(

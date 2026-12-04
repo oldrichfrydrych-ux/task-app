@@ -330,7 +330,7 @@ private fun FloatingBottomBar(
             // docs/design.md requires, so hiding their labels alone would change no height
             // at all; the row's own padding is the part that can go.
             val targetPadding = if (slimmed) 0.dp else 6.dp
-            val animatedPadding by animateDpAsState(targetPadding, AppMotion.spatial(), label = "bar-padding")
+            val animatedPadding by animateDpAsState(targetPadding, AppMotion.spatialDp(), label = "bar-padding")
             // Coerced because an expressive spring is underdamped: on the way to 0 it
             // undershoots past it, and a negative padding throws.
             val rowPadding = (if (LocalAnimationsEnabled.current) animatedPadding else targetPadding)
@@ -364,8 +364,8 @@ private data class TabSlot(val x: Dp, val width: Dp, val height: Dp)
 @Composable
 private fun Pill(slot: TabSlot, color: Color) {
     val animate = LocalAnimationsEnabled.current
-    val x by animateDpAsState(slot.x, AppMotion.spatial(), label = "pill-x")
-    val width by animateDpAsState(slot.width, AppMotion.spatial(), label = "pill-width")
+    val x by animateDpAsState(slot.x, AppMotion.spatialDp(), label = "pill-x")
+    val width by animateDpAsState(slot.width, AppMotion.spatialDp(), label = "pill-width")
     Box(
         modifier = Modifier
             .offset(x = if (animate) x else slot.x)
@@ -500,12 +500,12 @@ private fun TabItem(
         AnimatedVisibility(
             visible = !slimmed,
             enter = if (animate) {
-                expandVertically(AppMotion.spatial()) + fadeIn(AppMotion.effects())
+                expandVertically(AppMotion.spatialSize()) + fadeIn(AppMotion.effects())
             } else {
                 EnterTransition.None
             },
             exit = if (animate) {
-                shrinkVertically(AppMotion.spatial()) + fadeOut(AppMotion.effects())
+                shrinkVertically(AppMotion.spatialSize()) + fadeOut(AppMotion.effects())
             } else {
                 ExitTransition.None
             },

@@ -50,6 +50,7 @@ import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Calendar
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The narrowest title column worth keeping a row on the rail, at the phone's own text size.
@@ -382,8 +383,32 @@ internal fun formatDayLabel(epochDay: Long, locale: Locale, weekday: Boolean = t
     val day = LocalDate.ofEpochDay(epochDay)
     val prefix = if (weekday) "EEE" else ""
     val skeleton = if (day.year == LocalDate.now().year) "${prefix}d MMM" else "${prefix}d MMM y"
-    return day.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
+    return day.format(dayFormatter(locale, skeleton))
 }
+
+/**
+ * One formatter per locale and skeleton, kept for as long as the app runs.
+ *
+ * `formatDueDay`'s `remember` caches the finished *string*, so it saves a row from formatting its
+ * own date twice and nothing more: every new date pays for an ICU pattern lookup and a freshly
+ * parsed `DateTimeFormatter`. On Upcoming almost every row has a date of its own, so that is once
+ * per row. There are only ever a handful of (locale, skeleton) pairs - four, in practice, since
+ * the skeleton only varies on the weekday and the year - so the map never grows.
+ *
+ * [cache] and [bestPattern] are parameters so the memoisation can be tested without a device:
+ * `DateFormat.getBestDateTimePattern` is Android's. Callers pass neither.
+ */
+internal fun dayFormatter(
+    locale: Locale,
+    skeleton: String,
+    cache: MutableMap<Pair<Locale, String>, DateTimeFormatter> = DayFormatters,
+    bestPattern: (Locale, String) -> String = DateFormat::getBestDateTimePattern,
+): DateTimeFormatter = cache.getOrPut(locale to skeleton) {
+    DateTimeFormatter.ofPattern(bestPattern(locale, skeleton), locale)
+}
+
+/** Reached from composition on any thread Compose happens to be on, hence the concurrent map. */
+private val DayFormatters = ConcurrentHashMap<Pair<Locale, String>, DateTimeFormatter>()
 
 /** Formats minutes since midnight with the device's locale and 12/24-hour setting. */
 @Composable

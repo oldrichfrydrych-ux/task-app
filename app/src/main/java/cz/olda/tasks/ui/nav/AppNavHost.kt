@@ -73,35 +73,35 @@ fun AppNavHost(
         enterTransition = {
             when {
                 !animate -> EnterTransition.None
-                betweenTabs() -> slideInHorizontally(AppMotion.spatial()) { tabDirection() * it / TabTravel } +
+                betweenTabs() -> slideInHorizontally(AppMotion.spatialOffset()) { tabDirection() * it / TabTravel } +
                     fadeIn(AppMotion.effects())
-                else -> slideInHorizontally(AppMotion.spatial()) { it } + fadeIn(AppMotion.effects())
+                else -> slideInHorizontally(AppMotion.spatialOffset()) { it } + fadeIn(AppMotion.effects())
             }
         },
         exitTransition = {
             when {
                 !animate -> ExitTransition.None
-                betweenTabs() -> slideOutHorizontally(AppMotion.spatial()) { -tabDirection() * it / TabTravel } +
+                betweenTabs() -> slideOutHorizontally(AppMotion.spatialOffset()) { -tabDirection() * it / TabTravel } +
                     fadeOut(AppMotion.effects())
                 // The screen being left steps back a quarter rather than leaving entirely,
                 // so it reads as staying behind the one that arrives.
-                else -> slideOutHorizontally(AppMotion.spatial()) { -it / 4 } + fadeOut(AppMotion.effects())
+                else -> slideOutHorizontally(AppMotion.spatialOffset()) { -it / 4 } + fadeOut(AppMotion.effects())
             }
         },
         popEnterTransition = {
             when {
                 !animate -> EnterTransition.None
-                betweenTabs() -> slideInHorizontally(AppMotion.spatial()) { tabDirection() * it / TabTravel } +
+                betweenTabs() -> slideInHorizontally(AppMotion.spatialOffset()) { tabDirection() * it / TabTravel } +
                     fadeIn(AppMotion.effects())
-                else -> slideInHorizontally(AppMotion.spatial()) { -it / 4 } + fadeIn(AppMotion.effects())
+                else -> slideInHorizontally(AppMotion.spatialOffset()) { -it / 4 } + fadeIn(AppMotion.effects())
             }
         },
         popExitTransition = {
             when {
                 !animate -> ExitTransition.None
-                betweenTabs() -> slideOutHorizontally(AppMotion.spatial()) { -tabDirection() * it / TabTravel } +
+                betweenTabs() -> slideOutHorizontally(AppMotion.spatialOffset()) { -tabDirection() * it / TabTravel } +
                     fadeOut(AppMotion.effects())
-                else -> slideOutHorizontally(AppMotion.spatial()) { it } + fadeOut(AppMotion.effects())
+                else -> slideOutHorizontally(AppMotion.spatialOffset()) { it } + fadeOut(AppMotion.effects())
             }
         },
     ) {

@@ -1,9 +1,13 @@
 package cz.olda.tasks.ui.theme
 
 import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.spring
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 
 /**
  * Material 3 Expressive motion, copied rather than read.
@@ -34,6 +38,28 @@ object AppMotion {
 
     fun <T> slowEffects(): SpringSpec<T> = cast(SlowEffects)
 
+    /**
+     * The same springs, for the three things that are measured in real units: dp, pixel sizes and
+     * pixel offsets.
+     *
+     * A spring with no `visibilityThreshold` stops at 0.01 of whatever it animates, which is right
+     * for an alpha or a scale and two decades too fine for a size in pixels. At 0.8 damping and
+     * 380 stiffness that tail is about 0.3 s long, and for an `expandVertically` or a
+     * `slideInHorizontally` it is 0.3 s in which nothing visible happens, the animation is still
+     * running, and `AnimatedVisibility` has not yet taken the node out of the tree. These carry
+     * the thresholds Compose's own defaults use, so the animation ends when it looks ended.
+     *
+     * Only the specs that are actually used on such a value are here; the generic ones above stay
+     * for alpha, scale and colour, where 0.01 is the right place to stop.
+     */
+    fun spatialDp(): SpringSpec<Dp> = DpSpatial
+
+    fun spatialSize(): SpringSpec<IntSize> = SizeSpatial
+
+    fun spatialOffset(): SpringSpec<IntOffset> = OffsetSpatial
+
+    fun fastEffectsSize(): SpringSpec<IntSize> = SizeFastEffects
+
     private val DefaultSpatial = spring<Any>(dampingRatio = 0.8f, stiffness = 380f)
     private val FastSpatial = spring<Any>(dampingRatio = 0.6f, stiffness = 800f)
     private val SlowSpatial = spring<Any>(dampingRatio = 0.8f, stiffness = 200f)
@@ -41,11 +67,21 @@ object AppMotion {
     private val FastEffects = spring<Any>(dampingRatio = 1.0f, stiffness = 3800f)
     private val SlowEffects = spring<Any>(dampingRatio = 1.0f, stiffness = 800f)
 
+    private val DpSpatial =
+        spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = Dp.VisibilityThreshold)
+    private val SizeSpatial =
+        spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = IntSize.VisibilityThreshold)
+    private val OffsetSpatial =
+        spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)
+    private val SizeFastEffects =
+        spring(dampingRatio = 1.0f, stiffness = 3800f, visibilityThreshold = IntSize.VisibilityThreshold)
+
     /**
      * One instance per spec rather than one per call site, as the library itself does. The cast
      * is safe because a `SpringSpec` holds nothing of type `T` once `visibilityThreshold` is
      * null, which it is for all six: damping and stiffness are plain floats, and the type only
-     * reappears when the spec is vectorised against a converter at animation time.
+     * reappears when the spec is vectorised against a converter at animation time. The four
+     * typed specs above hold a threshold, so they are built at their own type and never cast.
      */
     @Suppress("UNCHECKED_CAST")
     private fun <T> cast(spec: SpringSpec<Any>): SpringSpec<T> = spec as SpringSpec<T>
