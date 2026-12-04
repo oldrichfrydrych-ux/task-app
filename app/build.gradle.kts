@@ -19,7 +19,10 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. 10 / "0.10" is the app's voice: six sounds of its
+        // each new APK installs over the last. 11 / "0.11" is the app's own icon in place of
+        // Android Studio's robot: the Today screen in miniature, the direction Olda picked out of
+        // four, with a third layer drawn for themed icons - the one the template had pointing at
+        // the foreground. 10 / "0.10" is the app's voice: six sounds of its
         // own, generated from the sound design's numbers, a three-way Zvuky setting, haptics on a
         // tick and a drop, and reminders ringing in the app's tone rather than Android's — which
         // cost a new notification channel, because a channel's sound cannot be changed once it
@@ -32,8 +35,8 @@ android {
         // editor behind a Settings screen that can finally be opened, the add-task sheet rebuilt
         // as a page rather than a strip, and the task page as four cards with the priority back as
         // a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced TickTick.
-        versionCode = 10
-        versionName = "0.10"
+        versionCode = 11
+        versionName = "0.11"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
