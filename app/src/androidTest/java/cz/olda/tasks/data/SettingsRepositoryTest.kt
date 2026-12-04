@@ -142,4 +142,23 @@ class SettingsRepositoryTest {
         repo.setString(SettingsRepository.THEME_ID, "mist")
         assertEquals(mapOf(SettingsRepository.THEME_ID to "mist"), repo.observeTheme().first())
     }
+
+    @Test
+    fun anUnwrittenSwipeMappingIsTwoNulls() = runBlocking {
+        assertEquals(null to null, repo.observeSwipeActions().first())
+    }
+
+    @Test
+    fun bothSidesOfTheSwipeComeBackInOneFlow() = runBlocking {
+        repo.setString(SettingsRepository.GESTURE_SWIPE_RIGHT, "delete")
+        repo.setString(SettingsRepository.GESTURE_SWIPE_LEFT, "tomorrow")
+        assertEquals("delete" to "tomorrow", repo.observeSwipeActions().first())
+    }
+
+    @Test
+    fun theSwipeFlowSeesASideWrittenAfterIt() = runBlocking {
+        assertEquals(null to null, repo.observeSwipeActions().first())
+        repo.setString(SettingsRepository.GESTURE_SWIPE_RIGHT, "none")
+        assertEquals("none" to null, repo.observeSwipeActions().first())
+    }
 }

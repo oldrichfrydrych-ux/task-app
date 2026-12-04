@@ -43,6 +43,8 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.flowOf
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -86,6 +88,9 @@ import cz.olda.tasks.ui.nav.AppNavHost
 import cz.olda.tasks.ui.nav.Routes
 import cz.olda.tasks.ui.components.CompletionTracker
 import cz.olda.tasks.ui.components.LocalCompletionTracker
+import cz.olda.tasks.ui.components.LocalSwipeMapping
+import cz.olda.tasks.ui.components.SwipeAction
+import cz.olda.tasks.ui.components.SwipeMapping
 import cz.olda.tasks.ui.quickadd.KeyboardReserve
 import cz.olda.tasks.ui.quickadd.QuickAddSheet
 import cz.olda.tasks.TasksApplication
@@ -143,6 +148,21 @@ fun AppShell(
     val soundCue = remember(context) {
         (context.applicationContext as? TasksApplication)?.container?.soundCue ?: NoSounds
     }
+    // Which action sits on which side of a row: one setting for the whole app, so it is read here
+    // once rather than by each of the five screens that list tasks. Null-safe for the same reason
+    // the player above is - a preview has no container, and it swipes the way a fresh install does.
+    val storedSwipe = remember(context) {
+        (context.applicationContext as? TasksApplication)?.container?.settingsRepository
+            ?.observeSwipeActions()
+    }
+    val swipeNames by (storedSwipe ?: flowOf(null to null))
+        .collectAsStateWithLifecycle(null to null)
+    val swipeMapping = remember(swipeNames) {
+        SwipeMapping(
+            right = SwipeAction.fromStored(swipeNames.first, SwipeMapping.Default.right),
+            left = SwipeAction.fromStored(swipeNames.second, SwipeMapping.Default.left),
+        )
+    }
 
     // The graph decides which tab is current, so Back and taps cannot disagree. Detail screens
     // belong to no tab and keep the last top-level one, which is the only thing written to the
@@ -183,6 +203,7 @@ fun AppShell(
         LocalSnackbarHostState provides snackbarHostState,
         LocalCompletionTracker provides completionTracker,
         LocalSoundCue provides soundCue,
+        LocalSwipeMapping provides swipeMapping,
     ) {
         // Everything below is inside this Box: the Scaffold fills it, and the flying pill is
         // drawn on top of it, which is the only way it can cross from the content area into the bar.

@@ -3,6 +3,7 @@ package cz.olda.tasks.data
 import cz.olda.tasks.data.dao.SettingDao
 import cz.olda.tasks.data.entity.SettingEntity
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 /**
@@ -40,6 +41,18 @@ class SettingsRepository(private val settingDao: SettingDao) {
      */
     suspend fun setString(key: String, value: String?) =
         if (value == null) settingDao.remove(key) else settingDao.put(SettingEntity(key, value))
+
+    /**
+     * The two sides of a task row's swipe, right first, as the raw stored names.
+     *
+     * One flow rather than two, because the rows on screen read both together and a mapping that
+     * arrived in two pieces would briefly show an action on both sides after a swap. What the
+     * names mean is `ui/components/SwipeAction.kt`'s business; `data/` only moves the strings.
+     */
+    fun observeSwipeActions(): Flow<Pair<String?, String?>> = combine(
+        settingDao.observe(GESTURE_SWIPE_RIGHT),
+        settingDao.observe(GESTURE_SWIPE_LEFT),
+    ) { right, left -> right to left }
 
     /** Drops every list's high-water mark, so the next run reads each list in full. */
     suspend fun removeSyncMarks() = settingDao.removeByPrefix(SYNC_MARK_PREFIX)
@@ -86,6 +99,14 @@ class SettingsRepository(private val settingDao: SettingDao) {
          * it means is `ui/sound/SoundLevel.kt`'s business.
          */
         const val SOUNDS = "sounds"
+
+        /**
+         * Which action sits on which side of a task row, as `SwipeAction`'s stored names. Absent
+         * means the defaults — Done on the right, Reschedule on the left — so a fresh install
+         * swipes sensibly without anything having to seed it.
+         */
+        const val GESTURE_SWIPE_RIGHT = "gesture.swipeRight"
+        const val GESTURE_SWIPE_LEFT = "gesture.swipeLeft"
 
         /**
          * Whether the app has already asked for permission to post notifications. Android stops
