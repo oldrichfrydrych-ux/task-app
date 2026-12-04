@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zvukový profil</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&display=swap">
+<style>
+/* VOICE: product spec, calm and exact, like the app's own docs
+   IDEA: a sound board — pads you tap, each drawn as the shape of its notes
+   PICTURE: the working board itself, rings as play buttons, pitch lanes
+   COLOUR and TYPE: the app's Paper theme, list colours per group, Manrope
+   LAYOUT: modest title, board first, then rules, silence, build notes */
+:root{color-scheme:light dark;
+--bg:light-dark(#FAF7F3,#1A1714);--card:light-dark(#FFFFFF,#24201C);--ink:light-dark(#1F1B17,#F4EFE9);
+--quiet:light-dark(#6B6157,#BDB3A8);--line:light-dark(#E2DAD0,#3A342E);--accent:#E2502A;
+--work:light-dark(#3D6BE0,#7EA2FF);--remind:light-dark(#E07B39,#FF9F5A);--focus:light-dark(#7C4FE0,#B794FF);
+--pill:light-dark(#1F1B17,#2C2722);--onpill:#F4EFE9}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,46px);line-height:1.05;margin:0 0 8px;font-weight:800;text-wrap:balance}
+h2{font-size:24px;line-height:1.15;margin:0 0 14px;font-weight:800}
+h3{font-size:17px;margin:0;font-weight:800}
+.lead{color:var(--quiet);max-width:62ch;margin:0}
+.top{display:flex;flex-wrap:wrap;gap:16px 24px;align-items:end;justify-content:space-between;margin-bottom:22px}
+.seg{display:flex;background:var(--pill);border-radius:999px;padding:4px;gap:2px}
+.seg button{font:600 14px Manrope,sans-serif;border:0;background:none;color:#BDB3A8;padding:0 16px;min-height:44px;border-radius:999px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#3A332C;color:var(--onpill)}
+.seg button:focus-visible,.play:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.seglab{font-size:13px;font-weight:600;color:var(--quiet);margin-bottom:6px}
+.group{margin-top:26px}
+.ghead{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+.gdot{width:10px;height:10px;border-radius:5px}
+.gnote{font-size:13px;font-weight:600;color:var(--quiet)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:14px}
+.pad{background:var(--card);border-radius:20px;padding:14px 16px 14px;display:flex;flex-direction:column;gap:8px;transition:opacity .2s}
+.pad.muted{opacity:.45}
+.row{display:flex;align-items:center;gap:12px}
+.play{width:48px;height:48px;flex:none;border-radius:24px;border:3px solid var(--c);background:var(--card);display:grid;place-items:center;cursor:pointer;padding:0;transition:background .15s}
+.play svg{fill:var(--c)}
+.play.on{background:var(--c)}.play.on svg{fill:var(--card)}
+.meta{flex:1;display:flex;flex-direction:column}
+.len{font-size:13px;font-weight:700;color:var(--quiet);white-space:nowrap}
+.lane{width:100%;height:auto;display:block}
+.when{font-size:14px;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{font-size:13px;font-weight:600;color:var(--quiet);border:1.5px solid var(--line);border-radius:999px;padding:2px 10px}
+.small{font-size:13px;color:var(--quiet);margin:14px 0 0}
+.rules{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 28px;margin:0;padding:0;list-style:none}
+.rules li{border-top:2px solid var(--line);padding-top:10px}
+.rules b{display:block;font-size:16px}
+.rules span{color:var(--quiet);font-size:15px}
+.quiet{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;list-style:none}
+.quiet li{background:var(--card);border-radius:999px;padding:6px 14px;font-size:14px;font-weight:600}
+.build{margin:0;padding-left:20px;max-width:75ch}.build li{margin-bottom:8px}
+code{font-size:14px;background:var(--card);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+.ph{transition:none}
+@media(prefers-reduced-motion:reduce){.ph{display:none}.play,.pad{transition:none}}
+@media(max-width:600px){.seg button{padding:0 11px;font-size:13px}}
+</style>
+</head>
+<body>
+<div class="band">
+<div class="top">
+<div>
+<h1>Zvukový profil</h1>
+<p class="lead">Měkké paličkové tóny z jedné tóniny (D dur pentatonika): krátké, tiché a jen tam, kde se něco opravdu stalo. Klepni na kroužek a poslechni si to.</p>
+</div>
+<div>
+<div class="seglab" id="seglab">Nastavení Zvuky v aplikaci</div>
+<div class="seg" role="group" aria-labelledby="seglab" id="seg">
+<button type="button" data-l="all" aria-pressed="false">Vše</button>
+<button type="button" data-l="imp" aria-pressed="true">Jen důležité</button>
+<button type="button" data-l="off" aria-pressed="false">Vypnuto</button>
+</div>
+</div>
+</div>
+<div id="board"></div>
+<p class="small">Zvuky se tu syntetizují živě v prohlížeči. Do aplikace půjdou stejné tóny jako krátké soubory .ogg. Výchozí nastavení je „Jen důležité“.</p>
+</div>
+
+<div class="band">
+<h2>Pravidla</h2>
+<ul class="rules">
+<li><b>Jedna tónina</b><span>Všechny tóny jsou z D dur pentatoniky, takže zvuky k sobě patří a nikdy spolu neladí falešně, ani když hrají přes sebe.</span></li>
+<li><b>Nahoru je vpřed, dolů je zpět</b><span>Dokončení a přidání stoupají, Zpět a smazání klesají. Směr melodie říká, co se stalo, i bez pohledu na displej.</span></li>
+<li><b>Kratší než pohyb</b><span>Zvuky práce trvají do 250 ms, stejně jako pružiny v animacích. Nic nečeká, až dozní.</span></li>
+<li><b>Zvuk sedí na moment</b><span>Hotovo zazní, když se kroužek vyplní, ne až když řádek zmizí. Přidáno zazní, když úkol dopadne do seznamu.</span></li>
+<li><b>Tišší než telefon</b><span>Zvuky práce jsou o dost tišší než systémové notifikace. V tichém režimu a režimu vibrací zůstane jen haptika.</span></li>
+<li><b>Série (volitelné)</b><span>Každé další dokončení do 4 s zahraje druhý tón o stupeň výš, nejvýš o čtyři. Zkus Hotovo klepnout několikrát rychle po sobě.</span></li>
+</ul>
+</div>
+
+<div class="band">
+<h2>Záměrně potichu</h2>
+<ul class="quiet">
+<li>Psaní a zvýraznění v quick-add</li><li>Přepínání záložek</li><li>Otevření úkolu</li><li>Posouvání a pull-to-refresh</li><li>Synchronizace s Google Tasks</li><li>Odložení z notifikace</li><li>Chyby (hlásí je text)</li><li>Zvednutí bloku v Day view (jen haptika)</li>
+</ul>
+</div>
+
+<div class="band">
+<h2>Jak to postavit</h2>
+<ol class="build">
+<li><b>Zvuky práce</b> přehrává <code>SoundPool</code> s <code>USAGE_ASSISTANCE_SONIFICATION</code>, načtený při startu aplikace. Soubory jsou v <code>res/raw</code> jako .ogg, mono 48 kHz, každý pod 20 kB. Je to součást Androidu: žádná nová knihovna ani oprávnění.</li>
+<li><b>Jádro zůstává bez Androidu.</b> UI volá malé rozhraní <code>SoundCue</code>, implementace se <code>SoundPool</code> leží v <code>platform/</code>, takže to nepřekáží Fázi 8.</li>
+<li><b>Připomínka mění kanál.</b> Kanál <code>reminders</code> už na telefonu existuje s výchozím zvukem a Android zvuk kanálu po vytvoření nedovolí změnit. Nový zvuk proto potřebuje nový kanál (např. <code>reminders_v2</code>) a smazání starého. Zvuk si pak můžeš dál změnit v nastavení systému.</li>
+<li><b>Konec fokusu (Fáze 5)</b> musí zaznít i se zhasnutým displejem, takže pojede přes vlastní kanál notifikací „Fokus“, ne přes <code>SoundPool</code>.</li>
+<li><b>Haptika k tomu:</b> Hotovo a Den splněn používají <code>CONFIRM</code> (od Androidu 11, na Androidu 10 obyčejný klik). Zvednutí bloku má dlouhé stisknutí už teď a dopad bloku dostane krátký tik.</li>
+<li><b>Tichý režim:</b> před každým zvukem se zkontroluje režim vyzvánění. Když je tichý nebo na vibrace, zahraje se jen haptika.</li>
+</ol>
+</div>
+
+<script>
+{
+const NOTE = {D4:293.66,A4:440,D5:587.33,E5:659.25,Fs5:739.99,A5:880,B5:987.77,D6:1174.66,E6:1318.51,Fs6:1479.98,A6:1760};
+const STEP = [NOTE.D6,NOTE.E6,NOTE.Fs6,NOTE.A6,1975.53];
+const GROUPS = [
+ {id:'work',name:'Při práci',c:'var(--work)',note:'Zvuky, které potvrzují tvoje klepnutí'},
+ {id:'remind',name:'Připomínky',c:'var(--remind)',note:'Jediný zvuk, který přijde sám od sebe'},
+ {id:'focus',name:'Fokus',c:'var(--focus)',note:'Přijde s Fází 5'}
+];
+// k: m mallet, b bell, g glide, n noise, p pad · t start s · d length s · g gain
+const SOUNDS = [
+ {id:'done',g:'work',lvl:'imp',name:'Hotovo',len:'250 ms',haptic:'Haptika CONFIRM',when:'Kroužek úkolu se vyplní.',ev:[{k:'m',t:0,f:NOTE.A5,d:.22,v:.9},{k:'m',t:.07,f:NOTE.D6,d:.3,v:.8}]},
+ {id:'all',g:'work',lvl:'imp',name:'Den splněn',len:'700 ms',haptic:'Haptika CONFIRM',when:'Poslední úkol dne, místo zvuku Hotovo.',ev:[{k:'m',t:0,f:NOTE.D5,d:.25,v:.7},{k:'m',t:.07,f:NOTE.Fs5,d:.25,v:.7},{k:'m',t:.14,f:NOTE.A5,d:.28,v:.7},{k:'b',t:.21,f:NOTE.D6,d:.9,v:.6}]},
+ {id:'add',g:'work',lvl:'all',name:'Přidáno',len:'140 ms',haptic:'Bez haptiky',when:'Úkol dopadne do seznamu po zavření quick-add.',ev:[{k:'g',t:0,f:NOTE.D5,f2:NOTE.A5,s:.07,d:.15,v:.6}]},
+ {id:'undo',g:'work',lvl:'all',name:'Zpět',len:'200 ms',haptic:'Bez haptiky',when:'Klepnutí na Zpět ve spodní liště.',ev:[{k:'m',t:0,f:NOTE.D6,d:.16,v:.5},{k:'m',t:.06,f:NOTE.A5,d:.2,v:.45}]},
+ {id:'del',g:'work',lvl:'all',name:'Smazáno',len:'160 ms',haptic:'Bez haptiky',when:'Potvrzené smazání úkolu, seznamu nebo nadpisu.',ev:[{k:'g',t:0,f:220,f2:110,s:.1,d:.17,v:.8},{k:'n',t:0,f:120,d:.05,v:.22,lp:900}]},
+ {id:'drop',g:'work',lvl:'all',name:'Dopad bloku',len:'40 ms',haptic:'Krátký tik',when:'Blok zapadne do volného okna v Day view.',ev:[{k:'m',t:0,f:NOTE.A6,d:.045,v:.45},{k:'n',t:0,f:1400,d:.02,v:.12,lp:3000}]},
+ {id:'rem',g:'remind',lvl:'sys',name:'Připomínka',len:'1,2 s',haptic:'Vibrace notifikace',when:'V čas úkolu, nebo v 8:00 u úkolu bez času.',ev:[{k:'m',t:0,f:NOTE.A5,d:.35,v:.8},{k:'m',t:.13,f:NOTE.D6,d:.35,v:.8},{k:'m',t:.26,f:NOTE.A5,d:.3,v:.7},{k:'b',t:.4,f:NOTE.E6,d:.85,v:.65}]},
+ {id:'fs',g:'focus',lvl:'imp',name:'Start fokusu',len:'1 s',haptic:'Bez haptiky',when:'Spuštění pomodora nebo stopek.',ev:[{k:'p',t:0,f:NOTE.D5,a:.25,d:.9,v:.45},{k:'p',t:.08,f:NOTE.A5,a:.25,d:.9,v:.32}]},
+ {id:'fe',g:'focus',lvl:'imp',name:'Konec fokusu',len:'2 s',haptic:'Dlouhá vibrace',when:'Konec 25 minut soustředění, i se zhasnutým displejem.',ev:[{k:'b',t:0,f:NOTE.A5,d:2,v:.55},{k:'b',t:.03,f:NOTE.D6,d:2.2,v:.4}]},
+ {id:'be',g:'focus',lvl:'imp',name:'Konec přestávky',len:'900 ms',haptic:'Dvojitá vibrace',when:'Přestávka skončila, čas se vrátit.',ev:[{k:'m',t:0,f:NOTE.A5,d:.2,v:.6},{k:'m',t:.16,f:NOTE.A5,d:.2,v:.6},{k:'b',t:.32,f:NOTE.E6,d:.7,v:.55}]}
+];
+const total = s => Math.max(...s.ev.map(e => e.t + e.d));
+let level = 'imp', ctx = null, master = null, streak = 0, lastDone = 0;
+try { const saved = localStorage.getItem('sp-level'); if (saved) level = saved; } catch (e) {}
+
+function audio() {
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ctx = new AC();
+    const comp = ctx.createDynamicsCompressor();
+    master = ctx.createGain(); master.gain.value = .5;
+    master.connect(comp).connect(ctx.destination);
+  }
+  if (ctx.state === 'suspended') ctx.resume();
+  return ctx;
+}
+function env(t, a, d, v) {
+  const e = ctx.createGain();
+  e.gain.setValueAtTime(0.0001, t);
+  e.gain.linearRampToValueAtTime(v, t + a);
+  e.gain.exponentialRampToValueAtTime(0.0001, t + d);
+  e.connect(master); return e;
+}
+function osc(f, t, stop, type) {
+  const o = ctx.createOscillator(); o.type = type || 'sine'; o.frequency.setValueAtTime(f, t);
+  o.start(t); o.stop(stop + .05); return o;
+}
+function partials(e, t, list) {
+  for (const [m, a, dm] of list) {
+    const end = t + e.d * dm;
+    osc(e.f * m, t, end).connect(env(t, .004, end, e.v * a * .3));
+  }
+}
+function play(s) {
+  audio();
+  const t0 = ctx.currentTime + .02;
+  for (const e of s.ev) {
+    const t = t0 + e.t;
+    if (e.k === 'm') partials(e, t, [[1,1,1],[2,.2,.5],[3,.07,.33],[4,.03,.25]]);
+    if (e.k === 'b') partials(e, t, [[1,1,1],[2.76,.22,.45],[5.4,.07,.25],[.5,.12,.8]]);
+    if (e.k === 'g') { const o = osc(e.f, t, t + e.d); o.frequency.exponentialRampToValueAtTime(e.f2, t + e.s); o.connect(env(t, .003, t + e.d, e.v * .3)); }
+    if (e.k === 'p') { [1, 1.003].forEach((m, i) => osc(e.f * m, t, t + e.d, i ? 'triangle' : 'sine').connect(env(t, e.a, t + e.d, e.v * .22))); }
+    if (e.k === 'n') {
+      const len = Math.ceil(ctx.sampleRate * e.d), buf = ctx.createBuffer(1, len, ctx.sampleRate), ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = e.lp;
+      src.connect(lp).connect(env(t, .002, t + e.d, e.v)); src.start(t);
+    }
+  }
+}
+function withStreak(s) {
+  if (s.id !== 'done') return s;
+  const now = performance.now();
+  streak = now - lastDone < 4000 ? Math.min(streak + 1, 4) : 0;
+  lastDone = now;
+  return { ...s, ev: [s.ev[0], { ...s.ev[1], f: STEP[streak] }] };
+}
+
+function lane(s) {
+  const T = total(s), x = t => 8 + t / T * 284;
+  const fs = s.ev.filter(e => e.k !== 'n').flatMap(e => e.f2 ? [e.f, e.f2] : [e.f]).map(Math.log2);
+  const lo = Math.min(...fs), hi = Math.max(...fs);
+  const y = f => hi - lo < .01 ? 32 : 48 - (Math.log2(f) - lo) / (hi - lo) * 34;
+  let out = '';
+  for (let i = 0; i < 3; i++) out += `<line x1="0" x2="300" y1="${14 + i * 14}" y2="${14 + i * 14}" stroke="var(--line)" stroke-width="1"/>`;
+  for (const e of s.ev) {
+    if (e.k === 'n') { out += `<rect x="${x(e.t)}" y="54" width="${Math.max(6, x(e.t + e.d) - x(e.t))}" height="4" rx="2" fill="var(--quiet)" opacity=".5"/>`; continue; }
+    if (e.k === 'g') { out += `<line x1="${x(e.t)}" y1="${y(e.f)}" x2="${x(e.t + e.s)}" y2="${y(e.f2)}" stroke="var(--c)" stroke-width="5" stroke-linecap="round"/><line x1="${x(e.t + e.s)}" y1="${y(e.f2)}" x2="${x(e.t + e.d)}" y2="${y(e.f2)}" stroke="var(--c)" stroke-width="5" stroke-linecap="round" opacity=".3"/>`; continue; }
+    const yy = y(e.f), r = e.k === 'b' ? 6 : 5;
+    out += `<line x1="${x(e.t)}" y1="${yy}" x2="${x(e.t + e.d)}" y2="${yy}" stroke="var(--c)" stroke-width="3" stroke-linecap="round" opacity=".25"/><circle cx="${x(e.t)}" cy="${yy}" r="${r}" fill="var(--c)"/>`;
+  }
+  return `<svg class="lane" viewBox="0 0 300 60" role="img" aria-label="Tvar zvuku ${s.name}">${out}<line class="ph" x1="8" x2="8" y1="4" y2="58" stroke="var(--accent)" stroke-width="2" opacity="0"/></svg>`;
+}
+const PLAY = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 3.2v9.6c0 .6.6.9 1.1.6l7.3-4.8c.5-.3.5-.9 0-1.2L6.1 2.6C5.6 2.3 5 2.6 5 3.2z"/></svg>';
+const lvlText = { imp: 'Hraje v Jen důležité i Vše', all: 'Hraje jen ve Vše', sys: 'Hlasitost řídí systém' };
+
+function render() {
+  document.getElementById('board').innerHTML = GROUPS.map(g => `
+  <section class="group" style="--c:${g.c}">
+    <div class="ghead"><span class="gdot" style="background:${g.c}"></span><h3>${g.name}</h3><span class="gnote">· ${g.note}</span></div>
+    <div class="grid">${SOUNDS.filter(s => s.g === g.id).map(s => `
+      <article class="pad" data-id="${s.id}">
+        <div class="row">
+          <button type="button" class="play" data-id="${s.id}" aria-label="Přehrát ${s.name}">${PLAY}</button>
+          <div class="meta"><h3>${s.name}</h3><span class="len">${s.len}</span></div>
+        </div>
+        ${lane(s)}
+        <p class="when">${s.when}</p>
+        <div class="chips"><span class="chip">${lvlText[s.lvl]}</span><span class="chip">${s.haptic}</span></div>
+      </article>`).join('')}</div>
+  </section>`).join('');
+  applyLevel();
+}
+function applyLevel() {
+  for (const b of document.querySelectorAll('#seg button')) b.setAttribute('aria-pressed', String(b.dataset.l === level));
+  for (const p of document.querySelectorAll('.pad')) {
+    const s = SOUNDS.find(x => x.id === p.dataset.id);
+    const on = s.lvl === 'sys' || (level === 'all') || (level === 'imp' && s.lvl === 'imp');
+    p.classList.toggle('muted', !on);
+  }
+}
+document.getElementById('seg').addEventListener('click', ev => {
+  const b = ev.target.closest('button'); if (!b) return;
+  level = b.dataset.l; applyLevel();
+  try { localStorage.setItem('sp-level', level); } catch (e) {}
+});
+document.getElementById('board').addEventListener('click', ev => {
+  const b = ev.target.closest('.play'); if (!b) return;
+  const base = SOUNDS.find(x => x.id === b.dataset.id);
+  const s = withStreak(base);
+  try { play(s); } catch (e) { return; }
+  const T = total(s), ph = b.closest('.pad').querySelector('.ph');
+  b.classList.add('on');
+  setTimeout(() => b.classList.remove('on'), Math.max(160, T * 1000));
+  if (ph && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    ph.style.transition = 'none'; ph.style.transform = 'translateX(0)'; ph.style.opacity = '1';
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      ph.style.transition = `transform ${T}s linear, opacity .2s ${T}s`;
+      ph.style.transform = 'translateX(284px)'; ph.style.opacity = '0';
+    }));
+  }
+});
+render();
+}
+</script>
+</body>
+</html>
