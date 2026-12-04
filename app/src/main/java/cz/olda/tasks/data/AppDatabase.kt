@@ -3,12 +3,14 @@ package cz.olda.tasks.data
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
+import cz.olda.tasks.data.dao.GoalDao
 import cz.olda.tasks.data.dao.GroupDao
 import cz.olda.tasks.data.dao.HeadingDao
 import cz.olda.tasks.data.dao.ListDao
 import cz.olda.tasks.data.dao.SettingDao
 import cz.olda.tasks.data.dao.TagDao
 import cz.olda.tasks.data.dao.TaskDao
+import cz.olda.tasks.data.entity.GoalEntity
 import cz.olda.tasks.data.entity.GroupEntity
 import cz.olda.tasks.data.entity.HeadingEntity
 import cz.olda.tasks.data.entity.ListEntity
@@ -28,6 +30,7 @@ import cz.olda.tasks.ui.theme.toHex
         TaskTagCrossRef::class,
         TaskEntity::class,
         SettingEntity::class,
+        GoalEntity::class,
     ],
     version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true,
@@ -40,6 +43,9 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun tagDao(): TagDao
     abstract fun settingDao(): SettingDao
 
+    /** Do-day's standing goals, which this app stores and never shows. */
+    abstract fun goalDao(): GoalDao
+
     companion object {
         /**
          * The schema version, beside the `@Database` annotation that must agree with it.
@@ -47,7 +53,7 @@ abstract class AppDatabase : RoomDatabase() {
          * Named rather than repeated, because the backup code has to know which versions it can
          * open and a second hand-written `4` somewhere else is a bug waiting for a migration.
          */
-        const val SCHEMA_VERSION = 5
+        const val SCHEMA_VERSION = 6
 
         /**
          * Seeds the undeletable Inbox list when the database is first created.

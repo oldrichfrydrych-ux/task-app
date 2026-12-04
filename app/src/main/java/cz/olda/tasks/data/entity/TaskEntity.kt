@@ -92,6 +92,19 @@ data class TaskEntity(
     val durationMinutes: Int? = null,
     // Reserved for a later phase so it needs no migration; nothing writes this yet.
     val goalId: Long? = null,
+    /**
+     * **The day Olda's captured line mentioned**, as a local epoch day, or null when it mentioned
+     * none — which is every task this app itself creates.
+     *
+     * A wish, not a commitment, and that is why it is not [dueDate]: Do-day's quick-add can
+     * capture "zavolat Petrovi v pátek" into the Inbox without that becoming a dated task in
+     * either app. It travels with an Inbox item through the shared contract (`wished_for_date`),
+     * and **nothing in this app acts on it** — no screen, no reminder, no sync. It is here so the
+     * day he typed is not quietly thrown away between the two apps.
+     */
+    val wishedForDate: Long? = null,
+    /** Minutes since local midnight for [wishedForDate], or null for a day with no time. */
+    val wishedForMinute: Int? = null,
     /** Which Google task this row is, once it has been to Google. Phase 4 writes it. */
     val googleId: String? = null,
     val updatedAt: Long = 0,
