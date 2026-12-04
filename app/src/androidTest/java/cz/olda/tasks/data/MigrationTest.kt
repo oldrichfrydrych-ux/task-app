@@ -146,6 +146,49 @@ class MigrationTest {
         }
     }
 
+    /**
+     * One version on again, and this one is version 4 — what is on Olda's phone with his 31 tasks
+     * and a month of Google sync behind them. The column it adds says where a repeat's series was
+     * before a gesture slipped one of its occurrences, so a task that has never slipped must come
+     * through carrying **null**: null is what "the due date is the anchor" means, and that is
+     * every task that exists today. A migration that filled it in with anything would change the
+     * rhythm of every repeat he has.
+     */
+    @Test
+    fun aTaskWrittenAtVersionFourSurvivesWithNoAnchor() {
+        helper.createDatabase(DB, 4).use { db ->
+            db.execSQL(
+                "INSERT INTO lists (name, colorHex, position, isInbox, updatedAt) " +
+                    "VALUES ('🌊Práce', '#3D6BE0', 0, 1, 0)",
+            )
+            db.execSQL(
+                "INSERT INTO tasks (title, notes, titleNormalised, notesNormalised, listId, " +
+                    "priority, done, position, dueDate, dueMinute, recurrence, snoozedUntil, " +
+                    "syncShadow, googleId, updatedAt) " +
+                    "VALUES ('Číst při Týdenním resetu (pondělí).', '', " +
+                    "'cist pri tydennim resetu (pondeli).', '', 1, 2, 0, 0, 20785, 900, " +
+                    "'FREQ=WEEKLY;BYDAY=MO', NULL, '{\"title\":\"x\"}', 'abc123', 7)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB, 5, true, MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).use { db ->
+            db.query(
+                "SELECT title, dueDate, dueMinute, recurrence, syncShadow, googleId, " +
+                    "seriesAnchor FROM tasks",
+            ).use { row ->
+                assertTrue("the task is gone", row.moveToFirst())
+                assertEquals("Číst při Týdenním resetu (pondělí).", row.getString(0))
+                assertEquals(20785L, row.getLong(1))
+                assertEquals(900, row.getInt(2))
+                assertEquals("FREQ=WEEKLY;BYDAY=MO", row.getString(3))
+                assertEquals("the shadow must survive untouched", "{\"title\":\"x\"}", row.getString(4))
+                assertEquals("and so must the Google id", "abc123", row.getString(5))
+                assertTrue("a task that has never slipped has no anchor", row.isNull(6))
+                assertEquals("exactly one task", 1, row.count)
+            }
+        }
+    }
+
     private companion object {
         const val DB = "migration-test.db"
     }

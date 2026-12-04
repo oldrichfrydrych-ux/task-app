@@ -70,3 +70,19 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
         db.execSQL("ALTER TABLE lists ADD COLUMN syncShadow TEXT DEFAULT NULL")
     }
 }
+
+/**
+ * Phase 6's gestures: one nullable column saying where a repeat's series was, so a swipe can move
+ * **one occurrence** of it without making the slip permanent (`TaskEntity.seriesAnchor`).
+ *
+ * **Nothing is backfilled, and that is the whole point.** Null means "the due date is the anchor",
+ * which is exactly true of every task already on Olda's phone, so his repeats keep the rhythm they
+ * have and this migration changes no behaviour at all. A backfill that wrote each task's own due
+ * date in would be the same thing in more rows — until an edit on task detail cleared it and the
+ * two stopped agreeing.
+ */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN seriesAnchor INTEGER DEFAULT NULL")
+    }
+}

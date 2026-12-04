@@ -69,6 +69,22 @@ data class TaskEntity(
      */
     val rolledFromTaskId: Long? = null,
     /**
+     * **Where this repeat's series would have been**, as a local epoch day, or null when
+     * [dueDate] is the anchor — which is every task that does not repeat and every repeat that
+     * has never been slipped.
+     *
+     * Olda's call on 4 December: a gesture moves **one occurrence** and an edit moves the series.
+     * The rhythm is read off the due date (`nextOccurrence`), so without somewhere else to keep
+     * the series' own day, pushing a Monday chore to Tuesday would make it a Tuesday chore for
+     * good. A gesture writes this once — the day the task had before its first slip — and leaves
+     * it alone on any later slip; setting a date on task detail clears it, because that is the
+     * edit that decides. The occurrence a completion creates is on a true series day and so
+     * carries none.
+     *
+     * Local only. Google Tasks has never heard of it, and neither has the shadow.
+     */
+    val seriesAnchor: Long? = null,
+    /**
      * How long the task takes, in minutes, or null for no length. Added in version 1 against a
      * later phase and unwritten until the Day view's first half, which gives it three ways in: the
      * Length row on task detail, a typed `na 45 minut`, and the quick-add chip.
