@@ -95,6 +95,11 @@ because a gesture you have to think about is slower than the menu it replaced.
   screen; the week strip is a row of tappable days.
 - **Six themes.** Whatever colour the pill takes has to be legible on Paper, Sepia, Mist, Forest,
   Carbon and a Custom theme Olda may set to anything.
+- **The app's own words are English**, in one `res/values/strings.xml` with no translations. The
+  mockups this was agreed from were drawn in Czech because the conversation was; the pill says
+  **DONE** and **RESCHEDULE**, the sheet says *Done*, *Tomorrow*, *Reschedule…*, *Delete*, and the
+  Settings section is **Gestures** with *Swipe right* and *Swipe left*. The Czech names in this
+  document are the conversation's, not the app's.
 - **Phase 8.** The gesture and the sheets are Compose and may use `android.*`; the stored setting
   and what it means must not. `SwipeAction` is an enum in `ui/`, stored as text, the way
   `SoundLevel` is.
