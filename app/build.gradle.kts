@@ -19,7 +19,11 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. 14 / "0.14" is the tidying pass: animations that
+        // each new APK installs over the last. 15 / "0.15" is the fold a person can follow: a
+        // ticked row lost 90% of its height in four frames and had done since the animation was
+        // written, which is what Olda saw the moment 0.14's notes told him to look at it. The two
+        // sides of the fold now have their own springs - the exit critically damped, so it cannot
+        // undershoot and sit invisibly at zero. 14 / "0.14" is the tidying pass: animations that
         // stop when they look stopped rather than running on for about a third of a second after
         // the last visible pixel has moved, and the due-day formatter built once per language
         // instead of once per date. A third finding - marking the screens' state classes
@@ -46,8 +50,8 @@ android {
         // editor behind a Settings screen that can finally be opened, the add-task sheet rebuilt
         // as a page rather than a strip, and the task page as four cards with the priority back as
         // a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced TickTick.
-        versionCode = 14
-        versionName = "0.14"
+        versionCode = 15
+        versionName = "0.15"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
