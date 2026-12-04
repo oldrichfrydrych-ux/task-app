@@ -200,8 +200,10 @@ private fun FoldingRow(
 
     AnimatedVisibility(
         visibleState = state,
-        enter = expandVertically(AppMotion.spatialSize()) + fadeIn(AppMotion.effects()),
-        exit = shrinkVertically(AppMotion.fastEffectsSize()) + fadeOut(AppMotion.fastEffects()),
+        // The height on both sides is [AppMotion.rowFold]; only the fade differs, because the
+        // words should be gone before the gap is, not with it.
+        enter = expandVertically(AppMotion.rowFoldIn()) + fadeIn(AppMotion.effects()),
+        exit = shrinkVertically(AppMotion.rowFoldOut()) + fadeOut(AppMotion.fastEffects()),
     ) {
         val row: @Composable () -> Unit = {
             TaskRow(

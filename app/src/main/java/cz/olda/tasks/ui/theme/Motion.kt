@@ -58,7 +58,27 @@ object AppMotion {
 
     fun spatialOffset(): SpringSpec<IntOffset> = OffsetSpatial
 
-    fun fastEffectsSize(): SpringSpec<IntSize> = SizeFastEffects
+    /**
+     * A row opening into a list. Spatial, and allowed its small overshoot: a height growing past
+     * its mark and coming back is the liveliness the expressive scheme is for.
+     */
+    fun rowFoldIn(): SpringSpec<IntSize> = SizeSpatial
+
+    /**
+     * A row folding out of a list. Not the same spring as [rowFoldIn], for one reason.
+     *
+     * The exit used `fastEffects` until this was measured: at stiffness 3800 a row lost 90% of its
+     * height in 63 ms - four frames - so a ticked task did not fold, it blinked out and the gap
+     * shut. But the obvious repair, giving the exit the spatial spring the row opens with, is
+     * wrong too: that spring is under-damped, and a height aimed at zero that undershoots is
+     * clamped at zero while the spring is still settling. The row then sits invisible but still
+     * holding its place for another 144 ms. `MotionTest` pins both ends, and
+     * `TaskListSectionTest.theFoldCollapsesSmoothly` catches it on a real screen.
+     *
+     * So: critically damped, which cannot overshoot, at the slow effects stiffness - 90% of the
+     * height gone in 137 ms, and nothing left over.
+     */
+    fun rowFoldOut(): SpringSpec<IntSize> = SizeFoldOut
 
     private val DefaultSpatial = spring<Any>(dampingRatio = 0.8f, stiffness = 380f)
     private val FastSpatial = spring<Any>(dampingRatio = 0.6f, stiffness = 800f)
@@ -71,10 +91,11 @@ object AppMotion {
         spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = Dp.VisibilityThreshold)
     private val SizeSpatial =
         spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = IntSize.VisibilityThreshold)
+    /** The slow effects numbers, typed for a size: see [rowFoldOut] for why it is not a spatial one. */
+    private val SizeFoldOut =
+        spring(dampingRatio = 1.0f, stiffness = 800f, visibilityThreshold = IntSize.VisibilityThreshold)
     private val OffsetSpatial =
         spring(dampingRatio = 0.8f, stiffness = 380f, visibilityThreshold = IntOffset.VisibilityThreshold)
-    private val SizeFastEffects =
-        spring(dampingRatio = 1.0f, stiffness = 3800f, visibilityThreshold = IntSize.VisibilityThreshold)
 
     /**
      * One instance per spec rather than one per call site, as the library itself does. The cast
