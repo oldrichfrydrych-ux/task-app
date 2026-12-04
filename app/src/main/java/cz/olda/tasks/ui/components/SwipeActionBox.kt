@@ -26,8 +26,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -126,7 +128,23 @@ fun SwipeActionBox(
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .onSizeChanged { width = it.width },
+                        .onSizeChanged { width = it.width }
+                        // Drawn only inside the gap the thumb has opened. The row has no
+                        // background of its own, so without this the pill shows through it and
+                        // hangs in the space while the row springs back, then disappears all at
+                        // once when the state settles. Clipped, it is wiped away continuously by
+                        // the returning row and there is nothing left to disappear.
+                        //
+                        // The offset is read here, in the draw phase, rather than taken from the
+                        // one read during composition: the clip then follows the row frame by
+                        // frame instead of one recomposition behind it.
+                        .drawWithContent {
+                            val live = runCatching { state.requireOffset() }.getOrDefault(0f)
+                            val (left, right) = revealedGap(live, size.width)
+                            if (right > left) {
+                                clipRect(left = left, right = right) { this@drawWithContent.drawContent() }
+                            }
+                        },
                     contentAlignment = if (direction == SwipeToDismissBoxValue.StartToEnd) {
                         Alignment.CenterStart
                     } else {
@@ -139,6 +157,26 @@ fun SwipeActionBox(
         },
         content = { content() },
     )
+}
+
+/**
+ * The slice of the row the thumb has opened, as `left to right` in pixels.
+ *
+ * A swipe to the right opens the gap at the left edge, a swipe to the left at the right edge, and
+ * a row back in its place opens nothing. Never wider than the row itself, so a row carried off
+ * the edge does not ask for a clip beyond its own bounds.
+ *
+ * Geometry only, and deliberately not measurement: the pill is still measured against the whole
+ * row, so the word inside it is laid out once, whole, and then revealed - rather than being
+ * measured into a sliver and broken mid-way as the gap narrows.
+ */
+internal fun revealedGap(offset: Float, width: Float): Pair<Float, Float> {
+    val open = abs(offset).coerceIn(0f, width)
+    return when {
+        open == 0f -> 0f to 0f
+        offset > 0f -> 0f to open
+        else -> (width - open) to width
+    }
 }
 
 /**
