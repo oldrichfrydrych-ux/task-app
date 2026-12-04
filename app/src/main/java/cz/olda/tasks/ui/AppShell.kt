@@ -89,8 +89,7 @@ import cz.olda.tasks.ui.nav.Routes
 import cz.olda.tasks.ui.components.CompletionTracker
 import cz.olda.tasks.ui.components.LocalCompletionTracker
 import cz.olda.tasks.ui.components.LocalSwipeMapping
-import cz.olda.tasks.ui.components.SwipeAction
-import cz.olda.tasks.ui.components.SwipeMapping
+import cz.olda.tasks.ui.components.swipeMappingFrom
 import cz.olda.tasks.ui.quickadd.KeyboardReserve
 import cz.olda.tasks.ui.quickadd.QuickAddSheet
 import cz.olda.tasks.TasksApplication
@@ -158,10 +157,7 @@ fun AppShell(
     val swipeNames by (storedSwipe ?: flowOf(null to null))
         .collectAsStateWithLifecycle(null to null)
     val swipeMapping = remember(swipeNames) {
-        SwipeMapping(
-            right = SwipeAction.fromStored(swipeNames.first, SwipeMapping.Default.right),
-            left = SwipeAction.fromStored(swipeNames.second, SwipeMapping.Default.left),
-        )
+        swipeMappingFrom(swipeNames.first, swipeNames.second)
     }
 
     // The graph decides which tab is current, so Back and taps cannot disagree. Detail screens

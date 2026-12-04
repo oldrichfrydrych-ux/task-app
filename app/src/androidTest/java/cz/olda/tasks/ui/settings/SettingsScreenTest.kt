@@ -1,11 +1,16 @@
 package cz.olda.tasks.ui.settings
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import cz.olda.tasks.ui.components.SwipeAction
+import cz.olda.tasks.ui.components.SwipeMapping
+import cz.olda.tasks.ui.components.SwipeSide
+import cz.olda.tasks.ui.components.withPick
 import cz.olda.tasks.ui.theme.AppTheme
 import cz.olda.tasks.ui.theme.ListPalette
 import cz.olda.tasks.ui.theme.PriorityColors
@@ -329,5 +334,67 @@ class SettingsScreenTest {
 
         compose.onNodeWithTag("settings-check-google").assertDoesNotExist()
         compose.onNodeWithTag("settings-google-proof").assertDoesNotExist()
+    }
+
+    /** Both sides, each saying what it holds now, so he never has to flick a row to find out. */
+    @Test
+    fun theGestureRowsShowTheCurrentMapping() {
+        google(SettingsState(swipeMapping = SwipeMapping(right = SwipeAction.Delete, left = SwipeAction.None)))
+
+        compose.onNodeWithTag("gesture-row-Right").performScrollTo()
+            .assertTextContains("Delete", substring = true, ignoreCase = true)
+        compose.onNodeWithTag("gesture-row-Left").performScrollTo()
+            .assertTextContains("Nothing", substring = true, ignoreCase = true)
+    }
+
+    @Test
+    fun pickingAnActionReportsTheSideAndTheAction() {
+        var picked: Pair<SwipeSide, SwipeAction>? = null
+        compose.setContent {
+            AppTheme {
+                SettingsContent(
+                    state = SettingsState(),
+                    onOpenSystemSettings = {},
+                    onPickSwipeAction = { side, action -> picked = side to action },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("gesture-row-Right").performScrollTo().performClick()
+        compose.onNodeWithTag("gesture-pick-Right-delete").performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+
+        assertEquals(SwipeSide.Right to SwipeAction.Delete, picked)
+    }
+
+    /** One picker at a time, the way the colour rows do it. */
+    @Test
+    fun aGesturePickerOpensOnlyForTheRowThatWasTapped() {
+        google(SettingsState())
+
+        compose.onNodeWithTag("gesture-row-Right").performScrollTo().performClick()
+
+        compose.onNodeWithTag("gesture-picker-Right").assertExists()
+        compose.onNodeWithTag("gesture-picker-Left").assertDoesNotExist()
+    }
+
+    /**
+     * Picking the action the other side already holds swaps them. The screen is stateless, so what
+     * it has to get right is reporting the pick; the swap itself is `withPick`'s, and shown here
+     * through the state it is handed back.
+     */
+    @Test
+    fun theRowsShowASwapOnceItHasBeenWritten() {
+        google(
+            SettingsState(
+                swipeMapping = SwipeMapping.Default.withPick(SwipeSide.Right, SwipeAction.Reschedule),
+            ),
+        )
+
+        compose.onNodeWithTag("gesture-row-Right").performScrollTo()
+            .assertTextContains("Reschedule", substring = true, ignoreCase = true)
+        compose.onNodeWithTag("gesture-row-Left").performScrollTo()
+            .assertTextContains("Done", substring = true, ignoreCase = true)
     }
 }

@@ -98,3 +98,15 @@ internal fun SwipeAction.glyph(): ImageVector = when (this) {
     // Never drawn: a side set to Nic shows nothing at all.
     SwipeAction.None -> AppIcons.Check
 }
+
+/**
+ * The mapping two stored rows mean, each falling back to its default when the row is missing or
+ * holds a word this version does not know.
+ *
+ * One function, because two readers would be two chances to disagree: the shell provides what the
+ * rows read, and Settings draws what the rows say.
+ */
+fun swipeMappingFrom(right: String?, left: String?): SwipeMapping = SwipeMapping(
+    right = SwipeAction.fromStored(right, SwipeMapping.Default.right),
+    left = SwipeAction.fromStored(left, SwipeMapping.Default.left),
+)

@@ -56,6 +56,8 @@ import cz.olda.tasks.platform.suggestedBackupName
 import java.time.LocalDate
 import cz.olda.tasks.ui.components.ColorPicker
 import cz.olda.tasks.ui.theme.parseHex
+import cz.olda.tasks.ui.components.SwipeAction
+import cz.olda.tasks.ui.components.SwipeSide
 import cz.olda.tasks.ui.sound.SoundLevel
 import cz.olda.tasks.ui.theme.ThemeId
 import cz.olda.tasks.ui.theme.LocalThemeShading
@@ -108,6 +110,7 @@ fun SettingsScreen(
         onPickPriorityColour = viewModel::setPriorityColour,
         onPickTheme = viewModel::pickTheme,
         onPickSoundLevel = viewModel::pickSoundLevel,
+        onPickSwipeAction = viewModel::pickSwipeAction,
         onEditCustomTheme = onEditCustomTheme,
         onBack = onBack,
         onBackUp = { backUpPicker.launch(suggestedBackupName(LocalDate.now())) },
@@ -150,6 +153,7 @@ internal fun SettingsContent(
     onPickPriorityColour: (Int, String) -> Unit = { _, _ -> },
     onPickTheme: (ThemeId) -> Unit = {},
     onPickSoundLevel: (SoundLevel) -> Unit = {},
+    onPickSwipeAction: (SwipeSide, SwipeAction) -> Unit = { _, _ -> },
     onEditCustomTheme: () -> Unit = {},
     onBack: () -> Unit = {},
     onBackUp: () -> Unit = {},
@@ -221,6 +225,8 @@ internal fun SettingsContent(
         )
 
         SoundSection(current = state.soundLevel, onPick = onPickSoundLevel)
+
+        GestureSection(mapping = state.swipeMapping, onPick = onPickSwipeAction)
 
         Text(stringResource(R.string.settings_colours), style = MaterialTheme.typography.titleMedium)
         (1..3).forEach { priority ->

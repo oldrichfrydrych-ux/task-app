@@ -13,6 +13,11 @@ import cz.olda.tasks.platform.AuthResult
 import cz.olda.tasks.platform.BackupOutcome
 import cz.olda.tasks.platform.DatabaseBackup
 import cz.olda.tasks.platform.GoogleAuth
+import cz.olda.tasks.ui.components.SwipeAction
+import cz.olda.tasks.ui.components.SwipeMapping
+import cz.olda.tasks.ui.components.SwipeSide
+import cz.olda.tasks.ui.components.swipeMappingFrom
+import cz.olda.tasks.ui.components.withPick
 import cz.olda.tasks.ui.sound.SoundLevel
 import cz.olda.tasks.ui.theme.PriorityColors
 import cz.olda.tasks.ui.theme.ThemeCatalog
@@ -59,6 +64,8 @@ data class SettingsState(
     val customTheme: ThemePalette = ThemeCatalog.paper,
     /** Which sounds play. Absent from storage means the middle one; see SoundLevel. */
     val soundLevel: SoundLevel = SoundLevel.Important,
+    /** Which action each side of a task row carries. */
+    val swipeMapping: SwipeMapping = SwipeMapping.Default,
 ) {
     val remindersBlocked: Boolean get() = asked && !notificationsEnabled
 
@@ -120,8 +127,9 @@ class SettingsViewModel(
         _backupMessage,
         settings.observeTheme(),
         settings.observeString(SettingsRepository.SOUNDS, default = null),
-    ) { colours, message, theme, sounds ->
-        Look(colours, message, theme, SoundLevel.fromStored(sounds))
+        settings.observeSwipeActions(),
+    ) { colours, message, theme, sounds, swipes ->
+        Look(colours, message, theme, SoundLevel.fromStored(sounds), swipeMappingFrom(swipes.first, swipes.second))
     }
 
     private data class Look(
@@ -129,6 +137,7 @@ class SettingsViewModel(
         val backupMessage: String?,
         val theme: Map<String, String>,
         val sounds: SoundLevel,
+        val swipes: SwipeMapping,
     )
 
     private val notifications = combine(
@@ -163,6 +172,7 @@ class SettingsViewModel(
                 look.theme + mapOf(SettingsRepository.THEME_ID to ThemeId.Custom.key),
             ),
             soundLevel = look.sounds,
+            swipeMapping = look.swipes,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
 
@@ -197,6 +207,21 @@ class SettingsViewModel(
      */
     fun pickSoundLevel(level: SoundLevel) {
         viewModelScope.launch { settings.setString(SettingsRepository.SOUNDS, level.stored) }
+    }
+
+    /**
+     * Puts [action] on [side] of every task row.
+     *
+     * Both keys are written, not only the one that changed: picking the action the other side
+     * already holds swaps them, and a swap that wrote one row would leave the same action on both
+     * sides until the next pick. What the mapping becomes is [withPick]'s rule.
+     */
+    fun pickSwipeAction(side: SwipeSide, action: SwipeAction) {
+        viewModelScope.launch {
+            val next = state.value.swipeMapping.withPick(side, action)
+            settings.setString(SettingsRepository.GESTURE_SWIPE_RIGHT, next.right.stored)
+            settings.setString(SettingsRepository.GESTURE_SWIPE_LEFT, next.left.stored)
+        }
     }
 
     /** Remembers the colour Olda picked for a priority; every task row follows at once. */

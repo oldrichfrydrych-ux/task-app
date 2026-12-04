@@ -269,6 +269,12 @@
     <string name="row_actions_delete">Delete</string>
     <string name="task_deleted">Task deleted</string>
 
+    <!-- Settings: which action each side of a row carries -->
+    <string name="settings_gestures">Gestures</string>
+    <string name="gesture_swipe_right">Swipe right</string>
+    <string name="gesture_swipe_left">Swipe left</string>
+    <string name="gesture_none">Nothing</string>
+
     <!-- Reminders -->
     <string name="reminder_channel_name">Reminders</string>
     <string name="reminder_channel_description">A notification when a task is due</string>
