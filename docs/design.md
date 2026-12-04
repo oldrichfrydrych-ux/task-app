@@ -343,7 +343,11 @@ set**.
 
 - **Two swipes.** A horizontal drag moves the row and reveals a **pill** in the gap: an icon and
   the action's name in capitals, growing from the swiped edge. Past a quarter of the row's width,
-  letting go fires it; short of that the row springs back and nothing happens.
+  letting go fires it; short of that the row springs back and nothing happens. The pill is drawn
+  **only inside that gap** — a task row has no background of its own, so an unclipped pill shows
+  through the row rather than behind it, and the returning row has nothing to wipe it away with
+  (Olda's first finding on 0.12, fixed in 0.13). The word itself is still measured against the
+  whole row, so it is revealed as the gap widens rather than broken mid-way.
 - **Four actions**, all four of them on both the swipes and the long press: **Hotovo**, **Zítra**
   (one day on), **Přeplánovat** (a short sheet of days), **Smazat**. Each has an undo; a side can
   also be set to **Nic**, which gives the row no gesture at all on that side.
@@ -417,7 +421,7 @@ Every colour (lists, tags, priorities) starts as a preset and can be changed to 
 | 4 · Google Tasks sync | Cloud project, sign-in, import, two-way sync, time in notes | A week, nothing lost or duplicated; tasks in Calendar | 2–4 weekends · **built 29 Nov as 0.4; Cloud project and first sync 2 Dec, released as 0.8; the week still to run** |
 | 4b · Share with Do-day | Tasks and the Inbox shared with Do-day; Inbox goals (every week or month, N times, with a length) | Do-day shows today's tasks, and a task ticked in either app is done in both | 1–2 weekends |
 | 5 · Focus timer and time tracking | Pomodoro and stopwatch, sessions per task and list, stats | A week of focus time tracked in the app | 1–2 weekends |
-| 6 · Switch and polish | TickTick import, backups, widget, quick-add from anywhere, sound, customisable swipe actions | TickTick uninstalled | ongoing · **gestures on a task row built 4 Dec, released as 0.12** |
+| 6 · Switch and polish | TickTick import, backups, widget, quick-add from anywhere, sound, customisable swipe actions | TickTick uninstalled | ongoing · **gestures on a task row built 4 Dec, released as 0.12; the pill settled in 0.13** |
 | 7 · Long-term planning | Yearly goals and big projects, local only; tasks link to them | Scope set once Phase 6 is in use | later |
 | 8 · Windows app | Shared Kotlin Multiplatform module, desktop screens, browser sign-in, sync while open, Windows notifications | The same tasks on the PC as on the phone for a week | 3–5 weekends |
 

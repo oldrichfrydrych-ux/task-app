@@ -19,7 +19,13 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. 11 / "0.11" is the app's own icon in place of
+        // each new APK installs over the last. 13 / "0.13" is the swipe pill settling: it is drawn
+        // only inside the gap the thumb has opened, so the returning row wipes it away instead of
+        // it floating over a row that has no background of its own and then vanishing all at once
+        // - the first thing Olda saw when he used 0.12. 12 / "0.12" is gesta na řádku: two swipes
+        // whose actions he picks in Nastavení, a long press with all four, a reschedule sheet, and
+        // a gesture that slips one occurrence of a repeat while an edit still moves the series.
+        // 11 / "0.11" is the app's own icon in place of
         // Android Studio's robot: the Today screen in miniature, the direction Olda picked out of
         // four, with a third layer drawn for themed icons - the one the template had pointing at
         // the foreground. 10 / "0.10" is the app's voice: six sounds of its
@@ -35,8 +41,8 @@ android {
         // editor behind a Settings screen that can finally be opened, the add-task sheet rebuilt
         // as a page rather than a strip, and the task page as four cards with the priority back as
         // a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced TickTick.
-        versionCode = 12
-        versionName = "0.12"
+        versionCode = 13
+        versionName = "0.13"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
