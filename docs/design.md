@@ -190,6 +190,13 @@ Olda wants recurring tasks to be hideable; the details are Claude's proposal.
   appears above a folded row.
 - The Day view inherits the chip when it arrives; it is still drawn and disabled.
 
+**A gesture slips one occurrence; an edit moves the series (4 December, Phase 6).** Pushing a
+repeating task to another day with a swipe or the long-press sheet moves **only that occurrence**:
+the next one still comes from where the series was. Changing the date on task detail moves the
+series itself, which is what editing a task means. The phone remembers where the series was in a
+`seriesAnchor` column (schema 5) that is empty for every task until a gesture slips it, and that an
+edit clears again. It is local only: Google Tasks never sees it.
+
 ### Durations
 
 A task can have an optional duration, kept only on the phone. The Day view sizes blocks by it and finds free time; a task without one shows as a 30-minute block.
@@ -328,6 +335,46 @@ the finished day.
 - **The three focus sounds** from the design wait for Phase 5, because one of them has to sound
   with the screen off, which needs its own notification channel.
 
+### Gesta na řádku
+
+Asked for on 3 December for Phase 6, designed with Olda on 4 December, and built the same day. A
+task row can be acted on without being opened, and **which action sits on which swipe is his to
+set**.
+
+- **Two swipes.** A horizontal drag moves the row and reveals a **pill** in the gap: an icon and
+  the action's name in capitals, growing from the swiped edge. Past a quarter of the row's width,
+  letting go fires it; short of that the row springs back and nothing happens.
+- **Four actions**, all four of them on both the swipes and the long press: **Hotovo**, **Zítra**
+  (one day on), **Přeplánovat** (a short sheet of days), **Smazat**. Each has an undo; a side can
+  also be set to **Nic**, which gives the row no gesture at all on that side.
+- *Hotovo* and *Smazat* take the row out of the list, so it stays off the edge while the gap folds;
+  *Zítra* and *Přeplánovat* spring the row back, because the task may well still belong where it is.
+- **A long press** opens a bottom sheet titled with the task and listing all four, *Smazat* in the
+  theme's error colour, with a short haptic as the press lands. It hides nothing that a swipe
+  already does: a menu that did would make him remember which gesture is which.
+- **The reschedule sheet** offers **Dnes**, **Zítra** and **Příští týden**, each with the date it
+  means beside it, and **Vybrat datum…** for the Material date picker. It moves the day and leaves
+  the hour exactly where it was.
+- **Delete does not ask.** The delete is soft and one tap from coming back, so a dialog would turn
+  the fast path back into the slow one; it plays the same *Smazáno* cue the dialog plays. Deleting
+  from task detail keeps its dialog — there the task is open in front of him.
+- **A row that leaves because of a gesture folds**, whichever gesture it was, with the same 120 ms
+  hold and spring a completion has always had. A row leaving for any other reason — a search
+  re-querying, the week strip swapping the day, a sync bringing a change down — still simply goes.
+  Only a tick folds struck through.
+- **Colours are the meaning, not the theme:** *Hotovo* green (the palette's own Green, through the
+  app's contrast shading, so Carbon gets a readable pill rather than a bright one), *Zítra* and
+  *Přeplánovat* in the theme's accent, *Smazat* in its error colour.
+- **Settings → Gesta** holds two rows, *Tah doprava* and *Tah doleva*, each showing what it holds
+  now and opening the five choices. Defaults: doprava *Hotovo*, doleva *Přeplánovat*. Picking the
+  action the other side already holds **swaps them**. Stored as `gesture.swipeRight` and
+  `gesture.swipeLeft`, so the mapping is in the backup file and survives a restore; an unknown
+  stored value reads as the default. Nothing reaches Google Tasks.
+- **Where the gestures are:** every screen that lists task rows — Today in both views, Upcoming,
+  Inbox, Search, a list's detail — and the Day view's overdue strip. **Where they are not:** the
+  Day view's time blocks, which answer a long press with a lift; task detail's subtask rows; and
+  the folded "recurring hidden" row. None of those is a row in a list.
+
 ### App icon
 
 The Today screen in miniature: on Paper, a rail with three rings in the list colours — blue done
@@ -370,7 +417,7 @@ Every colour (lists, tags, priorities) starts as a preset and can be changed to 
 | 4 · Google Tasks sync | Cloud project, sign-in, import, two-way sync, time in notes | A week, nothing lost or duplicated; tasks in Calendar | 2–4 weekends · **built 29 Nov as 0.4; Cloud project and first sync 2 Dec, released as 0.8; the week still to run** |
 | 4b · Share with Do-day | Tasks and the Inbox shared with Do-day; Inbox goals (every week or month, N times, with a length) | Do-day shows today's tasks, and a task ticked in either app is done in both | 1–2 weekends |
 | 5 · Focus timer and time tracking | Pomodoro and stopwatch, sessions per task and list, stats | A week of focus time tracked in the app | 1–2 weekends |
-| 6 · Switch and polish | TickTick import, backups, widget, quick-add from anywhere, sound, customisable swipe actions | TickTick uninstalled | ongoing |
+| 6 · Switch and polish | TickTick import, backups, widget, quick-add from anywhere, sound, customisable swipe actions | TickTick uninstalled | ongoing · **gestures on a task row built 4 Dec, released as 0.12** |
 | 7 · Long-term planning | Yearly goals and big projects, local only; tasks link to them | Scope set once Phase 6 is in use | later |
 | 8 · Windows app | Shared Kotlin Multiplatform module, desktop screens, browser sign-in, sync while open, Windows notifications | The same tasks on the PC as on the phone for a week | 3–5 weekends |
 
@@ -383,16 +430,6 @@ Decided on 24 November: the Inbox lives in this app, and Do-day (`oldrichfrydryc
 - **How:** a content provider in this app, protected by a signature permission, so only apps signed with Olda's key can read it. Both apps use the debug key on Olda's PC and must share one release key later.
 - **Writing back:** ticking a task in Do-day marks it done here, through the same provider.
 - **Until then:** Do-day works against its own stand-in, so neither app waits for the other.
-
-## Later: swipe actions
-
-Asked for on 3 December, for Phase 6. A task row can be swiped to act on it without opening it —
-complete, snooze, and others — and **which action sits on which swipe is Olda's to set**, rather
-than being fixed by the app.
-
-Nothing else is decided. What the full set of actions is, whether left and right differ, whether a
-short and a long swipe mean different things, whether the choice is per screen or one for the whole
-app, and how this sits beside the completion undo that already exists, all wait for its own design.
 
 ## Later: long-term planning
 

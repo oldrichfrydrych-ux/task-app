@@ -35,8 +35,8 @@ android {
         // editor behind a Settings screen that can finally be opened, the add-task sheet rebuilt
         // as a page rather than a strip, and the task page as four cards with the priority back as
         // a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced TickTick.
-        versionCode = 11
-        versionName = "0.11"
+        versionCode = 12
+        versionName = "0.12"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
