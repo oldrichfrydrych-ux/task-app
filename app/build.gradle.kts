@@ -19,7 +19,11 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. 16 / "0.16" is the fold reaching the strip it was
+        // each new APK installs over the last. 17 / "0.17" is the door to Do-day: a content
+        // provider behind a signature permission that offers this app's dated tasks, its Inbox and
+        // the standing goals Do-day keeps here from now on. Nothing in this app looks different
+        // for it - the other app is what changes.
+        // 16 / "0.16" is the fold reaching the strip it was
         // missing from: the Day view's overdue tasks, which on Olda's Today are nearly all of
         // them, had no fold at all - a ticked row was simply absent from the next list and the
         // gap shut in one frame. The holding now lives in FoldingRows.kt and both lists use it.
@@ -55,8 +59,8 @@ android {
         // editor behind a Settings screen that can finally be opened, the add-task sheet rebuilt
         // as a page rather than a strip, and the task page as four cards with the priority back as
         // a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced TickTick.
-        versionCode = 16
-        versionName = "0.16"
+        versionCode = 17
+        versionName = "0.17"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

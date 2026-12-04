@@ -20,6 +20,21 @@
     -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Phase 4b's one permission, and it is this app's own: the Inbox and Olda's standing goals
+         live here, and Do-day reads and writes them through the provider below.
+         `signature` level, so Android grants it only to an app carrying the same signing
+         certificate — which is why both repositories now share one release key.
+         Declared in Do-day's manifest as well, byte for byte identical, so that install order
+         stops mattering: a signature permission that does not exist when Do-day is installed is
+         not granted to it. Two declarations that disagree fail the install, so this element and
+         Do-day's are copy-paste, never retyped.
+         `<uses-permission>` too, because a permission is not granted to the app that merely
+         declares it. -->
+    <permission
+        android:name="cz.olda.tasks.permission.SHARE_INBOX"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="cz.olda.tasks.permission.SHARE_INBOX" />
+
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
@@ -51,6 +66,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+          The shared Inbox, from Do-day's side. Exported, because the whole point is another app
+          reading it — and guarded by the signature permission above, so the only app that can is
+          one signed with Olda's key. `grantUriPermissions="false"`: nobody hands a one-off grant
+          for a row to a third app.
+
+          The authority is `${applicationId}.provider` rather than a literal, so a build with a
+          different id would carry its own authority and Do-day's build constant can match it.
+        -->
+        <provider
+            android:name=".platform.InboxProvider"
+            android:authorities="${applicationId}.provider"
+            android:exported="true"
+            android:grantUriPermissions="false"
+            android:permission="cz.olda.tasks.permission.SHARE_INBOX" />
 
         <!-- Where the exact alarm lands. Not exported: only this app's own alarm starts it. -->
         <receiver
