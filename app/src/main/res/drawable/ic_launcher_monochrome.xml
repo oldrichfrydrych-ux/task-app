@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    The themed-icon layer, from API 33 on: Android reads **only the alpha** of this drawable and
+    tints it with the wallpaper's colours, so every colour here is black and the shape is all there
+    is to get right. Two consequences the colour layer does not have:
+
+    - **The tick is a hole, not a stroke.** A `VectorDrawable` has no masks, so the done ring is one
+      path - the circle plus the tick's outline - with `android:fillType="evenOdd"`, which leaves the
+      tick unfilled where the two overlap. The tick outline is the SVG's 2.4-wide stroke written out
+      as a six-point polygon; its ends are square rather than round, which at this size nobody sees.
+    - **The rail is two short dashes.** The open rings have no fill here - a fill would be a solid
+      alpha blob - so a continuous rail would show straight through their middles. What is left is
+      the piece between each pair of rings, as in the design's monochrome sheet.
+
+    Converted from `docs/proposals/2026-12-03-widgets-icon-sound/assets/icon-1-rail-mono.svg`.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- The rail, only where it is not behind a ring. -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M41,45 v0.5 M41,63 v0.5"
+        android:strokeColor="#000000"
+        android:strokeAlpha="0.4"
+        android:strokeWidth="3"
+        android:strokeLineCap="round" />
+
+    <!-- Done: a filled ring with the tick cut out of it. -->
+    <path
+        android:fillColor="#000000"
+        android:fillType="evenOdd"
+        android:pathData="M33.5,36 a7.5,7.5 0 1,0 15,0 a7.5,7.5 0 1,0 -15,0 Z M36.7515,37.0485 L40.027,40.324 L45.4749,34.5213 L43.7251,32.8787 L39.9722,36.8752 L38.4485,35.3515 Z" />
+
+    <!-- Open: outlines, so the wallpaper shows through the middles. -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M35.3,54 a5.7,5.7 0 1,0 11.4,0 a5.7,5.7 0 1,0 -11.4,0 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.6" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M35.3,72 a5.7,5.7 0 1,0 11.4,0 a5.7,5.7 0 1,0 -11.4,0 Z"
+        android:strokeColor="#000000"
+        android:strokeWidth="3.6" />
+
+    <!-- The titles. The done one is faded, which is the only tone this layer can carry. -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M55.5,36 L70.5,36"
+        android:strokeColor="#000000"
+        android:strokeAlpha="0.4"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M55.5,54 L67.5,54"
+        android:strokeColor="#000000"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M55.5,72 L63.5,72"
+        android:strokeColor="#000000"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+</vector>

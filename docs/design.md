@@ -328,6 +328,26 @@ the finished day.
 - **The three focus sounds** from the design wait for Phase 5, because one of them has to sound
   with the screen off, which needs its own notification channel.
 
+### App icon
+
+The Today screen in miniature: on Paper, a rail with three rings in the list colours — blue done
+with a tick, orange and green still open — and three title bars beside them. Olda picked it on
+4 December 2026 from four directions drawn in
+`docs/proposals/2026-12-03-widgets-icon-sound/`, which keeps the other three and the geometry.
+The trade-off he took with it: it is the most *this app* of the four and the most detail at 32 px.
+
+- **Three layers, three files.** `ic_launcher_background.xml` is flat Paper; the drawing is in
+  `ic_launcher_foreground.xml`, inside the safe circle of radius 33 on the 108 dp canvas, because
+  a launcher may crop 18 dp off every edge.
+- **The themed icon has a layer of its own,** `ic_launcher_monochrome.xml`. Android reads only its
+  alpha, so the tick has to be a **hole** — one path, circle plus the tick's outline, with
+  `evenOdd` — and the rail shrinks to two dashes between the rings, since the open rings have no
+  fill there for it to hide behind. Pointing `<monochrome>` at the foreground, which is what
+  Android Studio's template does, is the mistake `LauncherIconTest` exists to catch.
+- **No bitmaps.** At minSdk 29 the `mipmap-*dpi` WebP fallbacks are never read, so they are gone
+  rather than regenerated; the adaptive XML in `mipmap-anydpi` is the icon on every phone the app
+  runs on.
+
 ### Colours: presets plus any hex code
 
 Every colour (lists, tags, priorities) starts as a preset and can be changed to any colour by hex code, as Olda asked. The details are Claude's proposal; built in Phase 1 with the lists.
