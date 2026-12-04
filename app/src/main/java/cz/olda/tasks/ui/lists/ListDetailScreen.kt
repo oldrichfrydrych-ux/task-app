@@ -1,14 +1,13 @@
 package cz.olda.tasks.ui.lists
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -18,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,8 +39,10 @@ import cz.olda.tasks.ui.theme.LocalAnimationsEnabled
 import cz.olda.tasks.ui.components.ConfirmDeleteDialog
 import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.ui.AppIcons
-import cz.olda.tasks.ui.components.TaskListSection
+import cz.olda.tasks.ui.components.rememberFoldingRows
 import cz.olda.tasks.ui.components.rememberRowGestures
+import cz.olda.tasks.ui.components.rememberTimeColumn
+import cz.olda.tasks.ui.components.taskListSection
 
 /** One list: its loose tasks first, then each heading with the tasks filed under it. */
 @Composable
@@ -88,29 +90,46 @@ fun ListDetailScreen(
                 label = "list-detail-arrival",
             )
             val arrival = if (LocalAnimationsEnabled.current) animated else 1f
-            Column(
+            // All of these have to be called here rather than inside the list: a lazy builder
+            // block is not a composable scope, so no `remember` is available down there. Each
+            // heading's own fold is wrapped in `key`, or adding a heading would shift every
+            // section's remembered state onto its neighbour.
+            val unheaded = rememberFoldingRows(state.unheaded)
+            val unheadedColumn = rememberTimeColumn(unheaded.rows, showDate = true)
+            val headed = state.sections.map { section ->
+                key(section.heading.id) {
+                    val rows = rememberFoldingRows(section.tasks)
+                    Triple(section.heading, rows, rememberTimeColumn(rows.rows, showDate = true))
+                }
+            }
+            LazyColumn(
                 modifier = Modifier
                     .graphicsLayer { alpha = arrival }
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp)
-                    .padding(top = 4.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(16.dp),
+                    .weight(1f),
+                // What the scrolling Column carried as its own padding. On the list rather than on
+                // each item because every child here wants the same side margin.
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 12.dp),
             ) {
-                TaskListSection(
-                    null,
-                    state.unheaded,
-                    complete,
-                    onOpenTask,
+                taskListSection(
+                    section = "unheaded",
+                    title = null,
+                    rows = unheaded,
+                    timeColumn = unheadedColumn,
+                    onToggleDone = complete,
+                    onClick = onOpenTask,
                     showDate = true,
                     showList = false,
                     gestures = gestures,
                 )
-                state.sections.forEach { section ->
-                    val heading = section.heading
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                headed.forEachIndexed { index, (heading, rows, timeColumn) ->
+                    item(key = "heading-${heading.id}", contentType = "heading") {
                         Row(
-                            modifier = Modifier.fillMaxWidth().testTag("heading-${heading.id}"),
+                            modifier = Modifier
+                                // The 16.dp that `spacedBy` used to put *between* blocks, which
+                                // means none above the first thing on the screen.
+                                .padding(top = if (index == 0 && unheaded.isEmpty) 0.dp else 16.dp)
+                                .fillMaxWidth()
+                                .testTag("heading-${heading.id}"),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -131,22 +150,27 @@ fun ListDetailScreen(
                                 modifier = Modifier.testTag("heading-delete-${heading.id}"),
                             ) { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) }
                         }
-                        TaskListSection(
-                            null,
-                            section.tasks,
-                            complete,
-                            onOpenTask,
-                            showDate = true,
-                            showList = false,
-                            gestures = gestures,
-                        )
                     }
+                    taskListSection(
+                        section = "heading-${heading.id}",
+                        title = null,
+                        rows = rows,
+                        timeColumn = timeColumn,
+                        onToggleDone = complete,
+                        onClick = onOpenTask,
+                        showDate = true,
+                        showList = false,
+                        gestures = gestures,
+                        gapAbove = 6.dp,
+                    )
                 }
                 if (state.unheaded.isEmpty() && state.sections.all { it.tasks.isEmpty() }) {
-                    EmptyStateText(
-                        text = stringResource(R.string.list_empty),
-                        modifier = Modifier.testTag("list-empty"),
-                    )
+                    item(key = "list/empty") {
+                        EmptyStateText(
+                            text = stringResource(R.string.list_empty),
+                            modifier = Modifier.testTag("list-empty"),
+                        )
+                    }
                 }
             }
         }

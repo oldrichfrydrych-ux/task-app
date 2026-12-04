@@ -192,5 +192,7 @@ class SearchScreenTest {
         rule.waitUntil(timeoutMillis = 10_000) {
             rule.onAllNodes(hasTestTag("search-no-results")).fetchSemanticsNodes().isNotEmpty()
         }
+        // Displayed, not merely composed: in a lazy list those are two different things.
+        rule.onNodeWithTag("search-no-results").assertIsDisplayed()
     }
 }

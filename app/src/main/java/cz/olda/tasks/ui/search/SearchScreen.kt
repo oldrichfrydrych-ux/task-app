@@ -6,10 +6,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
@@ -34,8 +34,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.olda.tasks.R
 import cz.olda.tasks.ui.AppIcons
 import cz.olda.tasks.ui.components.EmptyStateText
-import cz.olda.tasks.ui.components.TaskListSection
+import cz.olda.tasks.ui.components.rememberFoldingRows
 import cz.olda.tasks.ui.components.rememberRowGestures
+import cz.olda.tasks.ui.components.rememberTimeColumn
+import cz.olda.tasks.ui.components.taskListSection
 
 /** A search field and the open tasks whose title or notes match it. */
 @Composable
@@ -90,26 +92,35 @@ fun SearchScreen(
                     .testTag("search-field"),
             )
         }
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+        // Both of these have to be called here rather than inside the list: a lazy builder block
+        // is not a composable scope, so neither `remember` is available down there.
+        val rows = rememberFoldingRows(state.results)
+        val timeColumn = rememberTimeColumn(rows.rows, showDate = true)
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            // Every query starts at the top. A remembered index means nothing once the whole
+            // result set has changed, and the usual `rememberLazyListState` would hand the next
+            // query whatever position the last one was left at.
+            state = remember(state.query) { LazyListState() },
         ) {
-            TaskListSection(
-                null,
-                state.results,
-                gestures.complete,
-                onOpenTask,
+            taskListSection(
+                section = "search",
+                title = null,
+                rows = rows,
+                timeColumn = timeColumn,
+                onToggleDone = gestures.complete,
+                onClick = onOpenTask,
                 showDate = true,
                 gestures = gestures,
             )
             // Only once the results for what is typed have arrived, so it never flashes mid-typing.
             if (text.isNotBlank() && state.query == text && state.results.isEmpty()) {
-                EmptyStateText(
-                    text = stringResource(R.string.search_no_results),
-                    modifier = Modifier.testTag("search-no-results"),
-                )
+                item(key = "search/empty") {
+                    EmptyStateText(
+                        text = stringResource(R.string.search_no_results),
+                        modifier = Modifier.testTag("search-no-results"),
+                    )
+                }
             }
         }
     }
