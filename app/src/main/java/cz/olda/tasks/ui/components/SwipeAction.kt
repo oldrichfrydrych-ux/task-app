@@ -2,6 +2,8 @@ package cz.olda.tasks.ui.components
 
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.graphics.vector.ImageVector
+import cz.olda.tasks.ui.AppIcons
 
 /**
  * What a gesture on a task row can do.
@@ -83,3 +85,16 @@ private fun other(side: SwipeSide) = when (side) {
  */
 val LocalSwipeMapping: ProvidableCompositionLocal<SwipeMapping> =
     staticCompositionLocalOf { SwipeMapping.Default }
+
+/**
+ * The glyph for an action, wherever it is drawn: the swipe pill and the long-press sheet show the
+ * same mark for the same thing, which is the whole reason this lives here rather than in either.
+ */
+internal fun SwipeAction.glyph(): ImageVector = when (this) {
+    SwipeAction.Done -> AppIcons.Check
+    SwipeAction.Tomorrow -> AppIcons.Forward
+    SwipeAction.Reschedule -> AppIcons.Today
+    SwipeAction.Delete -> AppIcons.Delete
+    // Never drawn: a side set to Nic shows nothing at all.
+    SwipeAction.None -> AppIcons.Check
+}

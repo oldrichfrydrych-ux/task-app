@@ -31,7 +31,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onParent
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
@@ -564,5 +566,38 @@ class TaskRowTest {
         assertTrue("the list name was squeezed out", name.right > name.left)
         assertTrue("the mark must sit between the title and the list name", title.right <= mark.left)
         assertTrue("the mark must sit between the title and the list name", mark.right <= name.left)
+    }
+
+    /** The long press is on the whole row, and it is the row's own, not the wrapper's. */
+    @Test
+    fun aLongPressCallsOnLongClick() {
+        var pressed = 0
+        rule.setContent { AppTheme { TaskRow(sample, {}, {}, onLongClick = { pressed++ }) } }
+
+        rule.onNodeWithTag("task-7").performTouchInput { longClick() }
+
+        assertEquals("a long press has to reach the row's own handler", 1, pressed)
+    }
+
+    /** A long press must not swallow the tap that opens the task. */
+    @Test
+    fun aRowWithALongPressStillOpensOnATap() {
+        var opened = 0
+        rule.setContent { AppTheme { TaskRow(sample, {}, { opened++ }, onLongClick = {}) } }
+
+        rule.onNodeWithText(sample.task.title).performClick()
+
+        assertEquals(1, opened)
+    }
+
+    /** And a row given no long press is exactly the row it was: every existing caller is untouched. */
+    @Test
+    fun aRowWithoutALongPressStillOpensOnATap() {
+        var opened = 0
+        rule.setContent { AppTheme { TaskRow(sample, {}, { opened++ }) } }
+
+        rule.onNodeWithText(sample.task.title).performClick()
+
+        assertEquals(1, opened)
     }
 }

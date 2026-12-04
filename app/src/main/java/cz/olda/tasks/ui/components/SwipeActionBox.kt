@@ -28,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -36,7 +35,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
-import cz.olda.tasks.ui.AppIcons
 import cz.olda.tasks.ui.theme.LocalThemeShading
 import cz.olda.tasks.ui.theme.ListPalette
 import cz.olda.tasks.ui.theme.contrastRatio
@@ -166,7 +164,7 @@ private fun SwipePill(action: SwipeAction, scale: Float) {
     ) {
         val content = onSwipeColor(fill)
         Icon(
-            imageVector = action.icon(),
+            imageVector = action.glyph(),
             contentDescription = null,
             tint = content,
             modifier = Modifier.size(16.dp),
@@ -211,14 +209,6 @@ private fun SwipeAction.label(): Int = when (this) {
     SwipeAction.Reschedule -> R.string.swipe_reschedule
     SwipeAction.Delete -> R.string.swipe_delete
     SwipeAction.None -> R.string.swipe_done
-}
-
-private fun SwipeAction.icon(): ImageVector = when (this) {
-    SwipeAction.Done -> AppIcons.Check
-    SwipeAction.Tomorrow -> AppIcons.Forward
-    SwipeAction.Reschedule -> AppIcons.Today
-    SwipeAction.Delete -> AppIcons.Delete
-    SwipeAction.None -> AppIcons.Check
 }
 
 /** Which side of the row a dismiss direction is, in this app's own words. */

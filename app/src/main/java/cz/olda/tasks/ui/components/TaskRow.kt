@@ -2,7 +2,7 @@ package cz.olda.tasks.ui.components
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,7 +24,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -102,8 +104,10 @@ fun TaskRow(
     showList: Boolean = true,
     showAsDone: Boolean = false,
     timeColumn: Dp? = null,
+    onLongClick: (() -> Unit)? = null,
 ) {
     val task = item.task
+    val haptics = LocalHapticFeedback.current
     val shading = LocalThemeShading.current
     // The list colour is its identity; text in it uses a shade that keeps 4.5:1 contrast.
     val listColor = parseHex(item.listColorHex)?.let { textShade(it, shading) }
@@ -256,7 +260,20 @@ fun TaskRow(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clickable(onClick = onClick)
+                    // The tap belongs to the row, which already owns it; a press handled in the
+                    // wrapper outside would be swallowed by this one. A null onLongClick leaves
+                    // the row exactly as it has always been, so every existing caller is untouched.
+                    .combinedClickable(
+                        onClick = onClick,
+                        onLongClick = onLongClick?.let {
+                            {
+                                // The same tick the Day view's lift gives, so a press landing
+                                // feels the same wherever Olda does it.
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                it()
+                            }
+                        },
+                    )
                     .heightIn(min = 48.dp)
                     .padding(start = 4.dp, end = 12.dp),
             ) {
