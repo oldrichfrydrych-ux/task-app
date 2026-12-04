@@ -14,9 +14,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.data.TaskWithList
+import cz.olda.tasks.ui.components.FoldingRow
 import cz.olda.tasks.ui.components.RowGestures
-import cz.olda.tasks.ui.components.SwipeActionBox
-import cz.olda.tasks.ui.components.TaskRow
+import cz.olda.tasks.ui.components.rememberFoldingRows
 
 /**
  * The overdue tasks, as a tinted banner above the grid.
@@ -34,7 +34,10 @@ fun OverdueBanner(
     modifier: Modifier = Modifier,
     gestures: RowGestures? = null,
 ) {
-    if (tasks.isEmpty()) return
+    val folding = rememberFoldingRows(tasks)
+    // Not `tasks.isEmpty()`: the last overdue row must be able to fold, and the strip has to
+    // stay long enough to hold it while it does.
+    if (folding.isEmpty) return
 
     Column(
         modifier = modifier
@@ -45,29 +48,35 @@ fun OverdueBanner(
             .testTag("grid-overdue"),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // Keyed by the task, not by the slot. The strip has no fold: its list simply shortens,
-        // and without a key the row that moves up inherits the gesture state of the row that
-        // left - settled at dismissed, so it is drawn off the screen edge with the pill still in
-        // its place, a task that is still there and cannot be seen.
-        tasks.forEach { row ->
-            key(row.task.id) {
-                // The only other place in the app that draws a TaskRow, and so the only other
-                // place that has to grow the gesture. There is no fold here: the strip's own
-                // list simply shortens, which is what the design asks of it.
-                val taskRow: @Composable () -> Unit = {
-                    TaskRow(
-                        item = row,
-                        onToggleDone = { onToggleDone(row.task.id) },
-                        onClick = { onOpenTask(row.task.id) },
-                        showDate = true,
-                        onLongClick = gestures?.let { g -> { g.onLongPress(row) } },
-                    )
-                }
-                if (gestures != null) {
-                    SwipeActionBox(onAction = { gestures.onSwipe(row, it) }) { taskRow() }
-                } else {
-                    taskRow()
-                }
+        // Keyed by the task, not by the slot: without a key the row that moves up inherits the
+        // gesture state of the row that left - settled at dismissed, so it is drawn off the
+        // screen edge with the pill still in its place, a task that is still there and cannot
+        // be seen.
+        //
+        // The fold is the same one every other list uses. The strip drew its rows straight until
+        // Olda ticked one and said the gap just vanished: on a Today screen whose tasks are
+        // mostly overdue, this strip is where nearly every tick lands, and it was the only place
+        // in the app where a row he acted on left without folding. The spec had always said
+        // otherwise - a row that leaves because of a gesture folds, wherever it is.
+        //
+        // No `timeColumn`: a section measures one date column for all its rows, and the strip
+        // does not, so each row is as wide as its own date.
+        folding.rows.forEach { row ->
+            val id = row.item.task.id
+            key(id) {
+                FoldingRow(
+                    item = row.item,
+                    folding = row.leaving,
+                    entering = folding.entering(row),
+                    showDate = true,
+                    showList = true,
+                    timeColumn = null,
+                    asDone = row.asDone,
+                    gestures = gestures,
+                    onToggleDone = { if (!row.leaving) onToggleDone(id) },
+                    onClick = { if (!row.leaving) onOpenTask(id) },
+                    onGone = { folding.gone(id) },
+                )
             }
         }
     }
