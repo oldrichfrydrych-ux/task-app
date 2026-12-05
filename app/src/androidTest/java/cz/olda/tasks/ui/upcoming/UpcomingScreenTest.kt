@@ -23,6 +23,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import cz.olda.tasks.R
@@ -266,4 +268,43 @@ class UpcomingScreenTest {
         }
         rule.onNodeWithText("Vynest kose").assertIsDisplayed()
     }
+
+    // ---- The lazy list's keys ----
+
+    /**
+     * The whole move, through the real gesture on the real screen: swipe, pick *Zítra*, and the
+     * task is under its new day with the screen still standing.
+     *
+     * What it does **not** prove is the key collision - the two copies of one task that the fold
+     * puts in the list at once. That cannot be seen from here: every Compose assertion waits for
+     * the screen to go idle, which on a running clock means waiting until the fold is over, and
+     * the clock cannot be stopped earlier because the rows arrive from Room. Measured, not
+     * assumed: with the clock running this test never sees more than one copy of the row.
+     * `LazyListTest.aRowHeldInOneSectionAndLiveInAnotherDoesNotCollide` is that guard.
+     */
+    @Test fun aTaskMovedToAnotherDayDoesNotCollideWithItsOwnFoldingCopy() {
+        val later = today.plusDays(3)
+        val id = runBlocking { add("Zaplatit najem", later) }
+        // A second task on that day, and it is the whole point: a day whose *last* task leaves
+        // drops out of the repository's list of days altogether, and the fold that would have
+        // held the leaving copy goes with it. The day has to survive for there to be two copies.
+        runBlocking { add("Umyt auto", later) }
+        show()
+        awaitShown("task-$id")
+        // The default left gesture is Preplanovat, which opens the picker rather than moving.
+        rule.onNodeWithTag("task-$id").performTouchInput { swipeLeft() }
+        awaitShown("reschedule-tomorrow")
+        rule.onNodeWithTag("reschedule-tomorrow").performClick()
+        // "Tomorrow" means the real tomorrow, not the fixed clock's: the gesture reads
+        // LocalDate.now() on purpose, so that is what the new day's header says.
+        val moved = LocalDate.now().plusDays(1)
+        awaitShown("upcoming-day-$moved")
+        rule.onNodeWithTag("screen-Upcoming").assertIsDisplayed()
+        rule.onNodeWithTag("task-$id").assertIsDisplayed()
+    }
+
+    // A day header must not vanish out from over its last row while that row is still folding.
+    // That one is not here but in `LazyListTest.aSectionHeaderStaysWhileItsLastRowFolds`: it can
+    // only be seen with the clock stopped mid-fold, and on this screen the rows arrive from Room,
+    // so there is no moment at which the clock can be stopped and the row already held.
 }

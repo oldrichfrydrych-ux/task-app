@@ -18,6 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -165,6 +166,75 @@ class LazyListTest {
      * list emptied - and an index past the end must leave him at the end of what is left rather
      * than on a blank screen or a crash.
      */
+    /**
+     * The fold deliberately keeps a held copy of a task in the section it is leaving while the
+     * live copy is already in the one it arrived in - swipe a Friday task to *Zítra* and both are
+     * in one list. A lazy list requires its keys to be unique across the whole list, so a bare
+     * task id is `IllegalArgumentException: Key ... was already used` on that one gesture, and
+     * the section's keys are `"$section/$id"` for exactly this reason.
+     *
+     * Two sections and a hand-driven clock, because this is the only way the two copies can be
+     * caught together: on a real screen every assertion waits for the screen to go idle, which
+     * means waiting until the fold is over and one copy has already gone.
+     */
+    @Test fun aRowHeldInOneSectionAndLiveInAnotherDoesNotCollide() {
+        val moving = task(1, "Zaplatit najem")
+        val staying = task(2, "Umyt auto")
+        val friday = mutableStateOf(listOf(moving, staying))
+        val tomorrow = mutableStateOf(emptyList<TaskWithList>())
+        val tracker = CompletionTracker()
+        rule.setContent {
+            CompositionLocalProvider(LocalCompletionTracker provides tracker) {
+                AppTheme {
+                    val leaving = rememberFoldingRows(friday.value)
+                    val arriving = rememberFoldingRows(tomorrow.value)
+                    LazyColumn(modifier = Modifier.testTag("lazy-list")) {
+                        taskListSection("friday", "Patek", leaving, null, {}, {})
+                        taskListSection("tomorrow", "Zitra", arriving, null, {}, {})
+                    }
+                }
+            }
+        }
+        rule.mainClock.autoAdvance = false
+        // One move, as the repository delivers it: out of one day and into the other in a single
+        // emission, with the stamp the gesture leaves behind.
+        rule.runOnUiThread {
+            tracker.justActedOn = Departure(1, asDone = false)
+            friday.value = listOf(staying)
+            tomorrow.value = listOf(moving)
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.onAllNodes(hasTestTag("task-1")).assertCountEquals(2)
+
+        rule.mainClock.advanceTimeBy(2000)
+        rule.onAllNodes(hasTestTag("task-1")).assertCountEquals(1)
+    }
+
+    /**
+     * A section's header must not drop out from over its last row while that row is still folding.
+     * `TaskListSectionTest.theHeaderStaysWhileTheLastRowFolds` asks this of the old `Column`
+     * composable; in a lazy list the header is an item of its own, several items away from the row
+     * it belongs to, so nothing holds the two together but the section's own rule - it draws
+     * nothing at all only once `rows` is empty, and a folding row is still in `rows`.
+     *
+     * This is where Upcoming's day headers are really covered: the moment only exists with the
+     * clock stopped mid-fold, which a screen whose rows come from Room cannot offer.
+     */
+    @Test fun aSectionHeaderStaysWhileItsLastRowFolds() {
+        val section = showSection(listOf(task(1, "Zavolat na urad")))
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { section.complete(1) }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithTag("task-1").assertIsDisplayed()
+        rule.onNodeWithText("Dnes").assertIsDisplayed()
+
+        rule.mainClock.advanceTimeBy(2000)
+        rule.onNodeWithTag("task-1").assertDoesNotExist()
+        rule.onNodeWithText("Dnes").assertDoesNotExist()
+    }
+
     @Test fun aRestoredScrollIndexPastTheEndIsHarmless() {
         val restorer = StateRestorationTester(rule)
         var tasks by mutableStateOf((0 until 60).map { task(it.toLong(), "Task $it") })
