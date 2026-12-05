@@ -8,6 +8,7 @@ import cz.olda.tasks.data.MIGRATION_1_2
 import cz.olda.tasks.data.MIGRATION_2_3
 import cz.olda.tasks.data.MIGRATION_3_4
 import cz.olda.tasks.data.MIGRATION_4_5
+import cz.olda.tasks.data.MIGRATION_5_6
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TagRepository
 import cz.olda.tasks.data.liveZoneClock
@@ -18,6 +19,7 @@ import cz.olda.tasks.data.sync.SyncReset
 import cz.olda.tasks.data.sync.TokenSource
 import cz.olda.tasks.platform.DatabaseBackup
 import cz.olda.tasks.platform.GoogleAuth
+import cz.olda.tasks.platform.InboxNotifier
 import cz.olda.tasks.platform.ReminderScheduler
 import cz.olda.tasks.platform.SoundPoolCues
 import cz.olda.tasks.platform.SyncScheduling
@@ -62,7 +64,7 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
         Room.databaseBuilder(appContext, AppDatabase::class.java, dbName)
             .addCallback(AppDatabase.seedInbox(appContext.getString(R.string.inbox)))
             // Never fallbackToDestructiveMigration: Olda's tasks live only on this phone.
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
     }
 
@@ -100,6 +102,12 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
     val reminderSync: ReminderSync by lazy {
         ReminderSync(appScope, taskRepository, ReminderScheduler(appContext))
     }
+
+    /**
+     * Tells Do-day that something it reads has changed. Started by [TasksApplication], because a
+     * change made with no screen open — a sync run in a worker, say — still has to reach it.
+     */
+    val inboxNotifier: InboxNotifier by lazy { InboxNotifier(appContext, database) }
 
     /**
      * How much the app says out loud, as a value the player can read at the moment it plays.

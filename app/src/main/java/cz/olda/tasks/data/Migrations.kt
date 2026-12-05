@@ -86,3 +86,33 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
         db.execSQL("ALTER TABLE tasks ADD COLUMN seriesAnchor INTEGER DEFAULT NULL")
     }
 }
+
+/**
+ * Version 5 → 6: the day a captured line mentioned, and a table for Do-day's standing goals.
+ *
+ * Additive, like every migration before it, and for the same reason: version 5 is what is on
+ * Olda's phone with his real tasks in it, and `MigrationTest` runs this against the committed
+ * version 5 schema before it is allowed near them. Every task comes out mentioning no day, and
+ * `goals` arrives empty, so the first thing in it is the handful Do-day moves over.
+ *
+ * **The `CREATE TABLE` statement is copied verbatim from the `createSql` of the `goals` entity in
+ * the exported `schemas/cz.olda.tasks.data.AppDatabase/6.json`**, with `${TABLE_NAME}` filled in —
+ * the rule `MIGRATION_2_3` records. Room validates the schema it opens against the one it
+ * generated, column by column, so a hand-written variant fails on a phone and not here.
+ *
+ * `ALTER TABLE ADD COLUMN` appends to the end of the physical table, so a migrated `tasks` has
+ * these two columns in a different order from a freshly created one. That is fine and already
+ * true of `seriesAnchor`: Room compares a schema's columns by name, never by position.
+ */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN wishedForDate INTEGER DEFAULT NULL")
+        db.execSQL("ALTER TABLE tasks ADD COLUMN wishedForMinute INTEGER DEFAULT NULL")
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `goals` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+                "`title` TEXT NOT NULL, `lengthMinutes` INTEGER NOT NULL, " +
+                "`timesPerPeriod` INTEGER NOT NULL, `period` TEXT NOT NULL, " +
+                "`deletedAt` INTEGER, `updatedAt` INTEGER NOT NULL)",
+        )
+    }
+}

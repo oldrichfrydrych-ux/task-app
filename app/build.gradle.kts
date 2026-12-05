@@ -1,8 +1,40 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+}
+
+// Release signing reads root-level `keystore.properties` (git-ignored). **One key for both this
+// app and Do-day**, and that is not a preference: the shared Inbox is guarded by a `signature`
+// permission, which Android grants only to an app carrying the *same* signing certificate. Two
+// keys and the contract would work on the debug pair and nowhere else. How the key is made, where
+// it is kept and what happens if it is lost is written down once, in Do-day's `docs/signing.md`.
+//   storeFile=C:/Users/Oldas/keys/olda-release.p12
+//   storePassword=...
+//   keyAlias=olda
+//   keyPassword=...
+val keystoreProps = Properties().apply {
+    rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) }
+}
+val hasReleaseKey = keystoreProps.getProperty("storeFile") != null
+
+// A half-written file, or one pointing at a key that has been moved, used to fail deep inside the
+// signing task with a message about a null password. Say which line is wrong, before anything is
+// built - an APK signed with the wrong key cannot be installed over one signed with the right
+// one, so this is worth stopping for.
+if (hasReleaseKey) {
+    val blank = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+        .filter { keystoreProps.getProperty(it).isNullOrBlank() }
+    require(blank.isEmpty()) {
+        "keystore.properties has no ${blank.joinToString(", ")} - see Do-day's docs/signing.md"
+    }
+    val store = rootProject.file(keystoreProps.getProperty("storeFile"))
+    require(store.exists()) {
+        "keystore.properties points at ${store.absolutePath}, which is not there - see Do-day's docs/signing.md"
+    }
 }
 
 android {
@@ -19,7 +51,11 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. 16 / "0.16" is the fold reaching the strip it was
+        // each new APK installs over the last. 17 / "0.17" is the door to Do-day: a content
+        // provider behind a signature permission that offers this app's dated tasks, its Inbox and
+        // the standing goals Do-day keeps here from now on. Nothing in this app looks different
+        // for it - the other app is what changes.
+        // 16 / "0.16" is the fold reaching the strip it was
         // missing from: the Day view's overdue tasks, which on Olda's Today are nearly all of
         // them, had no fold at all - a ticked row was simply absent from the next list and the
         // gap shut in one frame. The holding now lives in FoldingRows.kt and both lists use it.
@@ -55,36 +91,28 @@ android {
         // editor behind a Settings screen that can finally be opened, the add-task sheet rebuilt
         // as a page rather than a strip, and the task page as four cards with the priority back as
         // a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced TickTick.
-        versionCode = 16
-        versionName = "0.16"
+        versionCode = 17
+        versionName = "0.17"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
-    // Signs the release build with the same debug keystore Android Studio already uses, so
-    // `gradlew installRelease` just works and upgrades the installed app in place instead of
-    // asking for an uninstall. This app never goes to the Play Store, so there is no release
-    // key to protect; "android" is the published password of every Android debug keystore,
-    // not a secret, and the keystore itself is not in the repository. Guarded by exists() so
-    // the build still works on a machine that has never run Android Studio.
-    val debugKeystore = File(System.getProperty("user.home"), ".android/debug.keystore")
-
     signingConfigs {
-        create("localDebugKey") {
-            if (debugKeystore.exists()) {
-                storeFile = debugKeystore
-                storePassword = "android"
-                keyAlias = "androiddebugkey"
-                keyPassword = "android"
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
+                storePassword = keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias")
+                keyPassword = keystoreProps.getProperty("keyPassword")
             }
         }
     }
 
     buildTypes {
         release {
-            if (debugKeystore.exists()) {
-                signingConfig = signingConfigs.getByName("localDebugKey")
-            }
+            // Without a release key (e.g. CI), fall back to the debug key so the APK is still
+            // installable - which is what this app did by hand until Phase 4b.
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
             optimization {
                 enable = true
                 // No packageScope. Listing androidx/kotlin/kotlinx here let R8 repackage

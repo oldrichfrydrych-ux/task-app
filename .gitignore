@@ -21,3 +21,6 @@ local.properties
 # not, because a fresh worktree creates the folder without it, and then a `git add -A`
 # would push his private data to GitHub.
 /.superpowers/
+
+# Release signing: the key's location and passwords never go in the repository.
+keystore.properties

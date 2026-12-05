@@ -268,6 +268,12 @@ class TaskRepository(
         recurrence: String? = null,
         durationMinutes: Int? = null,
         notes: String = "",
+        /**
+         * The day a captured line mentioned, which only the shared Inbox sends. See
+         * `TaskEntity.wishedForDate`: a wish, and nothing in this app acts on it.
+         */
+        wishedForDate: LocalDate? = null,
+        wishedForMinute: Int? = null,
     ): Long = taskDao.insert(
         TaskEntity(
             title = title,
@@ -283,6 +289,8 @@ class TaskRepository(
             priority = priority,
             recurrence = recurrence,
             durationMinutes = durationMinutes,
+            wishedForDate = wishedForDate?.toEpochDay(),
+            wishedForMinute = wishedForMinute,
             position = taskDao.nextPosition(listId, headingId, parentTaskId),
             updatedAt = now(),
         ),
