@@ -52,7 +52,7 @@ import cz.olda.tasks.ui.today.day.DayGrid
 import cz.olda.tasks.ui.today.day.rememberDayDragState
 import cz.olda.tasks.ui.today.day.rememberRescheduleUndo
 import cz.olda.tasks.ui.today.day.rememberResizeUndo
-import cz.olda.tasks.ui.today.day.OverdueBanner
+import cz.olda.tasks.ui.today.day.overdueRows
 import cz.olda.tasks.ui.components.EmptyStateText
 import cz.olda.tasks.ui.components.RailCentre
 import cz.olda.tasks.ui.components.ScreenHeader
@@ -199,16 +199,16 @@ fun TodayContent(
     // `remember` nor `stringResource` is available down there.
     val overdueTitle = stringResource(R.string.section_overdue)
     val anytimeTitle = stringResource(R.string.section_anytime)
-    val overdueRows = rememberFoldingRows(sections.overdue)
-    val beforeNowRows = rememberFoldingRows(beforeNow)
-    val afterNowRows = rememberFoldingRows(afterNow)
-    val anytimeRows = rememberFoldingRows(sections.anytime)
-    val repeatRows = rememberFoldingRows(sections.hiddenRepeats)
-    val overdueColumn = rememberTimeColumn(overdueRows.rows, showDate = false)
-    val beforeNowColumn = rememberTimeColumn(beforeNowRows.rows, showDate = false)
-    val afterNowColumn = rememberTimeColumn(afterNowRows.rows, showDate = false)
-    val anytimeColumn = rememberTimeColumn(anytimeRows.rows, showDate = false)
-    val repeatColumn = rememberTimeColumn(repeatRows.rows, showDate = false)
+    val overdueFold = rememberFoldingRows(sections.overdue)
+    val beforeNowFold = rememberFoldingRows(beforeNow)
+    val afterNowFold = rememberFoldingRows(afterNow)
+    val anytimeFold = rememberFoldingRows(sections.anytime)
+    val repeatFold = rememberFoldingRows(sections.hiddenRepeats)
+    val overdueColumn = rememberTimeColumn(overdueFold.rows, showDate = false)
+    val beforeNowColumn = rememberTimeColumn(beforeNowFold.rows, showDate = false)
+    val afterNowColumn = rememberTimeColumn(afterNowFold.rows, showDate = false)
+    val anytimeColumn = rememberTimeColumn(anytimeFold.rows, showDate = false)
+    val repeatColumn = rememberTimeColumn(repeatFold.rows, showDate = false)
 
     val gridWindow = state.dayLayout?.window ?: DayWindow(DAY_START_MINUTE, DAY_END_MINUTE)
 
@@ -311,40 +311,55 @@ fun TodayContent(
             }
 
             if (state.dayShown) {
-                item(key = "today/day-body", contentType = "day") {
-                    Column(
-                        modifier = body.padding(top = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        // Above the grid, because an overdue task has no place on today's clock — and
-                        // burying it is what the Phase 3 hide-repeats work was careful not to do.
-                        if (state.isToday) {
-                            OverdueBanner(
-                                tasks = sections.overdue,
-                                onOpenTask = onOpenTask,
-                                onToggleDone = onToggleDone,
-                                gestures = gestures,
-                            )
-                        }
-                        DayGrid(
-                            window = gridWindow,
-                            rows = state.dayRows,
-                            slots = state.dayLayout?.freeSlots.orEmpty(),
-                            drag = drag,
-                            onDrop = onDrop,
-                            onResize = onResize,
-                            // No now line on a day that is not today: it would mark a moment that has
-                            // nothing to do with what is on screen.
-                            nowMinute = if (state.isToday) nowMinute else null,
-                            onOpenTask = onOpenTask,
-                        )
-                        // The strip he drags *from*: this day's untimed tasks, which is the List view's
-                        // own Anytime section and not every undated task in the app.
+                // The 10.dp the body used to carry above itself, and the 8.dp its Column put
+                // between the blocks. Spent by the first block that really draws something.
+                var firstBlock = true
+                fun gap(): Dp = if (firstBlock) {
+                    firstBlock = false
+                    10.dp
+                } else {
+                    8.dp
+                }
+
+                // Above the grid, because an overdue task has no place on today's clock — and
+                // burying it is what the Phase 3 hide-repeats work was careful not to do.
+                if (state.isToday) {
+                    overdueRows(
+                        rows = overdueFold,
+                        onOpenTask = onOpenTask,
+                        onToggleDone = onToggleDone,
+                        itemModifier = body,
+                        gestures = gestures,
+                        gapAbove = if (overdueFold.isEmpty) 0.dp else gap(),
+                    )
+                }
+                val gridTop = gap()
+                item(key = "today/grid", contentType = "grid") {
+                    DayGrid(
+                        window = gridWindow,
+                        rows = state.dayRows,
+                        slots = state.dayLayout?.freeSlots.orEmpty(),
+                        drag = drag,
+                        onDrop = onDrop,
+                        onResize = onResize,
+                        // No now line on a day that is not today: it would mark a moment that has
+                        // nothing to do with what is on screen.
+                        nowMinute = if (state.isToday) nowMinute else null,
+                        onOpenTask = onOpenTask,
+                        modifier = body.padding(top = gridTop),
+                    )
+                }
+                if (sections.anytime.isNotEmpty()) {
+                    val anytimeTop = gap()
+                    // The strip he drags *from*: this day's untimed tasks, which is the List
+                    // view's own Anytime section and not every undated task in the app.
+                    item(key = "today/anytime", contentType = "anytime") {
                         AnytimeStrip(
                             tasks = sections.anytime,
                             onOpenTask = onOpenTask,
                             drag = drag,
                             onDrop = onDrop,
+                            modifier = body.padding(top = anytimeTop),
                         )
                     }
                 }
@@ -363,24 +378,24 @@ fun TodayContent(
                 taskListSection(
                     section = "overdue",
                     title = overdueTitle,
-                    rows = overdueRows,
+                    rows = overdueFold,
                     timeColumn = overdueColumn,
                     onToggleDone = onToggleDone,
                     onClick = onOpenTask,
                     itemModifier = body,
                     gestures = gestures,
-                    gapAbove = if (overdueRows.isEmpty) 0.dp else gap(),
+                    gapAbove = if (overdueFold.isEmpty) 0.dp else gap(),
                 )
                 taskListSection(
                     section = "beforeNow",
                     title = null,
-                    rows = beforeNowRows,
+                    rows = beforeNowFold,
                     timeColumn = beforeNowColumn,
                     onToggleDone = onToggleDone,
                     onClick = onOpenTask,
                     itemModifier = body,
                     gestures = gestures,
-                    gapAbove = if (beforeNowRows.isEmpty) 0.dp else gap(),
+                    gapAbove = if (beforeNowFold.isEmpty) 0.dp else gap(),
                 )
                 if (showNow) {
                     val top = gap()
@@ -389,24 +404,24 @@ fun TodayContent(
                 taskListSection(
                     section = "afterNow",
                     title = null,
-                    rows = afterNowRows,
+                    rows = afterNowFold,
                     timeColumn = afterNowColumn,
                     onToggleDone = onToggleDone,
                     onClick = onOpenTask,
                     itemModifier = body,
                     gestures = gestures,
-                    gapAbove = if (afterNowRows.isEmpty) 0.dp else gap(),
+                    gapAbove = if (afterNowFold.isEmpty) 0.dp else gap(),
                 )
                 taskListSection(
                     section = "anytime",
                     title = anytimeTitle,
-                    rows = anytimeRows,
+                    rows = anytimeFold,
                     timeColumn = anytimeColumn,
                     onToggleDone = onToggleDone,
                     onClick = onOpenTask,
                     itemModifier = body,
                     gestures = gestures,
-                    gapAbove = if (anytimeRows.isEmpty) 0.dp else gap(),
+                    gapAbove = if (anytimeFold.isEmpty) 0.dp else gap(),
                 )
             }
 
@@ -427,7 +442,7 @@ fun TodayContent(
                     taskListSection(
                         section = "repeats",
                         title = null,
-                        rows = repeatRows,
+                        rows = repeatFold,
                         timeColumn = repeatColumn,
                         onToggleDone = onToggleDone,
                         onClick = onOpenTask,

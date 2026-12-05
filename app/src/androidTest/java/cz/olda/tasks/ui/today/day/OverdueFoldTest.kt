@@ -1,5 +1,6 @@
 package cz.olda.tasks.ui.today.day
 
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -13,6 +14,7 @@ import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.ui.components.CompletionTracker
 import cz.olda.tasks.ui.components.Departure
 import cz.olda.tasks.ui.components.LocalCompletionTracker
+import cz.olda.tasks.ui.components.rememberFoldingRows
 import cz.olda.tasks.ui.theme.AppTheme
 import org.junit.After
 import org.junit.Rule
@@ -63,11 +65,17 @@ class OverdueFoldTest {
         rule.setContent {
             CompositionLocalProvider(LocalCompletionTracker provides strip.tracker) {
                 AppTheme(animationsEnabled = true) {
-                    OverdueBanner(
-                        tasks = strip.items.value,
-                        onOpenTask = {},
-                        onToggleDone = {},
-                    )
+                    // The strip is a contribution to Today's own list now, so the harness has to
+                    // bring the list and the fold state it is given. The two tests below are
+                    // unchanged: what the strip does on a tick is the same question as before.
+                    val rows = rememberFoldingRows(strip.items.value)
+                    LazyColumn {
+                        overdueRows(
+                            rows = rows,
+                            onOpenTask = {},
+                            onToggleDone = {},
+                        )
+                    }
                 }
             }
         }

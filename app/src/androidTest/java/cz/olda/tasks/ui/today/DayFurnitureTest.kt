@@ -7,21 +7,25 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeRight
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import cz.olda.tasks.R
@@ -30,6 +34,7 @@ import cz.olda.tasks.data.ListRepository
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.ui.LocalSnackbarHostState
+import cz.olda.tasks.ui.components.SyncRefreshBox
 import cz.olda.tasks.ui.theme.AppTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -55,6 +60,9 @@ class DayFurnitureTest {
     private var work = 0L
     private var opened: Long? = null
 
+    /** How many times a pull asked for a sync, counted by [showDayViewInACountingBox]. */
+    private var asks = 0
+
     private val zone = ZoneId.of("Europe/Prague")
     private val today = LocalDate.of(2026, 11, 23)
     private val clock = Clock.fixed(today.atTime(14, 10).atZone(zone).toInstant(), zone)
@@ -79,7 +87,13 @@ class DayFurnitureTest {
     private suspend fun untimed(title: String, day: LocalDate = today) =
         repo.add(title, work, day, null, 4)
 
-    private fun showDayView(day: LocalDate = today) {
+    /**
+     * [settled] is what the test waits for to know Day view has arrived. The grid answers for
+     * every day that fits on one screen; a day whose overdue strip is longer than the screen is
+     * the one case where the grid is below the fold and never composed at all, which is the point
+     * of the test that passes something else.
+     */
+    private fun showDayView(day: LocalDate = today, settled: String = "day-grid") {
         val viewModel = TodayViewModel(repo, clock, settings)
         rule.setContent {
             AppTheme {
@@ -103,11 +117,90 @@ class DayFurnitureTest {
             awaitTag("back-to-today")
         }
         rule.onNodeWithTag("view-day").performClick()
-        awaitTag("day-grid")
+        awaitTag(settled)
     }
 
     private fun awaitTag(tag: String) = rule.waitUntil(timeoutMillis = 10_000) {
         rule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    /**
+     * Day view in the box the real screen wraps it in, but with a countable `onRefresh` in place
+     * of `SyncScheduling.enqueueNow` — the way `SyncRefreshBoxTest.pullingDownAsksForASync` pins
+     * it. [TodayScreen] holds the real box and asks WorkManager, which a test cannot count, and
+     * nesting a second box inside it would be the inner one that answered the pull.
+     */
+    private fun showDayViewInACountingBox() {
+        val viewModel = TodayViewModel(repo, clock, settings)
+        rule.setContent {
+            AppTheme {
+                val host = remember { SnackbarHostState() }
+                CompositionLocalProvider(LocalSnackbarHostState provides host) {
+                    Scaffold(snackbarHost = { SnackbarHost(host) }) { padding ->
+                        val state by viewModel.state.collectAsStateWithLifecycle()
+                        SyncRefreshBox(
+                            refreshing = false,
+                            onRefresh = { asks++ },
+                            modifier = Modifier.padding(padding),
+                        ) {
+                            TodayContent(
+                                state = state,
+                                onToggleDone = {},
+                                onOpenTask = { opened = it },
+                                onPickDay = viewModel::showDay,
+                                onBackToToday = viewModel::showToday,
+                                onShowDay = viewModel::setDayShown,
+                                now = LocalTime.of(14, 10),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        awaitTag("view-switch")
+        rule.onNodeWithTag("view-day").performClick()
+        awaitTag("day-grid")
+    }
+
+    /**
+     * A `Column` with `verticalScroll` reports itself scrollable whatever it holds, so the pull
+     * gesture always had something to travel through. A `LazyColumn` whose items all fit may not,
+     * and Day view is where that happens: one task, and the grid and the strip are all there is.
+     */
+    @Test fun dayViewStillPullsToRefreshWhenNothingScrolls() {
+        // One timed task and no overdue, so the day fits and the lazy list has nothing to scroll.
+        runBlocking { timed("Porada", 10 * 60, 60) }
+        showDayViewInACountingBox()
+
+        rule.onNodeWithTag("screen-Today").performTouchInput { swipeDown() }
+        rule.waitForIdle()
+
+        assertEquals("a pull must ask for one sync", 1, asks)
+    }
+
+    /**
+     * The overdue strip's rows. There is no banner node to look for any more - the strip is its
+     * rows, each painting its own share of the tint - so "the strip is there" is a question about
+     * the first row, and "the strip clears the grid" one about the last.
+     */
+    private fun strip() = rule.onAllNodesWithTag("grid-overdue-row")
+
+    /**
+     * The overdue strip builds only the rows it can show. It is the one place in Day view that can
+     * grow without limit - the day's own blocks are bounded by the grid - so it is the one that
+     * has to be lazy.
+     */
+    @Test fun aDayOfTwoHundredOverdueComposesOnlyWhatFits() {
+        runBlocking { repeat(200) { repo.add("Task $it", work, today.minusDays(1), null, 4) } }
+        // Not the grid: two hundred overdue rows are longer than the screen, so the grid below
+        // them is never built. That is the whole claim, and waiting for it would hang.
+        showDayView(settled = "grid-overdue-row")
+        val composed = rule.onAllNodes(
+            SemanticsMatcher("test tag matches task-<digits>") { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("""task-\d+""")) == true
+            },
+        ).fetchSemanticsNodes().size
+        assertTrue("$composed of 200 rows were composed", composed in 1..40)
     }
 
     @Test fun aGapIsADashedSlotSayingHowLongItIs() {
@@ -187,21 +280,24 @@ class DayFurnitureTest {
 
     /** Overdue has no place on today's clock, and burying it is what Phase 3 was careful not to do. */
     @Test fun overdueSitsAboveTheGridAndNotInIt() {
-        runBlocking {
-            repo.add("Zaplatit nájem", work, today.minusDays(1), null, 4)
+        val id = runBlocking {
+            val overdue = repo.add("Zaplatit nájem", work, today.minusDays(1), null, 4)
             timed("Porada", 10 * 60, 60)
+            overdue
         }
         showDayView()
 
-        rule.onNodeWithTag("grid-overdue").assertIsDisplayed()
-        // The row keeps its own tag and its own tick box, so it is asserted as a row inside the
-        // banner rather than as text on it - the banner does not merge its children, because each
-        // row is still tickable.
-        rule.onNode(hasTestTag("grid-overdue") and hasAnyDescendant(hasText("Zaplatit nájem", substring = true)))
-            .assertExists()
-        val banner = rule.onNodeWithTag("grid-overdue").getUnclippedBoundsInRoot()
+        // There is no banner node to ask any more: the strip is its rows, each painting its own
+        // share of the tint, so the question "is the strip there" is asked of the first row.
+        strip().assertCountEquals(1)
+        strip()[0].assertIsDisplayed()
+        // The row keeps its own tag and its own tick box, so it is asserted as a row rather than
+        // as text on a container: each row is still tickable.
+        rule.onNodeWithTag("task-$id").assertIsDisplayed()
+        // The *last* row is the bottom of the strip, which is what must clear the grid.
+        val bottom = strip()[strip().fetchSemanticsNodes().lastIndex].getUnclippedBoundsInRoot()
         val grid = rule.onNodeWithTag("day-grid").getUnclippedBoundsInRoot()
-        assertTrue("$banner is above $grid", banner.bottom <= grid.top)
+        assertTrue("$bottom is above $grid", bottom.bottom <= grid.top)
     }
 
     /**
@@ -211,7 +307,7 @@ class DayFurnitureTest {
     @Test fun aRowInTheOverdueStripSwipesToo() {
         val id = runBlocking { repo.add("Zaplatit nájem", work, today.minusDays(1), null, 4) }
         showDayView()
-        rule.onNodeWithTag("grid-overdue").assertIsDisplayed()
+        strip()[0].assertIsDisplayed()
 
         rule.onNodeWithTag("task-$id").performTouchInput { swipeRight() }
 
@@ -231,7 +327,7 @@ class DayFurnitureTest {
         val first = runBlocking { repo.add("Zaplatit nájem", work, today.minusDays(2), null, 4) }
         val second = runBlocking { repo.add("Odvézt papír", work, today.minusDays(1), null, 4) }
         showDayView()
-        rule.onNodeWithTag("grid-overdue").assertIsDisplayed()
+        strip()[0].assertIsDisplayed()
 
         val topOf = { id: Long -> rule.onNodeWithTag("task-$id").getUnclippedBoundsInRoot().top.value }
         val upper = if (topOf(first) <= topOf(second)) first else second
@@ -251,13 +347,13 @@ class DayFurnitureTest {
             timed("Zítřejší", 10 * 60, 60, day = today.plusDays(1))
         }
         showDayView()
-        // The control: the banner is drawn on today, so its absence below means something.
-        rule.onNodeWithTag("grid-overdue").assertIsDisplayed()
+        // The control: the strip is drawn on today, so its absence below means something.
+        strip()[0].assertIsDisplayed()
 
         rule.onNodeWithTag("day-${today.plusDays(1)}").performClick()
 
         rule.waitUntil(timeoutMillis = 10_000) {
-            rule.onAllNodes(hasTestTag("grid-overdue")).fetchSemanticsNodes().isEmpty()
+            strip().fetchSemanticsNodes().isEmpty()
         }
     }
 
