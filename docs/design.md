@@ -399,6 +399,26 @@ The trade-off he took with it: it is the most *this app* of the four and the mos
   rather than regenerated; the adaptive XML in `mipmap-anydpi` is the icon on every phone the app
   runs on.
 
+### Notification icon
+
+One task row out of the app: an open ring with the title bar beside it, in
+`drawable/ic_notification.xml`. Olda picked it on 5 December 2026 over a notched ring and a stack of
+three bars. What it replaced was Material's bell, borrowed and never designed — the same bell half
+the notifications on his phone show, which is why he could not find the app's own in the row.
+
+- **Only the alpha is drawn.** Android tints a small icon itself and throws the colour away, so
+  white and fully transparent are the only values in the file that mean anything, and a gradient
+  would survive only as a smear. A coloured small icon does not look wrong, it looks like a white
+  blob, so nothing but `NotificationIconTest` would notice.
+- **Both parts are strokes.** The hole in the ring is 5.8 dp across and the gap to the bar 2 dp,
+  which is what still reads at the ~18 px the status bar draws this at. Filling the ring would make
+  it a dot, and a filled ring with the tick cut out would say *done*, which a reminder is not — it
+  is also Google Tasks' and Todoist's own mark.
+- **It is not the launcher icon.** That one is the rail, three rings and three bars together; this
+  is one of its rows, with neither the rail nor the other two.
+- **The drawing sits in the middle 20 dp** of the 24 dp canvas, which leaves the 2 dp margin a small
+  icon wants on every edge.
+
 ### Colours: presets plus any hex code
 
 Every colour (lists, tags, priorities) starts as a preset and can be changed to any colour by hex code, as Olda asked. The details are Claude's proposal; built in Phase 1 with the lists.
