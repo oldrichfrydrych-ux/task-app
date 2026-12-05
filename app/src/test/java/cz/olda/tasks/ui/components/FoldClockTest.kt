@@ -33,6 +33,26 @@ class FoldClockTest {
     }
 
     /**
+     * And it outlasts the fold of a *tall* row, with room to spare.
+     *
+     * 170 px is one line at the usual font scale. A two-line Czech title at the largest font scale
+     * is nearer 500, and a taller row folds for longer. Matching the two is not enough: the ceiling
+     * counts in real time while the animation advances on frame time, so a janky stretch would let
+     * the ceiling snatch the row away mid-fold - which is the complaint the fold was added to fix,
+     * and the one thing this conversion is not allowed to cause. Half again is the margin.
+     */
+    @Test fun theCeilingOutlastsTheFoldOfATallRowWithRoomToSpare() {
+        val fold = TargetBasedAnimation(
+            AppMotion.rowFoldOut(), IntSize.VectorConverter, IntSize(1080, 500), IntSize(1080, 0),
+        )
+        val foldMs = fold.durationNanos / 1_000_000
+        assertTrue(
+            "a tall row folds for $foldMs ms and the ceiling drops it after $FoldCeilingMillis",
+            FoldCeilingMillis >= foldMs * 3 / 2,
+        )
+    }
+
+    /**
      * And the hold is not part of the ceiling's job: the row is held, struck through, for
      * [HoldMillis] before the fold starts, so the two are counted one after the other.
      */

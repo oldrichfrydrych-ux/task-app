@@ -168,7 +168,13 @@ fun ListDetailScreen(
                     item(key = "list/empty") {
                         EmptyStateText(
                             text = stringResource(R.string.list_empty),
-                            modifier = Modifier.testTag("list-empty"),
+                            modifier = Modifier
+                                // The same 16.dp `spacedBy` used to put between every pair of
+                                // children, the empty text included. None when the words are the
+                                // only thing on the screen, which is the usual case; a heading
+                                // with nothing under it is the one that needs the clearance.
+                                .padding(top = if (headed.isEmpty()) 0.dp else 16.dp)
+                                .testTag("list-empty"),
                         )
                     }
                 }

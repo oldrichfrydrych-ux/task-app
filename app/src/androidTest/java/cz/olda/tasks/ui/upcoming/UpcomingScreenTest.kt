@@ -9,6 +9,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertCountEquals
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -251,6 +253,33 @@ class UpcomingScreenTest {
         awaitShown("folded-repeats-$tomorrow")
         rule.onNodeWithTag("upcoming-day-$tomorrow").assertIsDisplayed()
         rule.onNodeWithTag("upcoming-day-$later").assertIsDisplayed()
+    }
+
+    /**
+     * A peeked repeat is a look at what is hidden, not a row to act on. In 0.16 this section was
+     * drawn with no gestures at all, and Today's equivalent block still is - so a swipe here is a
+     * disagreement between two screens about the same rows, and the right-hand swipe can be
+     * mapped to *Smazat*: one occurrence of a series deleted by a gesture that never did anything.
+     */
+    @Test fun aPeekedRepeatAnswersNoSwipe() {
+        val tomorrow = today.plusDays(1)
+        val id = runBlocking { addRepeating("Vynest kose", tomorrow) }
+        show()
+        awaitShown("repeats-chip")
+        rule.onNodeWithTag("repeats-chip").performClick()
+        awaitShown("folded-repeats-$tomorrow")
+        rule.onNodeWithTag("folded-repeats-$tomorrow").performClick()
+        awaitShown("task-$id")
+
+        rule.onNodeWithTag("task-$id").performTouchInput {
+            down(Offset(1f, centerY))
+            advanceEventTime(40)
+            moveBy(Offset(width * 0.4f, 0f))
+        }
+
+        // The pill is the swipe's own affordance and it is there while the thumb still is, so
+        // this asks the question without waiting on a write that may never come.
+        rule.onAllNodesWithTag("swipe-pill").assertCountEquals(0)
     }
 
     @Test fun tappingADaysFoldedRowShowsThatDaysRepeats() {

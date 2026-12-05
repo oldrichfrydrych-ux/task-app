@@ -60,7 +60,10 @@ internal fun LazyListScope.taskListSection(
     if (rows.isEmpty) return
 
     if (title != null) {
-        item(key = "$section/header", contentType = "header") {
+        // `title`, not `header`: every screen emits a `"<screen>/header"` item of its own and
+        // three of them name a section after the screen too, so `"<section>/header"` was one
+        // section title away from a duplicate key - which in a `LazyColumn` is a crash.
+        item(key = "$section/title", contentType = "header") {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,

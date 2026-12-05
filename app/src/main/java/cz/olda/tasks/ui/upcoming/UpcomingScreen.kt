@@ -172,6 +172,11 @@ fun UpcomingContent(
                     )
                 }
                 if (date in peeking) {
+                    // No `gestures`, as in 0.16 and as Today's own peeked repeats still are. The
+                    // old call passed its four arguments by position and let `gestures` default
+                    // to null; naming them made it easy to pass one here by mistake, and a
+                    // right-hand swipe can be mapped to Smazat - one occurrence of a series
+                    // deleted by a gesture that never did anything.
                     taskListSection(
                         section = "repeats/$date",
                         title = null,
@@ -180,7 +185,6 @@ fun UpcomingContent(
                         onToggleDone = onToggleDone,
                         onClick = onOpenTask,
                         itemModifier = sideMargin,
-                        gestures = gestures,
                         gapAbove = if (d.repeats.isEmpty) 0.dp else gap(),
                     )
                 }

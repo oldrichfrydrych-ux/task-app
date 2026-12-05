@@ -33,10 +33,12 @@ internal const val HoldMillis = 120L
  * mid-fold - and a row nobody drops is a row that comes back struck through the next time Olda
  * scrolls past. So the holder waits this long after the hold and drops it anyway.
  *
- * It is a backstop, not the fold's clock: [FoldClockTest] pins it longer than the fold itself, so
- * it never snatches a row away while it is still collapsing on screen.
+ * It is a backstop, not the fold's clock: [FoldClockTest] pins it at half again the fold of a tall
+ * row, so it never snatches a row away while it is still collapsing on screen. The margin is the
+ * point - a tall two-line title folds for 299 ms, and this clock counts in real time while the
+ * animation advances on frame time, so a janky stretch must not be able to close the gap.
  */
-internal const val FoldCeilingMillis = 400L
+internal const val FoldCeilingMillis = 600L
 
 /**
  * A row held past its data so it can fold: where in the list it was when it left, and whether

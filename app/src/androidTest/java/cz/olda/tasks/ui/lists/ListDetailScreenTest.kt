@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasAnyAncestor
@@ -110,6 +111,25 @@ class ListDetailScreenTest {
             },
         ).fetchSemanticsNodes().size
         org.junit.Assert.assertTrue("$composed of 200 rows were composed", composed in 1..40)
+    }
+
+    /**
+     * A heading with nothing under it still leaves the list empty, and the words saying so keep
+     * the clearance every other block has. The old scrolling Column put 16.dp between all of its
+     * children, the empty text included; as a lazy item that gap has to be carried by the item.
+     */
+    @Test fun theEmptyTextKeepsItsClearanceUnderAHeading() {
+        val heading = runBlocking { lists.createHeading(work, "Phase one") }
+        show()
+        awaitShown("list-empty")
+
+        val headingBottom = rule.onNodeWithTag("heading-$heading").getUnclippedBoundsInRoot().bottom
+        val emptyTop = rule.onNodeWithTag("list-empty").getUnclippedBoundsInRoot().top
+
+        assertEquals(
+            "the empty text sits ${(emptyTop - headingBottom).value} dp under the heading, not 16",
+            16f, (emptyTop - headingBottom).value, 2f,
+        )
     }
 
     @Test fun tasksWithoutAHeadingComeFirst() {

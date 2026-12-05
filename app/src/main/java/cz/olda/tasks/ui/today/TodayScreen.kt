@@ -10,18 +10,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -54,7 +49,6 @@ import cz.olda.tasks.ui.today.day.rememberRescheduleUndo
 import cz.olda.tasks.ui.today.day.rememberResizeUndo
 import cz.olda.tasks.ui.today.day.overdueRows
 import cz.olda.tasks.ui.components.EmptyStateText
-import cz.olda.tasks.ui.components.RailCentre
 import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.ui.components.formatDueDay
 import cz.olda.tasks.ui.components.RowGestures
@@ -77,10 +71,7 @@ import java.util.Locale
  * edge to put their rings under the title: the same margin on every screen is what stops the rows
  * sliding sideways as Olda moves between tabs, and that is more noticeable than where the rail is.
  */
-private val SideMargin = 20.dp
-
-/** How far the rail line stops short of the first and last row's middle. */
-private val RailInset = 22.dp
+internal val SideMargin = 20.dp
 
 /** One day's tasks under a week strip; overdue and tomorrow appear only while the day is today. */
 @Composable
@@ -364,13 +355,21 @@ fun TodayContent(
                     }
                 }
             } else {
-                // The 10.dp the body used to carry above itself, and the 6.dp its Column put between
-                // the sections. Spent by the first section that really draws something, which is why
-                // it is a function and not an index.
+                // The 10.dp the body used to carry above itself, as an item of its own rather than
+                // as the first section's leading gap. The rail measures its top from the first
+                // *rail* item's offset, and an offset includes that item's own top padding - so a
+                // gap living on the first section put the line 10.dp too high, up through the
+                // heading above it. A spacer is not a rail item, so the first rail item's offset
+                // is the top of the body's content, which is what [RailInset] is measured from.
+                // Unconditional, exactly as the old `padding(top = 10.dp)` on the body box was.
+                item(key = "today/body-top") { Spacer(Modifier.height(10.dp)) }
+                // The 6.dp the body's Column put *between* the sections: nothing above the first
+                // one, because spacing goes between children and an empty section drew no child
+                // at all. Which is why this is a function and not an index.
                 var firstBody = true
                 fun gap(): Dp = if (firstBody) {
                     firstBody = false
-                    10.dp
+                    0.dp
                 } else {
                     6.dp
                 }
@@ -479,49 +478,6 @@ fun TodayContent(
     }
 }
 
-/**
- * The line the List view's rows hang off, drawn behind them: an open ring is filled with the page
- * colour, which is what stops the line showing through the middle of a circle.
- *
- * Its span is read in the draw phase from the list's own layout - the first row's top to the last
- * row's bottom, both pulled in by [RailInset] and clamped to what is on screen - so scrolling
- * redraws the line without recomposing the screen. The node is as big as the list, because the tag
- * is on the box that *draws* the rail rather than on the painted line itself.
- */
-@Composable
-private fun TodayRail(listState: LazyListState, alpha: Float) {
-    val colour = MaterialTheme.colorScheme.outlineVariant
-    val density = LocalDensity.current
-    val inset = with(density) { RailInset.toPx() }
-    val centre = with(density) { (SideMargin + RailCentre - 1.dp).toPx() }
-    val thickness = with(density) { 2.dp.toPx() }
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .graphicsLayer { this.alpha = alpha }
-            .testTag("today-rail")
-            .drawBehind {
-                val rows = listState.layoutInfo.visibleItemsInfo.filter { it.key.isRailItem() }
-                val first = rows.firstOrNull() ?: return@drawBehind
-                val last = rows.last()
-                val top = (first.offset + inset).coerceAtLeast(0f)
-                val bottom = (last.offset + last.size - inset).coerceAtMost(size.height)
-                if (bottom > top) {
-                    drawRect(
-                        color = colour,
-                        topLeft = Offset(centre, top),
-                        size = Size(thickness, bottom - top),
-                    )
-                }
-            },
-    )
-}
-
-/** The List view's own sections, which are what the rail spans - and not the hidden repeats. */
-private val RailSections = setOf("overdue", "beforeNow", "afterNow", "anytime")
-
-private fun Any?.isRailItem(): Boolean =
-    this is String && (this == "today/now" || substringBefore('/') in RailSections)
 
 /** Below this the body is still fading in and is not ready to be tapped. */
 private const val VISIBLE_ENOUGH = 0.9f

@@ -7,10 +7,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -42,6 +46,8 @@ import cz.olda.tasks.ui.LocalSnackbarHostState
 import cz.olda.tasks.ui.theme.AppTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -313,6 +319,55 @@ class TodayScreenTest {
         sections = DaySections(emptyList(), listOf(row(1, "morning", 9 * 60), row(2, "evening", 18 * 60)), emptyList(), emptyList()),
         dots = emptyMap(), weekStart = today,
     )
+
+    /**
+     * The rail is painted into a box as big as the whole list, so `assertIsDisplayed` on its node
+     * is true whatever it draws - it would be true if the line were absent, the wrong colour, or
+     * in the wrong place. This asks the pixels instead.
+     *
+     * The invariant: the line starts [RailInset] below the top of the body's content, and the
+     * first section's heading *is* that top. Drawn any higher the line runs up through the
+     * heading, which is what a lazy item's own leading gap made it do.
+     */
+    @Test fun theRailStartsOneInsetBelowTheBodysFirstHeading() {
+        var railColour = Color.Unspecified
+        rule.setContent {
+            AppTheme {
+                railColour = MaterialTheme.colorScheme.outlineVariant
+                TodayContent(
+                    TodayState(
+                        shownDay = today, isToday = true,
+                        sections = DaySections(
+                            overdue = listOf(row(1, "zaplatit najem", null), row(2, "umyt auto", null)),
+                            timed = emptyList(), anytime = emptyList(), tomorrow = emptyList(),
+                        ),
+                        dots = emptyMap(), weekStart = today,
+                    ),
+                    {}, {}, {}, {}, now = LocalTime.of(14, 10),
+                )
+            }
+        }
+        val screen = rule.onNodeWithTag("screen-Today")
+        val screenTop = screen.getUnclippedBoundsInRoot().top
+        val heading = rule.onNodeWithText("Overdue").getUnclippedBoundsInRoot().top
+        val pixels = screen.captureToImage().toPixelMap()
+        // From a little above the heading, so nothing in the week strip above can answer, and
+        // across the left-hand band the rail lives in rather than at a computed x.
+        val from = with(rule.density) { (heading - screenTop - 10.dp).roundToPx() }.coerceAtLeast(0)
+        val band = with(rule.density) { 60.dp.roundToPx() }.coerceAtMost(pixels.width)
+        val railTop = (from until pixels.height).firstOrNull { y ->
+            (0 until band).any { x -> pixels[x, y] == railColour }
+        }
+        assertTrue("no rail was painted at all, scanning from y=$from", railTop != null)
+        val below = with(rule.density) { (railTop!! - (heading - screenTop).roundToPx()).toDp() }
+        // `RailInset` is measured from the top of the body's content, and the heading's text sits
+        // 4.dp inside its own item (`TaskListSection`'s header padding) - so 18.dp, not 22.
+        val expected = RailInset - 4.dp
+        assertEquals(
+            "the rail starts ${below.value} dp below the heading, not ${expected.value}",
+            expected.value, below.value, 3f,
+        )
+    }
 
     /** The point of the now line: it says which of the day's tasks are still ahead. */
     @Test fun theNowRowSitsBetweenTheTasksTheTimeFallsBetween() {

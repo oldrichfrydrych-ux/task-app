@@ -7,6 +7,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -221,6 +223,37 @@ class LazyListTest {
      * This is where Upcoming's day headers are really covered: the moment only exists with the
      * clock stopped mid-fold, which a screen whose rows come from Room cannot offer.
      */
+    /**
+     * A screen's own furniture and a section's heading must not be able to claim the same key.
+     *
+     * Every screen here emits an `item(key = "<screen>/header")` of its own, and three of them
+     * name a section after the screen as well - `"inbox"`, `"upcoming"`, `"today"`. A section's
+     * heading used to be keyed `"<section>/header"`, the same string, and a duplicate key in a
+     * `LazyColumn` is not a warning but a crash. It did not fire only because none of those
+     * sections happens to have a title today: giving the Inbox one would have been a crash with
+     * nothing to warn about it, in a change whose whole point is the app's future.
+     */
+    @Test fun aScreensOwnHeaderDoesNotCollideWithASectionHeading() {
+        val tracker = CompletionTracker()
+        rule.setContent {
+            CompositionLocalProvider(LocalCompletionTracker provides tracker) {
+                AppTheme {
+                    val rows = rememberFoldingRows(listOf(task(1, "Zavolat na urad")))
+                    LazyColumn(modifier = Modifier.testTag("lazy-list")) {
+                        // Found by tag, not by its words: every row carries its list's name, and
+                        // the list these rows are in is called Inbox too.
+                        item(key = "inbox/header") {
+                            Text("Inbox", modifier = Modifier.testTag("screen-header"))
+                        }
+                        taskListSection("inbox", "Dnes", rows, null, {}, {})
+                    }
+                }
+            }
+        }
+        rule.onNodeWithTag("screen-header").assertIsDisplayed()
+        rule.onNodeWithText("Dnes").assertIsDisplayed()
+    }
+
     @Test fun aSectionHeaderStaysWhileItsLastRowFolds() {
         val section = showSection(listOf(task(1, "Zavolat na urad")))
         rule.mainClock.autoAdvance = false
@@ -235,15 +268,25 @@ class LazyListTest {
         rule.onNodeWithText("Dnes").assertDoesNotExist()
     }
 
+    /**
+     * `LazyListState` is saveable and restores by item *index*; after process death the list may
+     * be shorter than the index it kept. The screen must open at the end of what is left - not
+     * blank, not crashed, and not quietly back at the top.
+     *
+     * Twenty rows, not five: a list that fits on one screen would show its last row whether the
+     * restore clamped, reset or was ignored, and the assertion would mean nothing. These overflow,
+     * so "Task 0 is not on screen" is a real claim about where the list opened.
+     */
     @Test fun aRestoredScrollIndexPastTheEndIsHarmless() {
         val restorer = StateRestorationTester(rule)
         var tasks by mutableStateOf((0 until 60).map { task(it.toLong(), "Task $it") })
         restorer.setContent { AppTheme { InboxContent(tasks, {}, {}) } }
         rule.onNodeWithTag("screen-Inbox").performScrollToIndex(55)
-        tasks = (0 until 5).map { task(it.toLong(), "Task $it") }
+        tasks = (0 until 20).map { task(it.toLong(), "Task $it") }
         restorer.emulateSavedInstanceStateRestore()
         rule.onNodeWithTag("screen-Inbox").assertIsDisplayed()
-        rule.onNodeWithText("Task 4").assertIsDisplayed()
+        rule.onNodeWithText("Task 19").assertIsDisplayed()
+        rule.onAllNodesWithText("Task 0").assertCountEquals(0)
     }
 
     /**
