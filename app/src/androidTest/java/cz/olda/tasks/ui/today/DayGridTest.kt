@@ -18,7 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import cz.olda.tasks.R
@@ -287,7 +287,12 @@ class DayGridTest {
         }
         showDayView()
 
-        rule.onNodeWithTag("tomorrow-row").performScrollTo().assertIsDisplayed()
+        // `performScrollTo` on the row itself is for a scrolling Column: in a lazy list a row
+        // below the fold is not composed, so the list is what gets asked to bring it into view.
+        // The question is the same one - the day is taller than the phone and the Tomorrow row
+        // must still be reachable.
+        rule.onNodeWithTag("screen-Today").performScrollToNode(hasTestTag("tomorrow-row"))
+        rule.onNodeWithTag("tomorrow-row").assertIsDisplayed()
     }
 
     /** With the grid squeezed to nothing it had no hours, so a drop silently did nothing. */

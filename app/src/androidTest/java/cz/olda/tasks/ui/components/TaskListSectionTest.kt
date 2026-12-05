@@ -119,7 +119,7 @@ class TaskListSectionTest {
                 // Through the parameter, not a provider around it: AppTheme provides
                 // LocalAnimationsEnabled itself, so a provider outside it is shadowed.
                 AppTheme(animationsEnabled = animate) {
-                    TaskListSection(
+                    OneSection(
                         title = header,
                         items = section.items.value,
                         onToggleDone = {},
@@ -452,7 +452,7 @@ class TaskListSectionTest {
             ) {
                 AppTheme(animationsEnabled = animate) {
                     val gestures = rememberRowGestures(actions)
-                    TaskListSection(
+                    OneSection(
                         title = header,
                         items = section.items.value,
                         onToggleDone = gestures.complete,

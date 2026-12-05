@@ -8,6 +8,9 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
@@ -118,6 +121,22 @@ class TodayScreenTest {
     private fun pickDay(tag: String) {
         rule.onNodeWithTag(tag).performClick()
         awaitSelected(tag)
+    }
+
+    /**
+     * Today's List view builds only the rows it can show. `onAllNodesWithTag` matches exactly and
+     * a row's tag carries its id - `task-time-<id>` and `task-list-<id>` start the same way and
+     * are not rows - hence the digits-only tail.
+     */
+    @Test fun aTodayOfTwoHundredComposesOnlyWhatFits() {
+        runBlocking { repeat(200) { add("Task $it", today.minusDays(1)) } }
+        show()
+        val composed = rule.onAllNodes(
+            SemanticsMatcher("test tag matches task-<digits>") { node ->
+                node.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("""task-\d+""")) == true
+            },
+        ).fetchSemanticsNodes().size
+        assertTrue("$composed of 200 rows were composed", composed in 1..40)
     }
 
     @Test fun showsOverdueThenTimedThenAnytime() {

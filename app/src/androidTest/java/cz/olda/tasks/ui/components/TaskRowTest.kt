@@ -184,7 +184,7 @@ class TaskRowTest {
     @Test
     fun anEmptySectionDrawsNothing() {
         rule.setContent {
-            AppTheme { TaskListSection(title = "Overdue", items = emptyList(), onToggleDone = {}, onClick = {}) }
+            AppTheme { OneSection(title = "Overdue", items = emptyList(), onToggleDone = {}, onClick = {}) }
         }
         rule.onNodeWithText("Overdue").assertDoesNotExist()
     }
@@ -462,7 +462,7 @@ class TaskRowTest {
         var clicked = -1L
         rule.setContent {
             AppTheme {
-                TaskListSection(
+                OneSection(
                     title = "Overdue",
                     items = listOf(item(1, "First"), item(2, "Second")),
                     onToggleDone = { toggled = it },
@@ -492,7 +492,7 @@ class TaskRowTest {
         }
         rule.setContent {
             AppTheme {
-                TaskListSection(null, listOf(undated, timed), {}, {}, showDate = true)
+                OneSection(null, listOf(undated, timed), {}, {}, showDate = true)
             }
         }
         // The control: one row really does have a time of day and the other does not, so their
@@ -522,7 +522,7 @@ class TaskRowTest {
     fun sectionWithNullTitleShowsRowsWithoutHeader() {
         rule.setContent {
             AppTheme {
-                TaskListSection(title = null, items = listOf(item(1, "Only row")), onToggleDone = {}, onClick = {})
+                OneSection(title = null, items = listOf(item(1, "Only row")), onToggleDone = {}, onClick = {})
             }
         }
         rule.onNodeWithTag("task-1").assertIsDisplayed()
