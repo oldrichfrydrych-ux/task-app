@@ -88,10 +88,16 @@ class AppShellTest {
         rule.setContent { AppTheme { AppShell() } }
         rule.onNodeWithContentDescription("Add task").performClick()
         rule.onNodeWithTag("quick-add-field").assertIsFocused()
-        // The focused field brings up the soft keyboard, and on Android the first Back
-        // always hides the keyboard. The second Back is the one the sheet sees.
-        Espresso.pressBack()
-        Espresso.pressBack()
+        // The focused field brings up the soft keyboard, and on Android the first Back only
+        // hides the keyboard - so on this phone it takes two. As many as it takes and no
+        // more, though: where the soft keyboard is not shown at all, the first Back is the
+        // one the sheet sees, and a second would be aimed past it at the app itself.
+        repeat(2) {
+            if (rule.onAllNodesWithTag("quick-add-field").fetchSemanticsNodes().isNotEmpty()) {
+                Espresso.pressBack()
+                rule.waitForIdle()
+            }
+        }
         rule.onNodeWithTag("quick-add-field").assertDoesNotExist()
         // The app itself stays open, with the shell where it was.
         todayTab().assertIsSelected()

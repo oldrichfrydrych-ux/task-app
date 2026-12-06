@@ -10,9 +10,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextContains
@@ -35,6 +32,7 @@ import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.ui.LocalSnackbarHostState
 import cz.olda.tasks.ui.components.SyncRefreshBox
+import cz.olda.tasks.ui.components.composedTaskRows
 import cz.olda.tasks.ui.theme.AppTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -195,11 +193,7 @@ class DayFurnitureTest {
         // Not the grid: two hundred overdue rows are longer than the screen, so the grid below
         // them is never built. That is the whole claim, and waiting for it would hang.
         showDayView(settled = "grid-overdue-row")
-        val composed = rule.onAllNodes(
-            SemanticsMatcher("test tag matches task-<digits>") { node ->
-                node.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("""task-\d+""")) == true
-            },
-        ).fetchSemanticsNodes().size
+        val composed = rule.composedTaskRows()
         assertTrue("$composed of 200 rows were composed", composed in 1..40)
     }
 

@@ -9,9 +9,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
@@ -32,12 +29,14 @@ import cz.olda.tasks.data.AppDatabase
 import cz.olda.tasks.data.ListRepository
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.ui.LocalSnackbarHostState
+import cz.olda.tasks.ui.components.composedTaskRows
 import cz.olda.tasks.ui.theme.AppTheme
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -97,20 +96,12 @@ class ListDetailScreenTest {
 
     private fun top(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().positionInRoot.y
 
-    /**
-     * A list's detail builds only the rows it can show. `onAllNodesWithTag` matches exactly, and a
-     * row's tag carries its id - `task-time-<id>` and `task-list-<id>` start the same way and are
-     * not rows - hence the digits-only tail.
-     */
+    /** A list's detail builds only the rows it can show: see [composedTaskRows]. */
     @Test fun aLongListComposesOnlyWhatFits() {
         runBlocking { repeat(200) { repo.add("Task $it", work, null, null, 4) } }
         show()
-        val composed = rule.onAllNodes(
-            SemanticsMatcher("test tag matches task-<digits>") { node ->
-                node.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("""task-\d+""")) == true
-            },
-        ).fetchSemanticsNodes().size
-        org.junit.Assert.assertTrue("$composed of 200 rows were composed", composed in 1..40)
+        val composed = rule.composedTaskRows()
+        assertTrue("$composed of 200 rows were composed", composed in 1..40)
     }
 
     /**

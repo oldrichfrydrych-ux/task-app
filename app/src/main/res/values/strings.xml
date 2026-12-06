@@ -262,7 +262,9 @@
     <string name="swipe_delete">DELETE</string>
 
     <!-- Row gestures: the sheet a long press opens -->
-    <string name="row_actions_title">"%1$s"</string>
+    <!-- The heading is the task itself, so it is not quoted. It was written as "%1$s", which
+         reads as quoted but is not: Android strips a resource's surrounding double quotes. -->
+    <string name="row_actions_title">%1$s</string>
     <string name="row_actions_done">Done</string>
     <string name="row_actions_tomorrow">Tomorrow</string>
     <string name="row_actions_reschedule">Reschedule…</string>

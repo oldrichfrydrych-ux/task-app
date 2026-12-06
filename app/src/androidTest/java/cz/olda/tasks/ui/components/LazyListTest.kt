@@ -16,9 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
@@ -410,13 +407,6 @@ class LazyListTest {
         }
     }
 
-    /**
-     * `onAllNodesWithTag` matches exactly, and a row's tag carries its id. `task-time-<id>` and
-     * `task-list-<id>` start the same way and are not rows, hence the digits-only tail.
-     */
-    private fun taskNodes(): Int = rule.onAllNodes(
-        SemanticsMatcher("test tag matches task-<digits>") { node ->
-            node.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("""task-\d+""")) == true
-        },
-    ).fetchSemanticsNodes().size
+    /** Why the matcher is shaped the way it is: [composedTaskRows]. */
+    private fun taskNodes(): Int = rule.composedTaskRows()
 }

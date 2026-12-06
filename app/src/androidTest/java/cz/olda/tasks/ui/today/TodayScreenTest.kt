@@ -11,9 +11,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.semantics.getOrNull
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -43,6 +40,7 @@ import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.ui.LocalSnackbarHostState
+import cz.olda.tasks.ui.components.composedTaskRows
 import cz.olda.tasks.ui.theme.AppTheme
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -129,19 +127,11 @@ class TodayScreenTest {
         awaitSelected(tag)
     }
 
-    /**
-     * Today's List view builds only the rows it can show. `onAllNodesWithTag` matches exactly and
-     * a row's tag carries its id - `task-time-<id>` and `task-list-<id>` start the same way and
-     * are not rows - hence the digits-only tail.
-     */
+    /** Today's List view builds only the rows it can show: see [composedTaskRows]. */
     @Test fun aTodayOfTwoHundredComposesOnlyWhatFits() {
         runBlocking { repeat(200) { add("Task $it", today.minusDays(1)) } }
         show()
-        val composed = rule.onAllNodes(
-            SemanticsMatcher("test tag matches task-<digits>") { node ->
-                node.config.getOrNull(SemanticsProperties.TestTag)?.matches(Regex("""task-\d+""")) == true
-            },
-        ).fetchSemanticsNodes().size
+        val composed = rule.composedTaskRows()
         assertTrue("$composed of 200 rows were composed", composed in 1..40)
     }
 
