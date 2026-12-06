@@ -91,14 +91,19 @@ android {
         // editor behind a Settings screen that can finally be opened, the add-task sheet rebuilt
         // as a page rather than a strip, and the task page as four cards with the priority back as
         // a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced TickTick.
+        // 20 / "0.17.3" is the flick that did nothing: *Zítra* and *Přeplánovat* spring the row
+        // back, which takes about 200 ms, and a second flick the same way inside that window was
+        // swallowed whole - the latch that stops one flick firing eight times had not let go yet.
+        // Underneath it, an edit that drops a slipped repeat is one write rather than two, so the
+        // row can no longer be left holding its old date with no anchor.
         // 19 / "0.17.2" is the fold reaching the last task of a day - in Upcoming a day
         // whose only task was ticked went with it in one frame - and the Inbox's empty words
         // keeping their distance from a row that is still folding. Two defects the lazy-list
         // review had deferred, plus the swipe mapping no longer recomposing the whole app on
         // every pick in Settings. 18 / "0.17.1" was never published: it carried exactly what
         // 0.17 carried, and existed only so one file could be told from the other.
-        versionCode = 19
-        versionName = "0.17.2"
+        versionCode = 20
+        versionName = "0.17.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
