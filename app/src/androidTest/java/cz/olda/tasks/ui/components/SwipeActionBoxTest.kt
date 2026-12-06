@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import cz.olda.tasks.ui.AnimationsOn
 import cz.olda.tasks.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -48,6 +49,13 @@ class SwipeActionBoxTest {
 
     @get:Rule
     val compose = createComposeRule()
+
+    /**
+     * Animations must actually be running: this class times a spring-back by hand, and with the
+     * phone-wide scale at zero the row is home in its first frame - see [cz.olda.tasks.ui.AnimationScaleTest].
+     */
+    @get:Rule
+    val animations = AnimationsOn()
 
     private val fired = mutableListOf<SwipeAction>()
 
@@ -250,5 +258,29 @@ class SwipeActionBoxTest {
             "the word must not be clipped mid-way: $ink px of ink in $offered px",
             ink <= offered,
         )
+    }
+
+    /**
+     * A second flick the same way, while the row is still on its way home, is a second decision.
+     *
+     * The latch that stops one flick firing the action eight times was cleared only once the row
+     * had come to rest - about 200 ms after a vetoed *Přeplánovat* or *Zítra* lets go. Inside that
+     * window a flick did nothing whatever: no pill, no action, no movement. One action per
+     * *gesture* is the rule, and a gesture begins when the thumb lands, not when the last
+     * animation has finished.
+     */
+    @Test
+    fun aSecondFlickWhileTheRowIsStillSpringingBackFiresAgain() {
+        box()
+        compose.mainClock.autoAdvance = false
+
+        compose.onNodeWithTag("content").performTouchInput { swipeLeft() }
+        // A frame in: the action has fired and the row is on its way back, not back yet.
+        compose.mainClock.advanceTimeBy(16)
+        compose.onNodeWithTag("content").performTouchInput { swipeLeft() }
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(listOf(SwipeAction.Reschedule, SwipeAction.Reschedule), fired)
     }
 }

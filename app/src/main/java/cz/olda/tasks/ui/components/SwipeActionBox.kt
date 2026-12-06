@@ -30,6 +30,9 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -79,8 +82,26 @@ fun SwipeActionBox(
 
     // One action per gesture. `confirmValueChange` is asked again on every frame of the settling
     // animation, and a vetoed side never stops being asked - without this latch a single flick
-    // left fired *Přeplánovat* eight times. Cleared below, once the row is back at rest.
+    // left fired *Přeplánovat* eight times. Cleared when a new thumb lands, and when the row
+    // comes back to rest - both below.
     val latch = remember { mutableStateOf<SwipeToDismissBoxValue?>(null) }
+
+    // One action per *gesture*, and a gesture begins when the thumb lands. The settle below is
+    // the honest end of one, but it arrives about 200 ms after a vetoed *Zítra* or *Přeplánovat*
+    // has let go, and a second flick the same way inside that window was swallowed whole: the
+    // latch still held that direction, so `confirmValueChange` found nothing new to confirm and
+    // no action fired. No pill, no movement, nothing - which reads as the app missing the touch.
+    //
+    // Watched on the initial pass and never consumed, so the drag itself still belongs to
+    // `SwipeToDismissBox`; this only listens for the moment a new gesture starts.
+    val clearTheLatchOnANewTouch = Modifier.pointerInput(Unit) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.changes.any { it.changedToDownIgnoreConsumed() }) latch.value = null
+            }
+        }
+    }
 
     @Suppress("DEPRECATION")
     val state = rememberSwipeToDismissBoxState(
@@ -111,7 +132,7 @@ fun SwipeActionBox(
 
     SwipeToDismissBox(
         state = state,
-        modifier = modifier,
+        modifier = modifier.then(clearTheLatchOnANewTouch),
         enableDismissFromStartToEnd = mapping.on(SwipeSide.Right) != SwipeAction.None,
         enableDismissFromEndToStart = mapping.on(SwipeSide.Left) != SwipeAction.None,
         backgroundContent = {
