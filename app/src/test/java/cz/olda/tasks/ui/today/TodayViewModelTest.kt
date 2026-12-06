@@ -80,7 +80,7 @@ internal class FakeTaskDao(
     override suspend fun updateEditable(
         id: Long, title: String, titleNormalised: String, notes: String, notesNormalised: String,
         listId: Long, headingId: Long?, dueDate: Long?, dueMinute: Int?, priority: Int,
-        recurrence: String?, durationMinutes: Int?, now: Long,
+        recurrence: String?, durationMinutes: Int?, clearAnchor: Boolean, now: Long,
     ): Unit = TODO()
     override fun observeDayIncludingDone(epochDay: Long): Flow<List<TaskWithList>> =
         flowOf(wholeDayByDay[epochDay] ?: emptyList())

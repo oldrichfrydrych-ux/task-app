@@ -122,12 +122,18 @@ abstract class TaskDao {
     /**
      * Writes only the editable columns, and only to a live row: a stale snapshot can neither
      * revert done, completedAt, position or deletedAt nor edit a soft-deleted task.
+     *
+     * [clearAnchor] drops `seriesAnchor` in this same statement, which is what an edit that
+     * moves a slipped repeat has to do. Two statements left the row, for as long as they took,
+     * holding its old date with no anchor - and holding that as its final state if the process
+     * died between them.
      */
     @Query(
         "UPDATE tasks SET title = :title, titleNormalised = :titleNormalised, notes = :notes, " +
             "notesNormalised = :notesNormalised, listId = :listId, headingId = :headingId, dueDate = :dueDate, " +
             "dueMinute = :dueMinute, priority = :priority, recurrence = :recurrence, " +
             "durationMinutes = :durationMinutes, " +
+            "seriesAnchor = CASE WHEN :clearAnchor THEN NULL ELSE seriesAnchor END, " +
             "updatedAt = :now WHERE id = :id AND deletedAt IS NULL",
     )
     abstract suspend fun updateEditable(
@@ -143,6 +149,7 @@ abstract class TaskDao {
         priority: Int,
         recurrence: String?,
         durationMinutes: Int?,
+        clearAnchor: Boolean,
         now: Long,
     )
 
@@ -175,11 +182,12 @@ abstract class TaskDao {
         priority: Int,
         recurrence: String?,
         durationMinutes: Int?,
+        clearAnchor: Boolean,
         now: Long,
     ) {
         updateEditable(
             id, title, titleNormalised, notes, notesNormalised, listId, headingId,
-            dueDate, dueMinute, priority, recurrence, durationMinutes, now,
+            dueDate, dueMinute, priority, recurrence, durationMinutes, clearAnchor, now,
         )
         followParent(id, now)
     }

@@ -305,13 +305,11 @@ class TaskRepository(
         // changing the date here throws away what a slip remembered - and nothing else does,
         // because renaming a task Olda pushed to tomorrow says nothing about its rhythm.
         val stored = taskDao.getTask(task.id)
-        if (stored != null && stored.seriesAnchor != null && stored.dueDate != task.dueDate) {
-            taskDao.setDay(task.id, stored.dueDate, seriesAnchor = null, now = now())
-        }
-        updateEditable(task)
+        val slipped = stored != null && stored.seriesAnchor != null && stored.dueDate != task.dueDate
+        updateEditable(task, clearAnchor = slipped)
     }
 
-    private suspend fun updateEditable(task: TaskEntity) = taskDao.updateEditableAndFollow(
+    private suspend fun updateEditable(task: TaskEntity, clearAnchor: Boolean) = taskDao.updateEditableAndFollow(
         id = task.id,
         title = task.title,
         titleNormalised = normalise(task.title),
@@ -324,6 +322,7 @@ class TaskRepository(
         priority = task.priority,
         recurrence = task.recurrence,
         durationMinutes = task.durationMinutes,
+        clearAnchor = clearAnchor,
         now = now(),
     )
 

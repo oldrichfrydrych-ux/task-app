@@ -17,6 +17,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -717,5 +718,39 @@ class TaskRepositoryTest {
         assertEquals(9 * 60, task.dueMinute)
         assertEquals(30, task.durationMinutes)
         assertNull("undoing the slip leaves no anchor behind", task.seriesAnchor)
+    }
+
+    /**
+     * Dropping a slipped repeat's anchor while the date changes is one write, not two.
+     *
+     * It used to be two: `setDay` with the *old* date to clear the anchor, and then the editable
+     * columns with the new one. Between them the row sat with the old date and no anchor - a
+     * state no edit asked for, and the one the task would have been left in had the process died
+     * in the gap. Every write here takes the time it was made at, so counting what the edit asks
+     * the clock counts the writes it makes.
+     */
+    @Test fun anEditThatDropsTheAnchorWritesOnce() = runBlocking {
+        var readings = 0
+        val counted = object : Clock() {
+            override fun instant(): Instant {
+                readings++
+                return clock.instant()
+            }
+            override fun getZone(): ZoneId = zone
+            override fun withZone(zone: ZoneId?): Clock = this
+        }
+        val counting = TaskRepository(db.taskDao(), counted)
+        val id = counting.add("Vynést koše", inbox, today, 9 * 60, 4, recurrence = "FREQ=DAILY")
+        counting.moveDay(id, today.plusDays(1))
+        val slipped = counting.getTask(id)!!
+        assertEquals("the slip did not leave an anchor to drop", today.toEpochDay(), slipped.seriesAnchor)
+
+        readings = 0
+        counting.update(slipped.copy(dueDate = today.plusDays(5).toEpochDay()))
+
+        assertEquals("the edit wrote the task more than once", 1, readings)
+        val edited = counting.getTask(id)!!
+        assertEquals(today.plusDays(5).toEpochDay(), edited.dueDate)
+        assertNull("an edit decides where the series is, so the slip's anchor goes", edited.seriesAnchor)
     }
 }
