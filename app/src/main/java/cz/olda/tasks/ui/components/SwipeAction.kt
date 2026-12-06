@@ -1,7 +1,7 @@
 package cz.olda.tasks.ui.components
 
 import androidx.compose.runtime.ProvidableCompositionLocal
-import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.vector.ImageVector
 import cz.olda.tasks.ui.AppIcons
 
@@ -82,9 +82,13 @@ private fun other(side: SwipeSide) = when (side) {
  * The default is [SwipeMapping.Default] rather than one shared instance for the process, so a
  * screen composed without a shell — which is every screen test — swipes the way a fresh install
  * does instead of inheriting whatever a test elsewhere last wrote.
+ *
+ * Not `staticCompositionLocalOf`: that one does not track who reads it, so every change to the
+ * mapping - the load at startup and each pick in Nastaveni - recomposed everything below the
+ * shell rather than the rows that actually read it.
  */
 val LocalSwipeMapping: ProvidableCompositionLocal<SwipeMapping> =
-    staticCompositionLocalOf { SwipeMapping.Default }
+    compositionLocalOf { SwipeMapping.Default }
 
 /**
  * The glyph for an action, wherever it is drawn: the swipe pill and the long-press sheet show the
