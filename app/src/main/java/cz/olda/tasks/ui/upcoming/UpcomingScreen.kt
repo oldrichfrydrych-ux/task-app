@@ -5,6 +5,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import cz.olda.tasks.ui.components.SyncRefreshBox
 import cz.olda.tasks.ui.components.FoldedRepeatsRow
+import cz.olda.tasks.ui.components.LocalCompletionTracker
 import cz.olda.tasks.ui.components.RepeatsChip
 import java.time.LocalDate
 import androidx.compose.material3.MaterialTheme
@@ -18,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -90,8 +92,37 @@ fun UpcomingContent(
     // is not a composable scope, so no `remember` is available down there. Each day's own fold is
     // wrapped in `key`, or a day dropping out would shift every later day's remembered state onto
     // its neighbour.
-    val perDay = days.orEmpty().map { day ->
-        key(day.date) {
+    // Upcoming's days are not stored anywhere: they come out of `groupBy { dueDate }`, so a day
+    // exists only while some task carries its date. Tick the only task of a day and the day goes
+    // in the same emission - and a day that is no longer in `days` is a day nothing calls
+    // `rememberFoldingRows` for, so its row has nothing to fold inside and it and its heading
+    // blinked out together. The spec asks for a fold on every row a gesture takes out, and that
+    // was the one tick where the motion is most visible.
+    //
+    // So every day built last time is built once more, even when the data has dropped it. That is
+    // what keeps its `rememberFoldingRows` alive across the one emission that empties it, which
+    // is the only moment it can take hold of the departing row - its `remember(items)` needs the
+    // row in `memory.last`, and a composable that left the composition has no memory at all.
+    // A day dropped for any other reason holds nothing, because only rows Olda acted on are ever
+    // held, so it draws nothing and is let go on the next frame.
+    val tracker = LocalCompletionTracker.current
+    val live = days.orEmpty()
+    val liveDates = live.map { it.date }
+    // The dates built last time. Outside snapshot state on purpose, exactly as `RowMemory` is:
+    // it is written while composing, and a write that invalidated the composition would loop.
+    val built = remember { mutableListOf<LocalDate>() }
+    // A day whose last task has just been ticked is already gone from `days`. Keep building it
+    // for as long as the tracker still names a departure - `gone()` clears the tracker when the
+    // fold ends, so that is exactly as long as something is on its way out and not one frame
+    // more. A day that emptied for any other reason is not kept at all, and even when one is
+    // kept without a row to hold it draws nothing: a section with no rows draws no title.
+    val kept = if (tracker.justActedOn != null) built.filterNot { it in liveDates } else emptyList()
+    val dates = (liveDates + kept).distinct().sorted()
+    built.clear()
+    built.addAll(dates)
+    val perDay = dates.map { date ->
+        key(date) {
+            val day = live.firstOrNull { it.date == date } ?: UpcomingDay(date, emptyList())
             val tasks = rememberFoldingRows(day.tasks)
             val repeats = rememberFoldingRows(day.hiddenRepeats)
             DayRows(

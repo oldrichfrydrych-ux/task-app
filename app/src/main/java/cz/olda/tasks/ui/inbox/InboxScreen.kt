@@ -82,7 +82,12 @@ fun InboxContent(
                     text = stringResource(R.string.inbox_empty),
                     modifier = Modifier
                         .padding(horizontal = 20.dp)
-                        .padding(top = 4.dp)
+                        // The words are a block of their own, so they take the 16.dp that used
+                        // to sit between blocks - except when nothing is above them but the
+                        // header, where they take the body's own 4.dp, exactly as the first row
+                        // would. A row that is still folding is still in `rows`, so the clearance
+                        // holds while it collapses instead of snapping open under it.
+                        .padding(top = if (rows.isEmpty) 4.dp else 16.dp)
                         .testTag("inbox-empty"),
                 )
             }
