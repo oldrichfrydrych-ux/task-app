@@ -91,11 +91,14 @@ android {
         // editor behind a Settings screen that can finally be opened, the add-task sheet rebuilt
         // as a page rather than a strip, and the task page as four cards with the priority back as
         // a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced TickTick.
-        // 18 / "0.17.1" carries exactly the app 0.17 carried: between them only test code
-        // and `gradle.properties` changed. The name exists so Olda can tell which file he
-        // installed, not because anything in the app behaves differently.
-        versionCode = 18
-        versionName = "0.17.1"
+        // 19 / "0.17.2" is the fold reaching the last task of a day - in Upcoming a day
+        // whose only task was ticked went with it in one frame - and the Inbox's empty words
+        // keeping their distance from a row that is still folding. Two defects the lazy-list
+        // review had deferred, plus the swipe mapping no longer recomposing the whole app on
+        // every pick in Settings. 18 / "0.17.1" was never published: it carried exactly what
+        // 0.17 carried, and existed only so one file could be told from the other.
+        versionCode = 19
+        versionName = "0.17.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
