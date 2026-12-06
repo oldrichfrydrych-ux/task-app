@@ -14,6 +14,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import cz.olda.tasks.ui.AnimationsOn
 import cz.olda.tasks.ui.LocalSnackbarHostState
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
@@ -32,6 +33,13 @@ class AppNavHostTest {
 
     @get:Rule
     val rule = createComposeRule()
+
+    /**
+     * Animations must actually be running, or every assertion in this class that advances the
+     * clock by hand passes for the wrong reason - see [cz.olda.tasks.ui.AnimationScaleTest].
+     */
+    @get:Rule
+    val animations = AnimationsOn()
 
     /**
      * A test that pauses the clock to watch a transition must hand it back, or the teardown

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
+import cz.olda.tasks.ui.AnimationsOn
 import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.ui.components.CompletionTracker
@@ -33,6 +34,13 @@ class OverdueFoldTest {
 
     @get:Rule
     val rule = createComposeRule()
+
+    /**
+     * Animations must actually be running, or every assertion in this class that advances the
+     * clock by hand passes for the wrong reason - see [cz.olda.tasks.ui.AnimationScaleTest].
+     */
+    @get:Rule
+    val animations = AnimationsOn()
 
     @After
     fun letTheClockRunAgain() {

@@ -34,6 +34,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeRight
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import cz.olda.tasks.ui.AnimationsOn
 import cz.olda.tasks.R
 import cz.olda.tasks.data.AppDatabase
 import cz.olda.tasks.data.ListRepository
@@ -64,6 +65,13 @@ import java.time.ZoneId
 class LazyListTest {
     @get:Rule
     val rule = createComposeRule()
+
+    /**
+     * Animations must actually be running, or every assertion in this class that advances the
+     * clock by hand passes for the wrong reason - see [cz.olda.tasks.ui.AnimationScaleTest].
+     */
+    @get:Rule
+    val animations = AnimationsOn()
 
     private lateinit var db: AppDatabase
     private lateinit var repo: TaskRepository

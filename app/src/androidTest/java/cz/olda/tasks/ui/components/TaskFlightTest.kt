@@ -13,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import cz.olda.tasks.ui.AnimationsOn
 import cz.olda.tasks.ui.theme.AppTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +29,13 @@ class TaskFlightTest {
 
     @get:Rule
     val rule = createComposeRule()
+
+    /**
+     * Animations must actually be running, or every assertion in this class that advances the
+     * clock by hand passes for the wrong reason - see [cz.olda.tasks.ui.AnimationScaleTest].
+     */
+    @get:Rule
+    val animations = AnimationsOn()
 
     @After
     fun letTheClockRunAgain() {

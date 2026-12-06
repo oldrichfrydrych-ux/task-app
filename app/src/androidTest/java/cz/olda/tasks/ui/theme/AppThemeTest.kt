@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.dp
+import cz.olda.tasks.ui.AnimationsOn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -25,6 +26,13 @@ class AppThemeTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    /**
+     * Animations must actually be running, or every assertion in this class that advances the
+     * clock by hand passes for the wrong reason - see [cz.olda.tasks.ui.AnimationScaleTest].
+     */
+    @get:Rule
+    val animations = AnimationsOn()
 
     @Test
     fun carbonPaintsTheBackgroundGraphite() {
