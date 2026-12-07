@@ -23,8 +23,9 @@ class TasksApplication : Application() {
         // A restore swaps the database file before Room ever opens it, so no tracker sees it
         // happen - and everything a widget shows may have just changed. One poke covers it.
         if (container.restoreOnStart == AppContainer.RestoreOnStart.Done) refreshWidgets(this)
-        // Touching it builds the player, which loads eleven samples: done now, off the first
-        // frame's critical path, so the first tick of the day is not the one that waits.
-        container.soundCue
+        // The sounds are NOT built here any more: this runs on every process start, a widget's
+        // broadcast included, and eleven SoundPool.load calls would spend the deadline goAsync()
+        // exists to buy before the widget's own work began. MainActivity pre-warms them instead -
+        // whoever is about to tick something is who pays for it.
     }
 }

@@ -122,6 +122,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+        // After setContent, so it stays off the first frame's path: the player loads eleven
+        // samples, and the first tick of the day should not be the one that waits for them. Here
+        // and not in TasksApplication, which also runs for a widget's broadcast; see
+        // AppContainer.prewarmSounds.
+        (application as TasksApplication).container.prewarmSounds()
     }
 
     override fun onNewIntent(intent: Intent) {

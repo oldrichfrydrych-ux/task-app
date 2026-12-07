@@ -134,6 +134,25 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
      */
     val soundCue: SoundCue by lazy { SoundPoolCues(appContext) { soundLevel.value } }
 
+    @Volatile
+    private var prewarmed = false
+
+    /** Whether the player has been built yet. */
+    val soundsPrewarmed: Boolean get() = prewarmed
+
+    /**
+     * Builds the player now, off the first frame's path.
+     *
+     * Called by the activity rather than by `TasksApplication`, which runs on every process start
+     * - including the one a widget broadcast wakes. A widget has no sounds to play and a deadline
+     * to meet, and eleven `SoundPool.load` calls before `onUpdate` is reached spend exactly the
+     * time `goAsync()` was there to buy.
+     */
+    fun prewarmSounds() {
+        soundCue
+        prewarmed = true
+    }
+
     /**
      * Phase 4's sign-in. One instance, because it caches the access token for the process.
      *
