@@ -91,6 +91,32 @@ internal const val EXTRA_DOOR_USED = "cz.olda.tasks.extra.DOOR_USED"
 
 internal fun Intent.doorUsed(): Boolean = getBooleanExtra(EXTRA_DOOR_USED, false)
 
+/**
+ * Whether there is still a door on this intent to act on.
+ *
+ * Two halves, because one is not enough. [doorUsed] catches a re-read inside this process; a
+ * recreate catches what [doorUsed] cannot - `setIntent` rewrites only this process's copy of the
+ * intent, while the system keeps the one it launched the activity with and hands that back when
+ * the process has been killed and Olda comes back from recents. Without the second half he shares
+ * a sentence today and the sheet puts it up again tomorrow, which is exactly what the spec says
+ * cannot happen.
+ */
+internal fun doorIsFresh(intent: Intent?, recreated: Boolean): Boolean =
+    intent != null && !recreated && !intent.doorUsed()
+
+/**
+ * A copy of this intent with the door taken off it and marked as dealt with.
+ *
+ * The subject and text go too: they are the share's payload, and a share that still carried them
+ * would be read again by anything that looked.
+ */
+internal fun Intent.withoutDoor(): Intent = Intent(this).apply {
+    DOOR_EXTRAS.forEach { removeExtra(it) }
+    removeExtra(Intent.EXTRA_SUBJECT)
+    removeExtra(Intent.EXTRA_TEXT)
+    putExtra(EXTRA_DOOR_USED, true)
+}
+
 /** Every extra a door carries, so the activity can take them off the intent once it has read them. */
 internal val DOOR_EXTRAS = listOf(
     EXTRA_OPEN_QUICK_ADD,

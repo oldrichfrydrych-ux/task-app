@@ -10,7 +10,6 @@ import cz.olda.tasks.ui.theme.ThemeCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Exactly what a launcher is handed.
@@ -63,19 +62,21 @@ class QuickAddWidgetProvider : AppWidgetProvider() {
         // goAsync() buys the work a background thread and a deadline of its own.
         val finish = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
+            // Nothing a refresh does may reach the top of this coroutine: it has no handler, and
+            // an uncaught throw here would take the process with it. See [widgetRead].
             try {
-                val palette = withTimeoutOrNull(WidgetReadTimeoutMs) { widgetPalette(context) }
+                val palette = widgetRead { widgetPalette(context) }
                     // A database that will not answer in eight seconds must not leave the home
                     // screen blank: Paper, in whichever half the system is in, draws fine.
                     ?: widgetPaletteOf(ThemeCatalog.paper.half(systemDarkOf(context)))
                 appWidgetIds.forEach { id ->
                     appWidgetManager.updateAppWidget(id, quickAddWidgetViews(context, id, palette))
                 }
+            } catch (failed: Throwable) {
+                // A widget that cannot be drawn keeps whatever the launcher drew last.
             } finally {
                 finish.finish()
             }
         }
     }
 }
-
-internal const val WidgetReadTimeoutMs = 8_000L

@@ -21,9 +21,8 @@ import cz.olda.tasks.platform.SyncScheduling
 import cz.olda.tasks.ui.AppShell
 import cz.olda.tasks.ui.Destination
 import cz.olda.tasks.ui.QuickAddRequest
-import cz.olda.tasks.widget.DOOR_EXTRAS
-import cz.olda.tasks.widget.EXTRA_DOOR_USED
-import cz.olda.tasks.widget.doorUsed
+import cz.olda.tasks.widget.doorIsFresh
+import cz.olda.tasks.widget.withoutDoor
 import cz.olda.tasks.widget.captureNote
 import cz.olda.tasks.widget.captureTitle
 import cz.olda.tasks.widget.opensQuickAdd
@@ -83,7 +82,10 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         openTask.value = taskIdOf(intent)
-        readDoors(intent)
+        // A non-null savedInstanceState means this activity has lived before: a rotation, or a
+        // process Android killed and is now putting back. Either way the door on this intent was
+        // dealt with by the instance that came first.
+        readDoors(intent, recreated = savedInstanceState != null)
         askAboutNotificationsOnce()
         // Opening the app syncs, and makes sure the hourly run is booked. Both are unique work, so
         // opening the app twice does not stack two runs or reset the schedule.
@@ -119,6 +121,7 @@ class MainActivity : ComponentActivity() {
                     quickAdd = quickAdd.value,
                     onQuickAddConsumed = { quickAdd.value = null },
                     openTab = openTab.value,
+                    onTabOpened = { openTab.value = null },
                 )
             }
         }
@@ -140,13 +143,14 @@ class MainActivity : ComponentActivity() {
      * Reads a door off the intent and then takes it off the intent.
      *
      * The consuming matters as much as the reading. Android hands the launching intent back after
-     * process death and after a configuration change, so an extra left in place would reopen the
+     * a configuration change and after process death, so a door left in place would reopen the
      * sheet - with the same seeded title - every time Olda rotated the phone or came back to a
-     * killed app. [setIntent] with a stripped copy is the only way to say "this has been dealt
-     * with"; the original is what [getIntent] would keep handing out.
+     * killed app. [withoutDoor] marks this process's copy; [doorIsFresh]'s `recreated` half covers
+     * the one the system kept, which `setIntent` cannot reach.
      */
-    private fun readDoors(intent: Intent?) {
-        if (intent == null || intent.doorUsed()) return
+    private fun readDoors(incoming: Intent?, recreated: Boolean = false) {
+        if (!doorIsFresh(incoming, recreated)) return
+        val intent = incoming!!
         val shared = intent.action == Intent.ACTION_SEND
         val request = when {
             shared -> sharedCapture(
@@ -164,14 +168,7 @@ class MainActivity : ComponentActivity() {
         quickAdd.value = request
         openTab.value = tab
         if (request == null && tab == null) return
-        setIntent(
-            Intent(intent).apply {
-                DOOR_EXTRAS.forEach { removeExtra(it) }
-                removeExtra(Intent.EXTRA_SUBJECT)
-                removeExtra(Intent.EXTRA_TEXT)
-                putExtra(EXTRA_DOOR_USED, true)
-            },
-        )
+        setIntent(intent.withoutDoor())
     }
 
     /**

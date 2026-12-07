@@ -3,9 +3,11 @@ package cz.olda.tasks.widget
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import cz.olda.tasks.ui.theme.AppPalette
+import cz.olda.tasks.ui.theme.ListPalette
 import cz.olda.tasks.ui.theme.ThemeCatalog
 import cz.olda.tasks.ui.theme.ThemeId
 import cz.olda.tasks.ui.theme.contrastRatio
+import cz.olda.tasks.ui.theme.toHex
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -90,5 +92,19 @@ class WidgetPaletteTest {
             widgetPaletteOf(carbon.light).darkHalf,
         )
         assertFalse("Paper's light half is not", widgetPaletteOf(paper.light).darkHalf)
+    }
+
+    /**
+     * The Inbox widget's dot. The list's own colour when there is one, and the accent when there
+     * is not - a dot drawn in nothing at all would be a hole in the widget.
+     */
+    @Test
+    fun theInboxDotIsTheListsColourAndFallsBackToTheAccent() {
+        val widget = widgetPaletteOf(ThemeCatalog.paper.light)
+        val blue = ListPalette[0].light
+
+        assertEquals(blue.toArgb(), inboxDotColor(blue.toHex(), widget))
+        assertEquals("no row to read", widget.accent, inboxDotColor(null, widget))
+        assertEquals("a hex the app cannot read", widget.accent, inboxDotColor("rose", widget))
     }
 }

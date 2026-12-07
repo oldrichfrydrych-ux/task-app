@@ -447,8 +447,11 @@ put the sheet back up with yesterday's share.
   nothing it can fail to draw. One line of text, ellipsized: a 4x1 widget can be 40 dp tall and
   every text size on the phone can be doubled, and the fainter second line the first sketch had
   cannot survive both.
-- **Inbox widget, 2x2.** The Inbox's colour dot, its open count, the first three titles, and a
-  fourth line saying how many more are waiting. The body opens the app on the Inbox tab; a quiet
+- **Inbox widget, 2x2.** The Inbox's colour dot, its open count, up to three titles, and a line
+  saying how many more are waiting. Up to three, because the count is the point and a row drawn
+  past the bottom of the widget is a row the launcher cuts off: each instance is given as many
+  titles as its own height and Olda's text size leave room for, and the rest are said as a
+  number. At the top of the text-size slider, in a widget shrunk to its smallest, that is one. The body opens the app on the Inbox tab; a quiet
   `+` — not coral, because one accent per home screen — opens the sheet with the Inbox pinned
   explicitly, since a pin left in an abandoned draft would otherwise drop the task elsewhere. It
   reads the same query as the Inbox screen, so its number is the number behind it. An Inbox with
@@ -458,15 +461,19 @@ put the sheet back up with yesterday's share.
   lock screen would mean the whole task list behind no lock at all.
 - **The share rule.** A share carries two things, and which wins matters. When Chrome or Gmail
   share selected text, the subject is the page's title and the text is the sentence Olda picked —
-  so **the text becomes the task** and the subject goes to the note. A bare link with nothing else
-  becomes the title, because there is nothing better; a sentence ending in a link keeps the
-  sentence as the title and puts the link in the note. A share carrying nothing usable still opens
-  the sheet, empty, rather than a task named after nothing.
+  so **the text becomes the task** and the subject goes to the note. A link is the exception,
+  because a task called `https://…` is one he would retype every time: the link goes to the note
+  and the page's title becomes the task. A sentence ending in a link — what Chrome sends when a
+  page is shared with a selection — splits there, keeping the sentence as the task. A share
+  carrying nothing usable still opens the sheet, empty, rather than a task named after nothing,
+  and so does a bare link with no page title to go with it.
 - **Staying fresh without a timer.** Room's invalidation tracker pokes the placed widgets, the way
   the app already tells Do-day. The write that matters most is the one no screen makes — a task
   ticked in Gmail and pulled down by the sync worker — and the tracker sees that for the same
-  reason it sees a tap. A list renamed or recoloured pokes too, since the widget draws its name and
-  its dot. A sync-only write does not: `settings` is one table holding everything, so the theme
+  reason it sees a tap. A list recoloured pokes too, since the widget's dot is the Inbox's own
+  colour — the same colour the app rings an Inbox task with. The heading is not the stored name but
+  the app's own word for that tab, which is what the Inbox screen shows and the one thing in the
+  app a rename cannot reach. A sync-only write does not: `settings` is one table holding everything, so the theme
   rows are compared rather than trusted. Only placed widgets are poked, so one Olda never puts on
   the home screen costs nothing.
 - **The widgets cost the app's start-up nothing.** `TasksApplication.onCreate` runs on every

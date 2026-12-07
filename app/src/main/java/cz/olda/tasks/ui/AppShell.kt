@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -110,6 +111,15 @@ val LocalSnackbarHostState: ProvidableCompositionLocal<SnackbarHostState> =
 private val TouchTarget = 48.dp
 
 /**
+ * How long a tab a widget asked for waits for the navigation graph, in frames.
+ *
+ * Normally one is enough: `AppNavHost` sets the graph as it composes, and this is the frame after.
+ * Two seconds' worth is a bound rather than a budget - a graph that has not arrived by then is not
+ * coming, and the alternative to giving up is a coroutine spinning on every frame for ever.
+ */
+private const val MaxFramesWaitingForTheGraph = 120
+
+/**
  * What a door wants the quick-add sheet to open with.
  *
  * All three nulls is still a request - the sheet opens empty, which is what the widget's pill and
@@ -120,6 +130,28 @@ data class QuickAddRequest(
     val note: String? = null,
     val pinList: Long? = null,
 )
+
+/**
+ * Waits for the navigation graph, and says whether it arrived.
+ *
+ * A door - a tapped reminder, a widget's tab - sets its state before `setContent`, so the shell's
+ * effects run on the very first composition. The graph is not there yet: Material's `Scaffold`
+ * composes its content, `AppNavHost` among it, during the layout pass, and an effect launched from
+ * composition can run before that. Navigating then dies with "Navigation graph has not been set",
+ * which is the app crashing on the one tap that was meant to open it.
+ *
+ * One frame is normally all it takes. [MaxFramesWaitingForTheGraph] is a bound and not a budget: a
+ * graph that has not arrived in two seconds is not coming, and the alternative to giving up is a
+ * coroutine spinning on every frame for the life of the process.
+ */
+private suspend fun NavHostController.awaitGraph(): Boolean {
+    var frames = 0
+    while (currentDestination == null && frames < MaxFramesWaitingForTheGraph) {
+        withFrameNanos { }
+        frames++
+    }
+    return currentDestination != null
+}
 
 /** [addition] on its own line under whatever the note already says. */
 private fun under(note: String, addition: String): String =
@@ -147,10 +179,11 @@ fun AppShell(
     quickAdd: QuickAddRequest? = null,
     onQuickAddConsumed: () -> Unit = {},
     openTab: Destination? = null,
+    onTabOpened: () -> Unit = {},
     quickAddViewModel: QuickAddViewModel = viewModel(factory = AppViewModelProvider.Factory),
 ) {
     LaunchedEffect(openTaskId) {
-        if (openTaskId != null) {
+        if (openTaskId != null && navController.awaitGraph()) {
             navController.navigate(Routes.task(openTaskId))
             onTaskOpened()
         }
@@ -178,13 +211,18 @@ fun AppShell(
         quickAddOpen = true
         onQuickAddConsumed()
     }
+    // Handed back the moment it is used, exactly as [openTaskId] is. Without that, a second tap on
+    // the same widget sets the same Destination, which is no change at all to a mutableStateOf -
+    // so this effect never re-runs and the tap does nothing while the app comes to the front.
     LaunchedEffect(openTab) {
         if (openTab == null) return@LaunchedEffect
+        if (!navController.awaitGraph()) return@LaunchedEffect
         navController.navigate(openTab.route) {
             popUpTo(navController.graph.findStartDestination().id) { saveState = true }
             launchSingleTop = true
             restoreState = true
         }
+        onTabOpened()
     }
     // Lives out here rather than in the sheet, which is thrown away every time it closes. The
     // keyboard's height is what the sheet has to reserve before the keyboard is there, so the

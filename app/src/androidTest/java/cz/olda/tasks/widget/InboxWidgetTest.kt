@@ -3,6 +3,8 @@ package cz.olda.tasks.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.view.View
 import android.view.View.MeasureSpec
 import android.widget.FrameLayout
@@ -15,8 +17,12 @@ import cz.olda.tasks.R
 import cz.olda.tasks.data.AppDatabase
 import cz.olda.tasks.data.ListRepository
 import cz.olda.tasks.data.TaskRepository
+import androidx.compose.ui.graphics.toArgb
 import cz.olda.tasks.ui.Destination
+import cz.olda.tasks.ui.theme.ListPalette
 import cz.olda.tasks.ui.theme.ThemeCatalog
+import cz.olda.tasks.ui.theme.parseHex
+import cz.olda.tasks.ui.theme.toHex
 import kotlinx.coroutines.runBlocking
 import java.time.Clock
 import org.junit.After
@@ -61,13 +67,31 @@ class InboxWidgetTest {
         content: InboxWidgetContent,
         from: Context = context,
         inboxListId: Long = 1L,
+        dotColor: Int = palette.accent,
     ): View {
         var inflated: View? = null
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            inflated = inboxWidgetViews(from, 11, content, inboxListId, palette)
+            inflated = inboxWidgetViews(from, 11, content, inboxListId, palette, dotColor)
                 .apply(from, FrameLayout(from))
         }
         return inflated!!
+    }
+
+    /**
+     * How tall the widget's rows actually want to be, in dp.
+     *
+     * [laidOutAt]'s `EXACTLY` cannot answer this question at all: it tells the view what height it
+     * has, so the view always "fits" and whatever does not fit is quietly clipped. Asked with a
+     * ceiling far above anything a launcher gives, the body says what it needed.
+     */
+    private fun View.contentHeightDp(widthDp: Int): Int {
+        val body = findViewById<View>(R.id.widget_inbox_body)
+        val density = resources.displayMetrics.density
+        body.measure(
+            MeasureSpec.makeMeasureSpec((widthDp * density).toInt(), MeasureSpec.EXACTLY),
+            MeasureSpec.makeMeasureSpec((2_000 * density).toInt(), MeasureSpec.AT_MOST),
+        )
+        return (body.measuredHeight / density).toInt()
     }
 
     private fun View.laidOutAt(widthDp: Int, heightDp: Int): View {
@@ -173,6 +197,38 @@ class InboxWidgetTest {
     }
 
     /**
+     * Review Focus 4's other half, which the case above cannot see.
+     *
+     * A row that does not fit is not a row that wraps - it is a row drawn outside the widget,
+     * where the launcher clips it. So the widget has to ask for fewer rows, which is what
+     * [rowsThatFit] is for: the box the launcher gave, and the text size Olda chose.
+     *
+     * 110 dp is this widget's own declared minimum, so it is a box a resize can really produce,
+     * and `fontScale` 2 is the top of Android's accessibility slider.
+     */
+    @Test
+    fun theRowsFitTheBoxAtEveryTextSize() {
+        val scales = listOf(1f to context, 2f to context.createConfigurationContext(
+            Configuration(context.resources.configuration).apply { fontScale = 2f },
+        ))
+        val boxes = listOf(110, 160)
+        val four = listOf("A", "B", "C", "D")
+
+        scales.forEach { (scale, from) ->
+            boxes.forEach { box ->
+                val shown = rowsThatFit(heightDp = box, fontScale = scale, titles = four.size)
+                val wanted = inflate(inboxWidgetContent(four, shown = shown), from = from)
+                    .contentHeightDp(widthDp = box)
+
+                assertTrue(
+                    "at ${scale}x in a $box dp box the widget asks for $wanted dp of rows",
+                    wanted <= box,
+                )
+            }
+        }
+    }
+
+    /**
      * Review Focus 2 proper: the widget's own read path against a database with nothing in it -
      * which is what a widget placed before the app was ever opened finds.
      */
@@ -187,9 +243,68 @@ class InboxWidgetTest {
             )
         }
 
-        assertEquals(0, read.content.count)
-        assertEquals(0, read.content.more)
+        assertEquals(emptyList<String>(), read.titles)
         assertTrue("a seeded database has an Inbox to pin", read.inboxListId > 0L)
+    }
+
+    /**
+     * Review Focus 3, the half that was missing: the dot is the Inbox's own colour.
+     *
+     * Every other surface in the app draws an Inbox task with the Inbox's blue - the ring on a
+     * row, the block in the Day view, the glance - because they all read `listColorHex`. The
+     * widget drew the app's coral accent instead, which is the one colour the Inbox is not.
+     *
+     * A `ColorFilter` has no public getter for its colour, so the evidence is the pixel, as in
+     * `QuickAddWidgetTest`.
+     */
+    @Test
+    fun theDotIsTheInboxesOwnColourRatherThanTheAppsAccent() {
+        val blue = parseHex(ListPalette[0].light.toHex())!!.toArgb()
+        assertNotEquals("the case is vacuous if they are the same colour", palette.accent, blue)
+
+        val view = inflate(inboxWidgetContent(listOf("A")), dotColor = blue)
+            .laidOutAt(widthDp = 160, heightDp = 160)
+        val dot = view.findViewById<View>(R.id.widget_inbox_dot)
+        val drawn = Bitmap.createBitmap(dot.width, dot.height, Bitmap.Config.ARGB_8888)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { dot.draw(Canvas(drawn)) }
+
+        assertEquals(blue, drawn.getPixel(dot.width / 2, dot.height / 2))
+    }
+
+    /** And that the colour comes out of the database rather than being guessed at. */
+    @Test
+    fun theReadCarriesTheInboxesOwnColour() {
+        val seeded = freshDatabase(seeded = true)
+
+        val read = runBlocking {
+            inboxWidgetRead(
+                TaskRepository(seeded.taskDao(), Clock.systemUTC()),
+                ListRepository(seeded.listDao(), seeded.groupDao(), seeded.headingDao()),
+            )
+        }
+
+        assertEquals(ListPalette[0].light.toHex(), read.inboxColorHex)
+    }
+
+    /**
+     * A database that throws, which is what a widget refresh during a restore from Settings can
+     * find. The read runs outside any lifecycle, so a throw there is not a lost refresh but a
+     * dead process - "Tasks keeps stopping", for having a widget on the home screen.
+     *
+     * A closed database is the honest way to produce it: Room's own `IllegalStateException`,
+     * raised by the real query, rather than a fake repository that throws where we expect.
+     */
+    @Test
+    fun aDatabaseThatThrowsDrawsAnEmptyWidgetRatherThanKillingTheProcess() {
+        val closed = freshDatabase(seeded = true)
+        val tasks = TaskRepository(closed.taskDao(), Clock.systemUTC())
+        val lists = ListRepository(closed.listDao(), closed.groupDao(), closed.headingDao())
+        closed.close()
+
+        val read = runBlocking { inboxWidgetReadOrEmpty(tasks, lists) }
+
+        assertEquals(emptyList<String>(), read.titles)
+        assertEquals(0L, read.inboxListId)
     }
 
     /** And with no Inbox row at all, which is what a database mid-migration or mid-restore can be. */
@@ -204,6 +319,6 @@ class InboxWidgetTest {
             )
         }
 
-        assertEquals(0, read.content.count)
+        assertEquals(emptyList<String>(), read.titles)
     }
 }

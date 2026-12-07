@@ -4,6 +4,9 @@ import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,8 +18,12 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import cz.olda.tasks.MainActivity
+import cz.olda.tasks.R
+import cz.olda.tasks.platform.Notifications
+import cz.olda.tasks.ui.Destination
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -94,11 +101,52 @@ class CaptureDoorTest {
         closeTheSheet()
 
         scenario!!.recreate()
-        rule.waitForIdle()
 
-        assertTrue(
-            "a redelivered intent must not open the sheet again",
-            rule.onAllNodesWithTag("quick-add-field").fetchSemanticsNodes().isEmpty(),
+        rule.assertTheSheetStaysAway()
+    }
+
+    /**
+     * The tap Olda will make most often: the Inbox widget's body, twice, with a look at Today in
+     * between. The second tap carries the same `Destination` as the first, so a tab held in state
+     * and never handed back is a tap that silently does nothing.
+     */
+    @Test
+    fun asecondBodyTapLandsOnTheInboxAgain() {
+        scenario = ActivityScenario.launch(tabIntent(context, Destination.Inbox))
+        rule.waitUntilScreen("Inbox")
+
+        rule.onNode(
+            hasText(context.getString(R.string.today)) and hasAnyAncestor(hasTestTag("bottom-bar")),
+        ).performClick()
+        rule.waitUntilScreen("Today")
+
+        // singleTop, so this reaches the running activity through onNewIntent.
+        context.startActivity(tabIntent(context, Destination.Inbox))
+
+        rule.waitUntilScreen("Inbox")
+    }
+
+    /**
+     * A door must not be read twice off one intent.
+     *
+     * `setIntent` rewrites only this process's copy; the system keeps the intent it launched the
+     * activity with, and hands that back when the process has been killed and Olda returns from
+     * recents. So "has this been dealt with" cannot live in the intent alone - a recreate is the
+     * other half of the answer. Driven directly, because killing a process from a test and coming
+     * back through recents is not something `ActivityScenario` can do.
+     */
+    @Test
+    fun aDoorIsNotReadAgainWhenTheActivityIsRecreated() {
+        val door = quickAddIntent(context, title = "Nový")
+
+        assertTrue("a fresh door must be read", doorIsFresh(door, recreated = false))
+        assertFalse(
+            "a recreate must not replay the share, hours later, from recents",
+            doorIsFresh(door, recreated = true),
+        )
+        assertFalse(
+            "nor may an intent this process has already dealt with",
+            doorIsFresh(door.withoutDoor(), recreated = false),
         )
     }
 
@@ -113,6 +161,25 @@ class CaptureDoorTest {
         rule.waitForIdle()
 
         rule.onNodeWithTag("screen-Today").assertIsDisplayed()
+    }
+
+    /**
+     * The oldest door of all, which nothing covered until now: a tapped reminder, from cold.
+     *
+     * It sits one line above the tab door in the shell and shares its hazard. Material's
+     * `Scaffold` composes its content - and with it the navigation graph - during the layout
+     * pass, and the shell's effects can run first; a navigation then has no graph to navigate.
+     * The id is one no task has, so the page says so and the test still proves it arrived.
+     */
+    @Test
+    fun aTappedReminderLandsOnTheTaskPageFromCold() {
+        scenario = ActivityScenario.launch(
+            Intent(context, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                .putExtra(Notifications.EXTRA_TASK_ID, 1L),
+        )
+
+        rule.waitUntilScreen("TaskDetail")
     }
 
     /** The intent Chrome and Gmail actually send: a page title as the subject, the selection as the text. */
@@ -159,12 +226,8 @@ class CaptureDoorTest {
         closeTheSheet()
 
         scenario!!.recreate()
-        rule.waitForIdle()
 
-        assertTrue(
-            "a redelivered share must not open the sheet again",
-            rule.onAllNodesWithTag("quick-add-field").fetchSemanticsNodes().isEmpty(),
-        )
+        rule.assertTheSheetStaysAway()
     }
 }
 
@@ -175,6 +238,27 @@ class CaptureDoorTest {
  * case here needs a condition rather than an idle check - `waitForIdle` returns while the window
  * is still being handed over.
  */
+/** Waits for one of the shell's screens to be the one on show. */
+private fun androidx.compose.ui.test.junit4.ComposeTestRule.waitUntilScreen(name: String) {
+    waitUntil(5_000) { onAllNodesWithTag("screen-$name").fetchSemanticsNodes().isNotEmpty() }
+}
+
+/**
+ * Asserts the sheet is away and STAYS away.
+ *
+ * A single check right after `waitForIdle` cannot tell "gone" from "on its way in": the window is
+ * still being handed over while `waitForIdle` returns, which is why `waitUntilTheSheetIs` exists.
+ */
+private fun androidx.compose.ui.test.junit4.ComposeTestRule.assertTheSheetStaysAway(millis: Long = 1_500) {
+    val deadline = System.currentTimeMillis() + millis
+    while (System.currentTimeMillis() < deadline) {
+        if (onAllNodesWithTag("quick-add-field").fetchSemanticsNodes().isNotEmpty()) {
+            throw AssertionError("the sheet came back")
+        }
+        Thread.sleep(50)
+    }
+}
+
 private fun androidx.compose.ui.test.junit4.ComposeTestRule.waitUntilTheSheetIs(open: Boolean) {
     waitUntil(5_000) {
         onAllNodesWithTag("quick-add-field").fetchSemanticsNodes().isNotEmpty() == open

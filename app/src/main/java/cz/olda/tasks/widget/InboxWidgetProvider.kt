@@ -5,22 +5,42 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import androidx.compose.ui.graphics.toArgb
 import cz.olda.tasks.R
 import cz.olda.tasks.TasksApplication
 import cz.olda.tasks.data.ListRepository
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.ui.Destination
 import cz.olda.tasks.ui.theme.ThemeCatalog
+import cz.olda.tasks.ui.theme.parseHex
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** What one read of the Inbox gave: what to draw, and which list the `+` should pin. */
-data class InboxWidgetRead(val content: InboxWidgetContent, val inboxListId: Long)
+data class InboxWidgetRead(
+    /**
+     * Every open title in the Inbox, in the Inbox screen's own order - not the three that will be
+     * drawn. How many of them fit depends on how big an instance of the widget is, and two
+     * instances of the same widget can be two different sizes, so the cut is made per instance
+     * and not here. See [rowsThatFit].
+     */
+    val titles: List<String>,
+    val inboxListId: Long,
+    /**
+     * The Inbox list's own colour, as `#RRGGBB`, or null when there was no row to read it from.
+     *
+     * The dot is this and not the app's accent: every other surface draws an Inbox task in the
+     * Inbox's blue - the ring on a row, a block in the Day view, the glance - because they all
+     * read `listColorHex`. A coral dot on the home screen would be the one colour the Inbox is
+     * not, and a recolour that reached the app but not the widget is the stale anti-goal again.
+     */
+    val inboxColorHex: String? = null,
+)
 
 /**
  * One read, never a collection.
@@ -40,13 +60,50 @@ internal suspend fun inboxWidgetRead(
     tasks: TaskRepository,
     lists: ListRepository,
 ): InboxWidgetRead {
-    // Room answers 0 for a missing row, which is what a database mid-restore can look like. There
-    // is no list 0, so there is nothing to read and nothing to pin.
-    val inboxId = lists.inboxId()
-    if (inboxId <= 0L) return InboxWidgetRead(inboxWidgetContent(emptyList()), 0L)
-    val titles = tasks.observeInList(inboxId).first().map { it.task.title }
-    return InboxWidgetRead(inboxWidgetContent(titles), inboxId)
+    // The row itself rather than `inboxId()`, because the dot needs its colour as well as its id,
+    // and one read is better than two. A database mid-restore or mid-migration has no Inbox row at
+    // all: there is then nothing to read, nothing to pin and no colour to draw.
+    val inbox = lists.observeLists().first().firstOrNull { it.isInbox } ?: return emptyInboxRead()
+    val titles = tasks.observeInList(inbox.id).first().map { it.task.title }
+    return InboxWidgetRead(titles, inbox.id, inbox.colorHex)
 }
+
+/**
+ * The dot's colour: the Inbox's own, or the app's accent when there is no row to read.
+ *
+ * A hex the app cannot parse is treated the same way. It is not a case the app can produce -
+ * every colour it writes comes from `ListPalette` - but a row that came back from Google, or from
+ * a restored backup, is not the app's to vouch for, and a widget is not the place to find out.
+ */
+internal fun inboxDotColor(hex: String?, palette: WidgetPalette): Int =
+    hex?.let { parseHex(it)?.toArgb() } ?: palette.accent
+
+/** An Inbox nothing could be read from: no titles, and no list for the `+` to pin. */
+internal fun emptyInboxRead(): InboxWidgetRead = InboxWidgetRead(emptyList(), 0L)
+
+/**
+ * How tall one instance of the widget is, in dp, as the launcher last said.
+ *
+ * `OPTION_APPWIDGET_MIN_HEIGHT` is the height of the box in its shortest state - which is the one
+ * that has to fit. A launcher that has told us nothing yet reports 0; the widget's own declared
+ * minimum stands in, because being too careful costs a row and being too hopeful cuts one off.
+ */
+internal fun widgetHeightDp(options: Bundle?): Int =
+    options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0)
+        ?.takeIf { it > 0 }
+        ?: InboxWidgetMinHeightDp
+
+/** `inbox_widget_info.xml`'s own `minHeight`, which a resize can really shrink the widget to. */
+internal const val InboxWidgetMinHeightDp = 110
+
+/**
+ * [inboxWidgetRead], for a widget: a database that throws or hangs becomes an empty widget
+ * rather than a dead process. See [widgetRead] for why that distinction is the whole point.
+ */
+internal suspend fun inboxWidgetReadOrEmpty(
+    tasks: TaskRepository,
+    lists: ListRepository,
+): InboxWidgetRead = widgetRead { inboxWidgetRead(tasks, lists) } ?: emptyInboxRead()
 
 /** The body's tap: the app, on the Inbox tab. */
 internal fun inboxBodyIntent(context: Context): Intent = tabIntent(context, Destination.Inbox)
@@ -67,9 +124,10 @@ internal fun inboxWidgetViews(
     content: InboxWidgetContent,
     inboxListId: Long,
     palette: WidgetPalette,
+    dotColor: Int = palette.accent,
 ): RemoteViews = RemoteViews(context.packageName, R.layout.widget_inbox).apply {
     setInt(R.id.widget_inbox_ground, "setColorFilter", palette.ground)
-    setInt(R.id.widget_inbox_dot, "setColorFilter", palette.accent)
+    setInt(R.id.widget_inbox_dot, "setColorFilter", dotColor)
     setTextColor(R.id.widget_inbox_title, palette.ink)
     setTextColor(R.id.widget_inbox_count, palette.quietInk)
     setTextColor(R.id.widget_inbox_more, palette.quietInk)
@@ -132,24 +190,55 @@ class InboxWidgetProvider : AppWidgetProvider() {
     ) {
         val finish = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
+            // Nothing a refresh does may reach the top of this coroutine; see [widgetRead].
             try {
-                val container = (context.applicationContext as? TasksApplication)?.container
-                val read = withTimeoutOrNull(WidgetReadTimeoutMs) {
-                    container?.let {
-                        inboxWidgetRead(it.taskRepository, it.listRepository)
-                    }
-                } ?: InboxWidgetRead(inboxWidgetContent(emptyList()), 0L)
-                val palette = withTimeoutOrNull(WidgetReadTimeoutMs) { widgetPalette(context) }
+                // One deadline for the whole refresh, not one per query: two of eight seconds
+                // each is sixteen, and Android stops waiting long before that.
+                val both = widgetRead {
+                    val container = (context.applicationContext as? TasksApplication)?.container
+                    val read = container
+                        ?.let { inboxWidgetRead(it.taskRepository, it.listRepository) }
+                        ?: emptyInboxRead()
+                    read to widgetPalette(context)
+                }
+                val read = both?.first ?: emptyInboxRead()
+                val palette = both?.second
                     ?: widgetPaletteOf(ThemeCatalog.paper.half(systemDarkOf(context)))
+                val dot = inboxDotColor(read.inboxColorHex, palette)
+                val fontScale = context.resources.configuration.fontScale
                 appWidgetIds.forEach { id ->
+                    // Per instance: two of these can be two different sizes on one home screen,
+                    // and a row that does not fit is a row the launcher cuts off.
+                    val height = widgetHeightDp(appWidgetManager.getAppWidgetOptions(id))
+                    val content = inboxWidgetContent(
+                        read.titles,
+                        shown = rowsThatFit(height, fontScale, read.titles.size),
+                    )
                     appWidgetManager.updateAppWidget(
                         id,
-                        inboxWidgetViews(context, id, read.content, read.inboxListId, palette),
+                        inboxWidgetViews(context, id, content, read.inboxListId, palette, dot),
                     )
                 }
+            } catch (failed: Throwable) {
+                // A widget that cannot be drawn keeps whatever the launcher drew last.
             } finally {
                 finish.finish()
             }
         }
+    }
+
+    /**
+     * A resize is not an update: Android calls this instead, and without it the widget would keep
+     * the row count it was drawn with until something else changed. How many rows fit is exactly
+     * what a resize changes.
+     */
+    override fun onAppWidgetOptionsChanged(
+        context: Context,
+        appWidgetManager: AppWidgetManager,
+        appWidgetId: Int,
+        newOptions: Bundle?,
+    ) {
+        super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
+        onUpdate(context, appWidgetManager, intArrayOf(appWidgetId))
     }
 }
