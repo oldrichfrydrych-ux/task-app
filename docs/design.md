@@ -430,6 +430,50 @@ Every colour (lists, tags, priorities) starts as a preset and can be changed to 
 - **Defaults:** a new list takes the next preset in order; a new tag takes Slate.
 - **Storage:** colours are saved as hex values, so custom ones survive updates. None of them sync to Google Tasks.
 
+### Widgets and capture from anywhere
+
+Built 7 December 2026. Three doors into one sheet, so writing a task down never means finding the
+app first: a widget on the home screen, a tile in the quick-settings shade, and this app's name in
+every other app's share sheet.
+
+All three build the same intent, and `MainActivity` reads it the way it already reads a tapped
+reminder. **Nothing a door brings overwrites what is already typed** — the quick-add draft survives
+a dismissal on purpose, so an incoming title goes under the note when the field is not empty. The
+intent is marked once read, so Android's redelivery after a rotation or a process death does not
+put the sheet back up with yesterday's share.
+
+- **Quick-add widget, 4x1.** An ink pill asking *What needs doing?* and the coral `+`; both open
+  the empty sheet. It reads the theme and nothing else, so there is no count to go stale and
+  nothing it can fail to draw. One line of text, ellipsized: a 4x1 widget can be 40 dp tall and
+  every text size on the phone can be doubled, and the fainter second line the first sketch had
+  cannot survive both.
+- **Inbox widget, 2x2.** The Inbox's colour dot, its open count, the first three titles, and a
+  fourth line saying how many more are waiting. The body opens the app on the Inbox tab; a quiet
+  `+` — not coral, because one accent per home screen — opens the sheet with the Inbox pinned
+  explicitly, since a pin left in an abandoned draft would otherwise drop the task elsewhere. It
+  reads the same query as the Inbox screen, so its number is the number behind it. An Inbox with
+  nothing in it says so.
+- **Quick-settings tile.** *Add task*, one tap from the status bar over any app, which is the one
+  capture point a home-screen widget cannot reach. It needs an unlocked phone: capture from the
+  lock screen would mean the whole task list behind no lock at all.
+- **The share rule.** A share carries two things, and which wins matters. When Chrome or Gmail
+  share selected text, the subject is the page's title and the text is the sentence Olda picked —
+  so **the text becomes the task** and the subject goes to the note. A bare link with nothing else
+  becomes the title, because there is nothing better; a sentence ending in a link keeps the
+  sentence as the title and puts the link in the note. A share carrying nothing usable still opens
+  the sheet, empty, rather than a task named after nothing.
+- **Staying fresh without a timer.** Room's invalidation tracker pokes the placed widgets, the way
+  the app already tells Do-day. The write that matters most is the one no screen makes — a task
+  ticked in Gmail and pulled down by the sync worker — and the tracker sees that for the same
+  reason it sees a tap. A list renamed or recoloured pokes too, since the widget draws its name and
+  its dot. A sync-only write does not: `settings` is one table holding everything, so the theme
+  rows are compared rather than trusted. Only placed widgets are poked, so one Olda never puts on
+  the home screen costs nothing.
+- **The widgets cost the app's start-up nothing.** `TasksApplication.onCreate` runs on every
+  process start, a widget's broadcast included, so the sound player is no longer built there — it
+  would have spent eleven `SoundPool.load` calls before the widget's own work began. The app being
+  opened pre-warms it instead.
+
 ## Roadmap
 
 | Phase | Contents | Done when | Rough effort |

@@ -91,6 +91,13 @@ android {
         // editor behind a Settings screen that can finally be opened, the add-task sheet rebuilt
         // as a page rather than a strip, and the task page as four cards with the priority back as
         // a colour. 6 / "0.6" was the Day view finished. 1.0 is for when it has replaced TickTick.
+        // 21 / "0.18" is capture from anywhere: a 4x1 quick-add widget, a 2x2 Inbox widget, an
+        // *Add task* tile in the quick-settings shade, and this app's name in every other app's
+        // share sheet - four doors into the one sheet, none of which overwrites a draft already
+        // in it. The widgets take their colours from the chosen theme's half and follow Room's
+        // invalidation tracker instead of a timer, so a task ticked in Gmail reaches the home
+        // screen. Underneath it, the sound player is no longer built on every process start,
+        // which a widget's broadcast is.
         // 20 / "0.17.3" is the flick that did nothing: *Zítra* and *Přeplánovat* spring the row
         // back, which takes about 200 ms, and a second flick the same way inside that window was
         // swallowed whole - the latch that stops one flick firing eight times had not let go yet.
@@ -102,8 +109,8 @@ android {
         // review had deferred, plus the swipe mapping no longer recomposing the whole app on
         // every pick in Settings. 18 / "0.17.1" was never published: it carried exactly what
         // 0.17 carried, and existed only so one file could be told from the other.
-        versionCode = 20
-        versionName = "0.17.3"
+        versionCode = 21
+        versionName = "0.18"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

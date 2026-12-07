@@ -38,6 +38,12 @@ He saw all five drawn as the same Today screen on 30 November (mockups kept in
   take to add more later.
 - Per-screen themes, scheduled themes, or a theme that follows the time of day.
 - Theming the notification, the widget or anything outside the app's own windows.
+  **Reversed for the widgets on 6 December 2026** (see `2026-12-06-widgets-and-capture-design.md`):
+  Do-day switches its own widgets with the theme, so a permanently light Tasks widget sitting beside
+  them reads as a bug rather than as a decision. The widgets map this spec's colour roles to the
+  `Int` colours `RemoteViews` takes and hold no colour of their own, which is why it cost one small
+  file rather than the thirty-screen edit the anti-goals rule out. The notification stays ruled out:
+  Android tints a small icon itself and throws the colour away.
 
 **Anti-goals** (the work fails even if it technically works)
 
@@ -367,7 +373,8 @@ Small, and nearly all of it inside `ui/theme/`:
    paints the status and navigation icons from its own light/dark setting. Under Carbon in light
    mode that puts dark icons on near-black paper and the clock disappears. It takes a
    `SystemBarStyle` derived from the palette's paper instead. This is the app's own window, not the
-   notification or the widget the non-goals rule out.
+   notification the non-goals rule out. (The widget was ruled out here too, and un-ruled on
+   6 December; the widgets now take their colours from this spec's roles.)
 6. **Settings**: the Appearance section, the editor screen, the picker's new preset source, and the
    strings for six theme names and seven role names.
 
