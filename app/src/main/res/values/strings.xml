@@ -12,6 +12,8 @@
     <string name="quick_add_hint">What needs doing?</string>
     <!-- The quick-settings tile, as the panel's own list of tiles shows it. -->
     <string name="tile_add_task">Add task</string>
+    <!-- The 4x1 widget, as the launcher's widget picker describes it. -->
+    <string name="widget_quick_add_description">Write a task down</string>
     <string name="chip_priority_value">Priority: %1$s</string>
     <string name="quick_add_choose_list">Choose a list</string>
     <string name="quick_add_choose_priority">Choose a priority</string>

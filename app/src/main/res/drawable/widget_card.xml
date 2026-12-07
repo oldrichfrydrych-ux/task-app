@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The widget's own paper. White on purpose: the provider tints it with the chosen theme's half,
+  and a shape that already had a colour would fight the tint.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="22dp" />
+    <solid android:color="#FFFFFFFF" />
+</shape>

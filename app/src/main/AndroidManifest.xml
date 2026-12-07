@@ -122,6 +122,23 @@
         </receiver>
 
         <!--
+          The home screen's quick-add pill. Exported because the launcher and the system send it
+          APPWIDGET_UPDATE; it reads the theme and nothing else.
+        -->
+        <receiver
+            android:name=".widget.QuickAddWidgetProvider"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/quick_add_widget_info" />
+        </receiver>
+
+        <!--
           One tap from the status bar, over any app. Exported because only the system binds a
           tile, and the permission is what makes sure only the system can.
         -->
