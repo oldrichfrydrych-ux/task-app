@@ -139,6 +139,23 @@
         </receiver>
 
         <!--
+          What is waiting in the Inbox. This one reads the database, so its update runs off the
+          main thread with a deadline; see InboxWidgetProvider.
+        -->
+        <receiver
+            android:name=".widget.InboxWidgetProvider"
+            android:exported="true"
+            android:label="@string/inbox">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/inbox_widget_info" />
+        </receiver>
+
+        <!--
           One tap from the status bar, over any app. Exported because only the system binds a
           tile, and the permission is what makes sure only the system can.
         -->

@@ -14,6 +14,10 @@
     <string name="tile_add_task">Add task</string>
     <!-- The 4x1 widget, as the launcher's widget picker describes it. -->
     <string name="widget_quick_add_description">Write a task down</string>
+    <!-- The 2x2 Inbox widget, as the launcher's widget picker describes it. -->
+    <string name="widget_inbox_description">What is waiting in the Inbox</string>
+    <!-- The fourth line of the Inbox widget, when more are waiting than its three rows can show. -->
+    <string name="widget_inbox_more">+%1$d more</string>
     <string name="chip_priority_value">Priority: %1$s</string>
     <string name="quick_add_choose_list">Choose a list</string>
     <string name="quick_add_choose_priority">Choose a priority</string>

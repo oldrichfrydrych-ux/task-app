@@ -35,6 +35,7 @@ class WidgetPaletteTest {
         val widget = widgetPaletteOf(paper)
 
         assertEquals("ground is the paper", paper.paper.toArgb(), widget.ground)
+        assertEquals("the ink is the ink", paper.ink.toArgb(), widget.ink)
         assertEquals("the pill is the ink", paper.ink.toArgb(), widget.pill)
         assertEquals("the words in the pill are the paper", paper.paper.toArgb(), widget.onPill)
         assertEquals("the circle is the accent", paper.accent.toArgb(), widget.accent)
@@ -64,6 +65,12 @@ class WidgetPaletteTest {
             assertTrue(
                 "$name quietInk on ground",
                 contrastRatio(Color(widget.quietInk), Color(widget.ground)) >= 4.5f,
+            )
+            // The Inbox widget's titles sit straight on the ground, which is a different pair
+            // from the pill's words above.
+            assertTrue(
+                "$name ink on ground",
+                contrastRatio(Color(widget.ink), Color(widget.ground)) >= 4.5f,
             )
             // A large glyph, so 3:1 is its bar - the same rule the bottom bar's + goes by.
             assertTrue(

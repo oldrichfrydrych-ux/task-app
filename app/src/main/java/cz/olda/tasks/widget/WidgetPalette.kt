@@ -18,6 +18,14 @@ import cz.olda.tasks.ui.theme.AppPalette
 data class WidgetPalette(
     /** Behind everything, as `paper` is in the app. */
     val ground: Int,
+    /**
+     * Words and titles drawn straight on the ground, as `ink` is in the app.
+     *
+     * The same value as [pill] today, and not the same thing: one is what the Inbox widget's
+     * titles are written in, the other is a shape's fill. A pill in some later shade would move
+     * one and leave the other where the app has it.
+     */
+    val ink: Int,
     /** The quick-add pill: the app's `ink`. */
     val pill: Int,
     /** The words inside the pill, which is the ground again - the pill is an inversion. */
@@ -37,6 +45,7 @@ data class WidgetPalette(
 /** The one mapping from the app's roles to the widgets' parts. */
 fun widgetPaletteOf(palette: AppPalette): WidgetPalette = WidgetPalette(
     ground = palette.paper.toArgb(),
+    ink = palette.ink.toArgb(),
     pill = palette.ink.toArgb(),
     onPill = palette.paper.toArgb(),
     accent = palette.accent.toArgb(),
