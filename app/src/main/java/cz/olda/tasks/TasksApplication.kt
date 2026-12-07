@@ -2,6 +2,7 @@ package cz.olda.tasks
 
 import android.app.Application
 import cz.olda.tasks.platform.Notifications
+import cz.olda.tasks.widget.refreshWidgets
 
 class TasksApplication : Application() {
     val container: AppContainer by lazy { AppContainer(this) }
@@ -17,6 +18,11 @@ class TasksApplication : Application() {
         // From here every write to tasks, lists or goals tells Do-day, whoever made it: a screen,
         // a reminder's Done button, or a sync run pulling a tick down from Gmail.
         container.inboxNotifier.start()
+        // And from here the home screen does too, for the same reason and by the same mechanism.
+        container.widgetNotifier.start()
+        // A restore swaps the database file before Room ever opens it, so no tracker sees it
+        // happen - and everything a widget shows may have just changed. One poke covers it.
+        if (container.restoreOnStart == AppContainer.RestoreOnStart.Done) refreshWidgets(this)
         // Touching it builds the player, which loads eleven samples: done now, off the first
         // frame's critical path, so the first tick of the day is not the one that waits.
         container.soundCue

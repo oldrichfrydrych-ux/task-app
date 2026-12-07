@@ -36,6 +36,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import cz.olda.tasks.widget.WidgetNotifier
+import cz.olda.tasks.widget.refreshWidgets
 import java.time.Clock
 
 /** Hand-wired dependencies, one instance for the life of the process. */
@@ -108,6 +110,11 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
      * change made with no screen open — a sync run in a worker, say — still has to reach it.
      */
     val inboxNotifier: InboxNotifier by lazy { InboxNotifier(appContext, database) }
+
+    /** From here the home screen follows the database; see [WidgetNotifier]. */
+    val widgetNotifier: WidgetNotifier by lazy {
+        WidgetNotifier(database) { refreshWidgets(appContext) }
+    }
 
     /**
      * How much the app says out loud, as a value the player can read at the moment it plays.
