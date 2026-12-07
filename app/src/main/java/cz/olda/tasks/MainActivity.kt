@@ -19,6 +19,17 @@ import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.platform.Notifications
 import cz.olda.tasks.platform.SyncScheduling
 import cz.olda.tasks.ui.AppShell
+import cz.olda.tasks.ui.Destination
+import cz.olda.tasks.ui.QuickAddRequest
+import cz.olda.tasks.widget.DOOR_EXTRAS
+import cz.olda.tasks.widget.EXTRA_DOOR_USED
+import cz.olda.tasks.widget.doorUsed
+import cz.olda.tasks.widget.captureNote
+import cz.olda.tasks.widget.captureTitle
+import cz.olda.tasks.widget.opensQuickAdd
+import cz.olda.tasks.widget.opensTab
+import cz.olda.tasks.widget.pinnedList
+import cz.olda.tasks.widget.sharedCapture
 import cz.olda.tasks.ui.theme.AppTheme
 import cz.olda.tasks.ui.theme.themeFrom
 import cz.olda.tasks.ui.theme.PriorityColors
@@ -37,6 +48,15 @@ class MainActivity : ComponentActivity() {
      * building a second copy of the app, and this is how that reaches the composition.
      */
     private val openTask = mutableStateOf<Long?>(null)
+
+    /**
+     * What a door asked the quick-add sheet to open with, until the shell has seeded it: a widget's
+     * tap, the tile's, or a share from another app. Null means no door is waiting.
+     */
+    private val quickAdd = mutableStateOf<QuickAddRequest?>(null)
+
+    /** The tab a widget's body asked for, or null. */
+    private val openTab = mutableStateOf<Destination?>(null)
 
     private val settings: SettingsRepository
         get() = (application as TasksApplication).container.settingsRepository
@@ -63,6 +83,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         openTask.value = taskIdOf(intent)
+        readDoors(intent)
         askAboutNotificationsOnce()
         // Opening the app syncs, and makes sure the hourly run is booked. Both are unique work, so
         // opening the app twice does not stack two runs or reset the schedule.
@@ -95,6 +116,9 @@ class MainActivity : ComponentActivity() {
                 AppShell(
                     openTaskId = openTask.value,
                     onTaskOpened = { openTask.value = null },
+                    quickAdd = quickAdd.value,
+                    onQuickAddConsumed = { quickAdd.value = null },
+                    openTab = openTab.value,
                 )
             }
         }
@@ -104,6 +128,45 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         openTask.value = taskIdOf(intent)
+        readDoors(intent)
+    }
+
+    /**
+     * Reads a door off the intent and then takes it off the intent.
+     *
+     * The consuming matters as much as the reading. Android hands the launching intent back after
+     * process death and after a configuration change, so an extra left in place would reopen the
+     * sheet - with the same seeded title - every time Olda rotated the phone or came back to a
+     * killed app. [setIntent] with a stripped copy is the only way to say "this has been dealt
+     * with"; the original is what [getIntent] would keep handing out.
+     */
+    private fun readDoors(intent: Intent?) {
+        if (intent == null || intent.doorUsed()) return
+        val shared = intent.action == Intent.ACTION_SEND
+        val request = when {
+            shared -> sharedCapture(
+                intent.getStringExtra(Intent.EXTRA_SUBJECT),
+                intent.getStringExtra(Intent.EXTRA_TEXT),
+            ).let { QuickAddRequest(title = it.title, note = it.note, pinList = null) }
+            intent.opensQuickAdd() -> QuickAddRequest(
+                title = intent.captureTitle(),
+                note = intent.captureNote(),
+                pinList = intent.pinnedList(),
+            )
+            else -> null
+        }
+        val tab = intent.opensTab()
+        quickAdd.value = request
+        openTab.value = tab
+        if (request == null && tab == null) return
+        setIntent(
+            Intent(intent).apply {
+                DOOR_EXTRAS.forEach { removeExtra(it) }
+                removeExtra(Intent.EXTRA_SUBJECT)
+                removeExtra(Intent.EXTRA_TEXT)
+                putExtra(EXTRA_DOOR_USED, true)
+            },
+        )
     }
 
     /**

@@ -90,8 +90,10 @@ import cz.olda.tasks.ui.components.CompletionTracker
 import cz.olda.tasks.ui.components.LocalCompletionTracker
 import cz.olda.tasks.ui.components.LocalSwipeMapping
 import cz.olda.tasks.ui.components.swipeMappingFrom
+import androidx.lifecycle.viewmodel.compose.viewModel
 import cz.olda.tasks.ui.quickadd.KeyboardReserve
 import cz.olda.tasks.ui.quickadd.QuickAddSheet
+import cz.olda.tasks.ui.quickadd.QuickAddViewModel
 import cz.olda.tasks.TasksApplication
 import cz.olda.tasks.ui.sound.LocalSoundCue
 import cz.olda.tasks.ui.sound.NoSounds
@@ -108,12 +110,32 @@ val LocalSnackbarHostState: ProvidableCompositionLocal<SnackbarHostState> =
 private val TouchTarget = 48.dp
 
 /**
+ * What a door wants the quick-add sheet to open with.
+ *
+ * All three nulls is still a request - the sheet opens empty, which is what the widget's pill and
+ * the tile ask for. "No door" is a null [QuickAddRequest], not a request full of nulls.
+ */
+data class QuickAddRequest(
+    val title: String? = null,
+    val note: String? = null,
+    val pinList: Long? = null,
+)
+
+/** [addition] on its own line under whatever the note already says. */
+private fun under(note: String, addition: String): String =
+    if (note.isBlank()) addition else "$note\n$addition"
+
+/**
  * The frame every screen sits in: the floating bottom bar with the four destinations
  * and the coral add button that opens quick-add, around the navigation graph.
  *
  * [openTaskId] is a task a tapped reminder asked for. It arrives from the activity rather than
  * from the graph because a notification can reach the app when it is not running at all, and it is
  * handed back with [onTaskOpened] once the graph has gone there, so a rotation does not reopen it.
+ *
+ * [quickAdd] and [openTab] arrive the same way, from a widget, the tile or a share.
+ * [quickAddViewModel] is a parameter rather than the sheet's own default because the shell has to
+ * seed the very instance the sheet will read, and the sheet is not composed until the sheet opens.
  */
 @Composable
 fun AppShell(
@@ -122,6 +144,10 @@ fun AppShell(
     flights: FlightController = remember { FlightController() },
     openTaskId: Long? = null,
     onTaskOpened: () -> Unit = {},
+    quickAdd: QuickAddRequest? = null,
+    onQuickAddConsumed: () -> Unit = {},
+    openTab: Destination? = null,
+    quickAddViewModel: QuickAddViewModel = viewModel(factory = AppViewModelProvider.Factory),
 ) {
     LaunchedEffect(openTaskId) {
         if (openTaskId != null) {
@@ -132,6 +158,34 @@ fun AppShell(
     // Saved by name, so the tab survives process death and not just rotation.
     var selectedName by rememberSaveable { mutableStateOf(Destination.Today.name) }
     var quickAddOpen by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(quickAdd) {
+        val request = quickAdd ?: return@LaunchedEffect
+        val title = request.title?.trim().orEmpty()
+        // The draft outlives a dismissal on purpose, so a door must not be what destroys it. When
+        // something is already typed, the incoming line goes under the note, where he can see it
+        // and move it himself - losing a line he wrote would be the worse failure by far.
+        if (title.isNotEmpty()) {
+            if (quickAddViewModel.draftInput.isBlank()) {
+                quickAddViewModel.setInput(title)
+            } else {
+                quickAddViewModel.setNote(under(quickAddViewModel.draftNote, title))
+            }
+        }
+        val note = request.note?.trim().orEmpty()
+        if (note.isNotEmpty()) quickAddViewModel.setNote(under(quickAddViewModel.draftNote, note))
+        request.pinList?.let { quickAddViewModel.setList(it) }
+        flights.cancel()
+        quickAddOpen = true
+        onQuickAddConsumed()
+    }
+    LaunchedEffect(openTab) {
+        if (openTab == null) return@LaunchedEffect
+        navController.navigate(openTab.route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
     // Lives out here rather than in the sheet, which is thrown away every time it closes. The
     // keyboard's height is what the sheet has to reserve before the keyboard is there, so the
     // figure has to outlive the sheet that measured it.
@@ -238,6 +292,7 @@ fun AppShell(
 
             if (quickAddOpen) {
                 QuickAddSheet(
+                    viewModel = quickAddViewModel,
                     onDismiss = { quickAddOpen = false },
                     onSaved = { saved -> flights.startFor(saved, LocalDate.now()) },
                     keyboard = keyboardReserve,
