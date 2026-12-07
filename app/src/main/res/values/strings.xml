@@ -10,6 +10,8 @@
     <!-- Quick add -->
     <string name="add_task">Add task</string>
     <string name="quick_add_hint">What needs doing?</string>
+    <!-- The quick-settings tile, as the panel's own list of tiles shows it. -->
+    <string name="tile_add_task">Add task</string>
     <string name="chip_priority_value">Priority: %1$s</string>
     <string name="quick_add_choose_list">Choose a list</string>
     <string name="quick_add_choose_priority">Choose a priority</string>
