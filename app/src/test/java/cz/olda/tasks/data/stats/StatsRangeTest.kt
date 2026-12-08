@@ -93,6 +93,19 @@ class StatsRangeTest {
         assertEquals(1, window.dayCount)
     }
 
+    /**
+     * A broken stamp must not become an endless window. `completedAt` is whatever Google's
+     * `completed` parsed to, or whatever a restored backup carries; one row near epoch 0 would make
+     * All twenty thousand days wide, and every day of it is an array entry and a drawn column.
+     */
+    @Test
+    fun allIgnoresACompletionStampedBeyondTheHistoryLimit() {
+        val window = windowFor(StatsPeriod.All, clock, earliestMillis = 0L)
+
+        assertEquals(MAX_HISTORY_DAYS, window.dayCount)
+        assertEquals(today.minusDays(MAX_HISTORY_DAYS - 1L).toEpochDay(), window.fromDay)
+    }
+
     @Test
     fun thePeriodsCarryTheirOwnLengths() {
         assertEquals(7, StatsPeriod.Week.days)

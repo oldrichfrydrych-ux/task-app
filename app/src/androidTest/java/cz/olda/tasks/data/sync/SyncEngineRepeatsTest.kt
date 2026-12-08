@@ -11,6 +11,7 @@ import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TagRepository
 import cz.olda.tasks.data.TaskRepository
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlinx.coroutines.flow.first
@@ -168,6 +169,35 @@ class SyncEngineRepeatsTest {
         engine.runOnce()
 
         assertEquals("the replay must create nothing", 1, openTitled("Běh").size)
+    }
+
+    /**
+     * The repeating branch of the completion stamp, which nothing else covers. This is the one path
+     * where the finished occurrence's stamp and a freshly inserted row meet: `completeAndCreateNext`
+     * must give the occurrence Google's time, and the new one — which is open — must carry none.
+     *
+     * The two candidate values are far apart on purpose: Google says Monday evening, the clock here
+     * says Wednesday morning, so a path that reached for `now` instead would read differently.
+     */
+    @Test
+    fun aRepeatTickedInGmailStampsTheFinishedOccurrenceAndNotTheNewOne() = runBlocking {
+        val id = seedSynced("Běh", due = mon, repeat = "FREQ=DAILY")
+        val ticked = Instant.parse("2026-11-30T21:05:00Z").toEpochMilli()
+
+        replaceRemote(inboxGoogleId, "g-Běh") {
+            it.copy(status = STATUS_DONE, completed = "2026-11-30T21:05:00.000Z")
+        }
+        engine.runOnce()
+
+        val finished = db.taskDao().getTask(id)!!
+        assertTrue("the occurrence Gmail ticked is the done one", finished.done)
+        assertEquals(
+            "the evening it was ticked in Gmail, not the morning the phone found out",
+            ticked,
+            finished.completedAt,
+        )
+        val next = openTitled("Běh").single().id
+        assertNull("the new occurrence is open, so it carries no stamp", db.taskDao().getTask(next)!!.completedAt)
     }
 
     @Test

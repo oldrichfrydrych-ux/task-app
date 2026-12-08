@@ -13,6 +13,16 @@ enum class StatsPeriod(val days: Int?) {
 }
 
 /**
+ * The furthest back [StatsPeriod.All] will look: ten years.
+ *
+ * Not a limit on Olda's history — the app is days old — but on a broken stamp. `completedAt` is
+ * whatever Google's `completed` parsed to, or whatever a restored backup carries, and one row near
+ * epoch 0 would make All twenty thousand days wide: an array entry in the pure layer and a drawn
+ * column on the screen for every one of them.
+ */
+const val MAX_HISTORY_DAYS = 3650
+
+/**
  * A period as both the days a chart draws and the millis the database compares against.
  *
  * [fromMillis] and [toMillis] are **inclusive on both ends**, because the query that uses them is
@@ -37,6 +47,7 @@ data class StatsWindow(
  * [earliestMillis] is the oldest completion in the database and is used only by
  * [StatsPeriod.All]; a null one (nothing completed yet) and one in the future (a clock askew, or a
  * completion time Google sent) both come out as today alone, never as a window that runs backwards.
+ * One further back than [MAX_HISTORY_DAYS] is a broken stamp rather than history, and is clamped.
  *
  * The zone is read from [clock] once, so a flight mid-call cannot land the two ends in different
  * places.
@@ -45,7 +56,9 @@ fun windowFor(period: StatsPeriod, clock: Clock, earliestMillis: Long?): StatsWi
     val zone = clock.zone
     val today = LocalDate.ofInstant(clock.instant(), zone)
     val from = when (val days = period.days) {
-        null -> earliestMillis?.let { localDateOf(it, zone) }?.coerceAtMost(today) ?: today
+        null -> earliestMillis?.let { localDateOf(it, zone) }
+            ?.coerceIn(today.minusDays(MAX_HISTORY_DAYS - 1L), today)
+            ?: today
         else -> today.minusDays(days - 1L)
     }
     return StatsWindow(

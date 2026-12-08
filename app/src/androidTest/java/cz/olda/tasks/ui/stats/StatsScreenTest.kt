@@ -10,6 +10,7 @@ import cz.olda.tasks.data.stats.ListShare
 import cz.olda.tasks.data.stats.StatsPeriod
 import cz.olda.tasks.data.stats.StatsSummary
 import cz.olda.tasks.ui.theme.AppTheme
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -31,6 +32,7 @@ class StatsScreenTest {
         period = StatsPeriod.Week,
         doneTotal = 41,
         perDay = listOf(1, 3, 6, 2, 5, 8, 3),
+        fromDay = LocalDate.of(2026, 12, 2).toEpochDay(),
         averagePerDay = 5.9,
         streakDays = 9,
         onTime = 32,

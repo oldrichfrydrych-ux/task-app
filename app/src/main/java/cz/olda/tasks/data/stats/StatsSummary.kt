@@ -29,6 +29,14 @@ data class StatsSummary(
     val doneTotal: Int,
     /** One entry per day of the window, zeroes included, so a chart can draw its gaps. */
     val perDay: List<Int>,
+    /**
+     * The epoch day [perDay]'s first entry stands for, so the chart can name its own columns.
+     *
+     * The window is built once per subscription and the summary is what the screen is handed, so
+     * without it the UI would have to read a clock of its own to work out which column is which day
+     * — a second reading of "now" on a screen whose whole point is that its numbers agree.
+     */
+    val fromDay: Long,
     val averagePerDay: Double,
     val streakDays: Int,
     val onTime: Int,
@@ -93,6 +101,7 @@ fun summarise(
         period = window.period,
         doneTotal = completions.size,
         perDay = completionsPerDay(completions.map { it.completedAt }, window, clock),
+        fromDay = window.fromDay,
         averagePerDay = completions.size.toDouble() / window.dayCount,
         streakDays = streakEndingToday(completions.map { it.completedAt }, clock),
         onTime = withADay - lateDays.size,

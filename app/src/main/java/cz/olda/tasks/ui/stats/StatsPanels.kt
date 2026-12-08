@@ -18,12 +18,15 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
 import cz.olda.tasks.data.stats.StatsSummary
 import cz.olda.tasks.ui.components.SplitBar
 import cz.olda.tasks.ui.components.SplitBarHeight
 import cz.olda.tasks.ui.components.formatLength
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
@@ -45,6 +48,23 @@ private val MinimumColumn = 3.dp
 
 /** A day with nothing on it: a baseline tick, so the gap keeps its place without pretending. */
 private val EmptyColumn = 1.dp
+
+/** Between two columns, and between two day labels, so a label sits under its own column. */
+private val ColumnGap = 4.dp
+
+/** The only period short enough to name every day of: seven. */
+private const val LabelledDays = 7
+
+/**
+ * Past this many days the chart is not drawn at all.
+ *
+ * The gaps between columns are a fixed 4 dp whatever the count, so they eat the width as the count
+ * grows: at two hundred days a weighted column measures zero pixels and the chart is a blank strip
+ * — the empty shape the spec's non-goals forbid, and the All period reaches it by ordinary daily
+ * use. Week and Month are inside the limit and always draw; All draws until a day per column stops
+ * being a shape anyone can read, and after that the number and the average carry the panel alone.
+ */
+private const val MaxDayColumns = 62
 
 @Composable
 private fun PanelLabel(text: String) {
@@ -76,7 +96,7 @@ fun DonePanel(summary: StatsSummary, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.testTag("stats-done"),
         )
-        DayColumns(summary.perDay)
+        DayColumns(summary.perDay, summary.fromDay)
         Quiet(
             text = stringResource(R.string.stats_done_average, formatAverage(summary.averagePerDay)),
             modifier = Modifier.testTag("stats-done-average"),
@@ -87,6 +107,14 @@ fun DonePanel(summary: StatsSummary, modifier: Modifier = Modifier) {
                 modifier = Modifier.testTag("stats-streak"),
             )
         }
+        // Last, like the on-time panel's "of N completions that had a day": the qualifier reads
+        // after the numbers it qualifies. The spec makes this a goal — Today's bar counts the tasks
+        // that fell on today, this screen counts the completions that happened, and the two numbers
+        // disagreeing without a word of explanation is how the screen would lose its trust.
+        Quiet(
+            text = stringResource(R.string.stats_done_counted),
+            modifier = Modifier.testTag("stats-done-counted"),
+        )
     }
 }
 
@@ -98,29 +126,64 @@ fun DonePanel(summary: StatsSummary, modifier: Modifier = Modifier) {
  * those as a hairline and the chart would read as a spike beside nothing at all.
  */
 @Composable
-private fun DayColumns(perDay: List<Int>) {
+private fun DayColumns(perDay: List<Int>, fromDay: Long) {
+    if (perDay.size > MaxDayColumns) return
     val busiest = (perDay.maxOrNull() ?: 0).coerceAtLeast(1)
-    Row(
-        modifier = Modifier.fillMaxWidth().height(ChartHeight),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalAlignment = Alignment.Bottom,
-    ) {
-        perDay.forEachIndexed { index, count ->
-            val height = if (count == 0) {
-                EmptyColumn
-            } else {
-                (ChartHeight * count / busiest).coerceAtLeast(MinimumColumn)
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().height(ChartHeight),
+            horizontalArrangement = Arrangement.spacedBy(ColumnGap),
+            verticalAlignment = Alignment.Bottom,
+        ) {
+            perDay.forEachIndexed { index, count ->
+                val height = if (count == 0) {
+                    EmptyColumn
+                } else {
+                    (ChartHeight * count / busiest).coerceAtLeast(MinimumColumn)
+                }
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(height)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(
+                            if (count == 0) MaterialTheme.colorScheme.outlineVariant
+                            else MaterialTheme.colorScheme.primary,
+                        )
+                        .testTag("stats-column-$index"),
+                )
             }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(height)
-                    .clip(RoundedCornerShape(2.dp))
-                    .background(
-                        if (count == 0) MaterialTheme.colorScheme.outlineVariant
-                        else MaterialTheme.colorScheme.primary,
-                    )
-                    .testTag("stats-column-$index"),
+        }
+        if (perDay.size == LabelledDays) DayLabels(perDay.size, fromDay)
+    }
+}
+
+/**
+ * The weekday under each column.
+ *
+ * The spec's sketch has them, and "no axes, no gridlines" is not about labels: the panel is meant
+ * to answer *where is it sticking*, and that answer is a day's name rather than a position counted
+ * back from the right edge. Only the seven-day period gets them — thirty names do not fit across a
+ * phone, and the All period has no fixed length to label at all.
+ *
+ * The names come from the phone's own locale, like every other date in this app, while the copy
+ * around them stays English.
+ */
+@Composable
+private fun DayLabels(count: Int, fromDay: Long) {
+    val formatter = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(ColumnGap),
+    ) {
+        repeat(count) { index ->
+            Text(
+                text = LocalDate.ofEpochDay(fromDay + index).format(formatter),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                modifier = Modifier.weight(1f).testTag("stats-day-label-$index"),
             )
         }
     }

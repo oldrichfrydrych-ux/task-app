@@ -13,6 +13,9 @@ import cz.olda.tasks.data.stats.ListShare
 import cz.olda.tasks.data.stats.StatsPeriod
 import cz.olda.tasks.data.stats.StatsSummary
 import cz.olda.tasks.ui.theme.AppTheme
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -28,9 +31,13 @@ class StatsPanelsTest {
     @get:Rule
     val rule = createComposeRule()
 
+    /** A Wednesday, so a seven-day window runs Wed to Tue and a reversed chart cannot pass. */
+    private val wednesday = LocalDate.of(2026, 12, 2).toEpochDay()
+
     private fun summary(
         doneTotal: Int = 10,
         perDay: List<Int> = listOf(1, 2, 1, 0, 2, 3, 1),
+        fromDay: Long = wednesday,
         averagePerDay: Double = 1.43,
         streakDays: Int = 3,
         onTime: Int = 7,
@@ -47,6 +54,7 @@ class StatsPanelsTest {
         period = StatsPeriod.Week,
         doneTotal = doneTotal,
         perDay = perDay,
+        fromDay = fromDay,
         averagePerDay = averagePerDay,
         streakDays = streakDays,
         onTime = onTime,
@@ -119,6 +127,67 @@ class StatsPanelsTest {
             rule.onNodeWithTag("stats-column-0").getUnclippedBoundsInRoot().height <
                 rule.onNodeWithTag("stats-column-6").getUnclippedBoundsInRoot().height,
         )
+    }
+
+    /**
+     * The spec's own goal: Today's bar counts tasks that *fell on* today, this screen counts
+     * completions that *happened*. Olda ticks something that was due last week and the two numbers
+     * disagree on purpose — so the panel has to say which of the two it is.
+     */
+    @Test
+    fun theDonePanelSaysItCountsByTheDayTicked() {
+        rule.setContent { AppTheme { DonePanel(summary()) } }
+
+        rule.onNodeWithTag("stats-done-counted").assertTextContains("ticked", substring = true)
+    }
+
+    /**
+     * The All period grows a day a day and the 4 dp gaps do not shrink with it, so past about two
+     * months of history every weighted column is thinner than a hairline and the chart is a blank
+     * strip — the empty shape the spec's non-goals forbid, arriving by ordinary use. The number and
+     * the average still say something, so they stay and the chart goes.
+     */
+    @Test
+    fun theDonePanelDrawsNoColumnsForAPeriodTooLongToDraw() {
+        rule.setContent { AppTheme { DonePanel(summary(perDay = List(200) { 1 })) } }
+
+        rule.onNodeWithTag("stats-column-0").assertDoesNotExist()
+        rule.onNodeWithTag("stats-done").assertExists()
+        rule.onNodeWithTag("stats-done-average").assertExists()
+    }
+
+    /** The 30-day period is the longest one with a fixed length, and it must always draw. */
+    @Test
+    fun theDonePanelDrawsEveryDayOfAThirtyDayPeriod() {
+        rule.setContent { AppTheme { DonePanel(summary(perDay = List(30) { 1 })) } }
+
+        rule.onNodeWithTag("stats-column-29").assertExists()
+    }
+
+    /**
+     * The spec's sketch draws "Mo Tu We Th Fr Sa Su" under the columns, and "no axes, no gridlines"
+     * is not about labels: the panel's job is "where is it sticking?", which wants a day's name and
+     * not a position counted back from the right edge.
+     *
+     * The window here starts on a Wednesday, so a chart drawn backwards or off by one fails.
+     */
+    @Test
+    fun theWeekChartNamesItsDays() {
+        rule.setContent { AppTheme { DonePanel(summary(perDay = List(7) { 1 })) } }
+
+        val short = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
+        rule.onNodeWithTag("stats-day-label-0")
+            .assertTextContains(LocalDate.of(2026, 12, 2).format(short))
+        rule.onNodeWithTag("stats-day-label-6")
+            .assertTextContains(LocalDate.of(2026, 12, 8).format(short))
+    }
+
+    /** Thirty labels do not fit across a phone, so the longer periods go without. */
+    @Test
+    fun theMonthChartNamesNoDays() {
+        rule.setContent { AppTheme { DonePanel(summary(perDay = List(30) { 1 })) } }
+
+        rule.onNodeWithTag("stats-day-label-0").assertDoesNotExist()
     }
 
     // --- On time ---
