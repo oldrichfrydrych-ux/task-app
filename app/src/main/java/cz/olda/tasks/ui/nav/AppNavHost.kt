@@ -28,6 +28,7 @@ import cz.olda.tasks.ui.search.SearchScreen
 import cz.olda.tasks.ui.settings.SettingsScreen
 import cz.olda.tasks.ui.settings.ThemeEditorScreen
 import cz.olda.tasks.ui.task.TaskDetailScreen
+import cz.olda.tasks.ui.stats.StatsScreen
 import cz.olda.tasks.ui.today.TodayScreen
 import cz.olda.tasks.ui.upcoming.UpcomingScreen
 
@@ -37,6 +38,7 @@ object Routes {
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val THEME_EDITOR = "theme-editor"
+    const val STATS = "stats"
 
     fun list(id: Long) = "list/$id"
     fun task(id: Long) = "task/$id"
@@ -159,12 +161,20 @@ fun AppNavHost(
         composable(Routes.SETTINGS) {
             SettingsScreen(
                 viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                onOpenStats = { navController.navigate(Routes.STATS) },
                 onEditCustomTheme = { navController.navigate(Routes.THEME_EDITOR) },
                 onBack = { navController.popBackStack() },
             )
         }
         composable(Routes.THEME_EDITOR) {
             ThemeEditorScreen(
+                viewModel = viewModel(factory = AppViewModelProvider.Factory),
+                onBack = { navController.popBackStack() },
+            )
+        }
+        // Behind Settings, as Olda asked on 8 December: somewhere to go once in a while, not a tab.
+        composable(Routes.STATS) {
+            StatsScreen(
                 viewModel = viewModel(factory = AppViewModelProvider.Factory),
                 onBack = { navController.popBackStack() },
             )

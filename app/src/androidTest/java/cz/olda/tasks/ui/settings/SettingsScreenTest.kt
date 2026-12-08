@@ -397,4 +397,28 @@ class SettingsScreenTest {
         compose.onNodeWithTag("gesture-row-Left").performScrollTo()
             .assertTextContains("Done", substring = true, ignoreCase = true)
     }
+
+    /**
+     * The way into Statistics. A labelled row, because a screen nobody can find is a screen that
+     * does not exist — which is what happened to Settings itself for a month.
+     */
+    @Test
+    fun aLabelledRowOpensStatistics() {
+        var opened = 0
+        compose.setContent {
+            AppTheme {
+                SettingsContent(
+                    state = SettingsState(),
+                    onOpenSystemSettings = {},
+                    onOpenStats = { opened++ },
+                )
+            }
+        }
+
+        compose.onNodeWithTag("open-stats").performScrollTo()
+            .assertTextContains("Statistics", substring = true)
+        compose.onNodeWithTag("open-stats").performClick()
+
+        assertEquals(1, opened)
+    }
 }

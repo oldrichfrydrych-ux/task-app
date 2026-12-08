@@ -21,6 +21,8 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -46,7 +48,9 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.text.font.FontWeight
 import cz.olda.tasks.R
+import cz.olda.tasks.ui.AppIcons
 import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.data.backup.BackupCheck
 import cz.olda.tasks.platform.BackupOutcome
@@ -70,6 +74,12 @@ import cz.olda.tasks.ui.theme.priorityShade
 @Composable
 fun SettingsScreen(
     viewModel: SettingsViewModel,
+    /**
+     * Opens Statistics. Required rather than defaulted to `{}` on purpose, the way
+     * `ListsScreen.onOpenSettings` is: a navigation callback with a do-nothing default is how the
+     * settings screen itself came to be unreachable for a month.
+     */
+    onOpenStats: () -> Unit,
     onEditCustomTheme: () -> Unit = {},
     onBack: () -> Unit = {},
     modifier: Modifier = Modifier,
@@ -101,6 +111,7 @@ fun SettingsScreen(
     SettingsContent(
         state = state,
         onOpenSystemSettings = { openNotificationSettings(context) },
+        onOpenStats = onOpenStats,
         onSignIn = {
             viewModel.signIn { pendingIntent ->
                 consent.launch(IntentSenderRequest.Builder(pendingIntent).build())
@@ -140,6 +151,47 @@ private fun describeBackupOutcome(): (BackupOutcome) -> String {
     }
 }
 
+/**
+ * The way into Statistics.
+ *
+ * A labelled row that leads somewhere, not a section: Settings is switches and pickers, and a
+ * sixth block full of charts would break that rhythm. Shaped like the Settings row at the foot of
+ * Lists, with the same chevron, because it does the same job.
+ */
+@Composable
+private fun StatsRow(onOpen: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onOpen)
+            .testTag("open-stats"),
+    ) {
+        Row(
+            modifier = Modifier
+                .heightIn(min = 56.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.stats_title),
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = AppIcons.Chevron,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
 /** Sizes as Olda would say them: "102 kB", not "104857". */
 private fun formatSize(bytes: Long): String =
     if (bytes < 1024) "$bytes B" else "${bytes / 1024} kB"
@@ -148,6 +200,7 @@ private fun formatSize(bytes: Long): String =
 internal fun SettingsContent(
     state: SettingsState,
     onOpenSystemSettings: () -> Unit,
+    onOpenStats: () -> Unit = {},
     onSignIn: () -> Unit = {},
     onSignOut: () -> Unit = {},
     onPickPriorityColour: (Int, String) -> Unit = { _, _ -> },
@@ -215,6 +268,8 @@ internal fun SettingsContent(
                 },
             )
         }
+
+        StatsRow(onOpen = onOpenStats)
 
         AppearanceSection(
             current = state.themeId,

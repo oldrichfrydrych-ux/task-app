@@ -19,6 +19,7 @@ import cz.olda.tasks.ui.lists.ListsViewModel
 import cz.olda.tasks.ui.quickadd.QuickAddViewModel
 import cz.olda.tasks.ui.search.SearchViewModel
 import cz.olda.tasks.ui.task.TaskDetailViewModel
+import cz.olda.tasks.ui.stats.StatsViewModel
 import cz.olda.tasks.ui.today.TodayViewModel
 import cz.olda.tasks.ui.upcoming.UpcomingViewModel
 
@@ -44,6 +45,7 @@ object AppViewModelProvider {
         }
         initializer { InboxViewModel(container().taskRepository, container().listRepository) }
         initializer { SearchViewModel(container().taskRepository) }
+        initializer { StatsViewModel(container().statsRepository) }
         // The notification switch is Android's, not ours, so it is read when asked for.
         initializer {
             val application = this[APPLICATION_KEY] as Application
