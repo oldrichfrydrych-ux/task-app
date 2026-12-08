@@ -600,3 +600,38 @@ Back up first — Settings → *Back up now* — because this is the migration t
 **Type consistency.** `CompletionRow` and `OpenRow` are declared in Task 2 and consumed unchanged by Tasks 3 and 4; `ListShare` is declared in Task 3 and consumed by Task 5's `SplitBar`, which is also what `DayGlance` is refactored onto, so the glance's `Triple(name, hex, count)` becomes `ListShare` in the same step. `StatsPeriod` spans Tasks 2, 3, 4 and 6. `StatsSummary` is built in Task 3 and only read afterwards.
 
 **Proportion.** Six tasks of code and one optional; the signatures and test names are the decisions, and no step carries a function body except where the algorithm is not implied (`dayOf`, the median convention, the minimum column height).
+
+---
+
+## Left after the branch review (8 December 2026)
+
+The whole-branch review found no Critical. Four findings were graded Important and fixed in
+`c09bca3`, each with a test that failed first. These were graded Minor and deliberately left; they
+are the list to work from if any of them turns out to matter in use.
+
+1. `summarise` reads `clock.zone` three times instead of once, against this plan's Task 2 Step 3.
+   A zone change between two statements could drop a completion from `perDay` while it still
+   counts in `doneTotal`. Microseconds wide. `DayBucketsTest.aZoneChangeMidPeriodDoesNotDoubleADay`
+   cannot catch it — both its groups stay on the same local day under either zone.
+2. `summarise` reads `today` per emission while the window was built at subscription, so a screen
+   left open across midnight mixes the two. Self-corrects on the next write.
+3. The planned-time threshold counts completions only, while `plannedMinutes` counts completions
+   plus open tasks due in the window; the panel can hide with fifteen tasks behind it.
+4. `stats_waiting_clear` is a dead string — the Waiting panel hides itself instead.
+5. `StatsRepository`'s KDoc says `completedAt` is indexed. It is not; both statistics queries are
+   table scans. Irrelevant at this size, wrong as a comment.
+6. The 30-day average divides by 30 over a shorter history, and the chart draws ticks for days
+   before the app existed.
+7. `StatsRangeTest` uses Kotlin's `assert`, a no-op without `-ea`; Gradle enables assertions by
+   default, so it runs today.
+8. A period switch shows the previous period's numbers until the first emission, because `stateIn`
+   keeps the last value across the resubscribe.
+
+Two findings were ruled on rather than fixed:
+
+- **No weekday labels** was re-graded *up* and fixed — the spec's sketch draws them, and
+  "no axes, no gridlines" was never about labels.
+- **The by-list line built in Kotlin** (`shares.joinToString(" · ") { "${it.name} ${it.count}" }`)
+  stands against CLAUDE.md's "user-facing text only in strings.xml": there is no word in it to
+  translate, only a list's name, a number and a separator. If the app is ever localised, that line
+  moves to a resource.
