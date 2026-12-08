@@ -221,4 +221,26 @@ class TaskMapperTest {
         assertNull(body.updated)
         assertNull(body.hidden)
     }
+
+    // --- the completion time, which the statistics screen counts by ---
+
+    @Test
+    fun aGoogleCompletionTimeBecomesMillis() {
+        assertEquals(1796116463000L, completedAtMillis("2026-12-01T09:14:23.000Z"))
+    }
+
+    @Test
+    fun anOffsetIsHonouredNotIgnored() {
+        assertEquals(
+            completedAtMillis("2026-12-01T09:14:23Z"),
+            completedAtMillis("2026-12-01T10:14:23+01:00"),
+        )
+    }
+
+    @Test
+    fun nothingUsableIsNull() {
+        assertNull(completedAtMillis(null))
+        assertNull(completedAtMillis(""))
+        assertNull(completedAtMillis("yesterday"))
+    }
 }

@@ -217,10 +217,10 @@ abstract class TaskDao {
 
     /** Only live, still-open subtasks: ones already done keep their original completion time. */
     @Query(
-        "UPDATE tasks SET done = 1, completedAt = :now, updatedAt = :now " +
+        "UPDATE tasks SET done = 1, completedAt = :completedAt, updatedAt = :now " +
             "WHERE parentTaskId = :parentId AND done = 0 AND deletedAt IS NULL",
     )
-    abstract suspend fun completeOpenSubtasks(parentId: Long, now: Long)
+    abstract suspend fun completeOpenSubtasks(parentId: Long, completedAt: Long, now: Long)
 
     @Query("SELECT deletedAt FROM tasks WHERE id = :id")
     abstract suspend fun deletedAtOf(id: Long): Long?
@@ -263,11 +263,18 @@ abstract class TaskDao {
     @Query("SELECT id FROM tasks WHERE parentTaskId = :parentId AND deletedAt IS NULL")
     abstract suspend fun subtaskIdsOf(parentId: Long): List<Long>
 
-    /** Completing also completes open subtasks; reopening touches only the task itself. */
+    /**
+     * Completing also completes open subtasks; reopening touches only the task itself.
+     *
+     * [completedAt] defaults to [now] and is passed separately only by the sync engine, which
+     * knows when Google says the task was really ticked — a Monday tick arriving on Wednesday
+     * must not be stamped Wednesday, or the statistics screen counts it on the wrong day. The
+     * cascade gets the same stamp as its parent, which is what [undoCompletion] matches on.
+     */
     @Transaction
-    open suspend fun setDone(id: Long, done: Boolean, now: Long) {
-        markDone(id, done, if (done) now else null, now)
-        if (done) completeOpenSubtasks(id, now)
+    open suspend fun setDone(id: Long, done: Boolean, now: Long, completedAt: Long = now) {
+        markDone(id, done, if (done) completedAt else null, now)
+        if (done) completeOpenSubtasks(id, completedAt, now)
     }
 
     /**
@@ -513,16 +520,21 @@ abstract class TaskDao {
      * created; for a task that has no parent, which is almost all of them, this changes nothing.
      */
     @Transaction
-    open suspend fun completeAndCreateNext(id: Long, nextDueDate: Long, now: Long): Long {
+    open suspend fun completeAndCreateNext(
+        id: Long,
+        nextDueDate: Long,
+        now: Long,
+        completedAt: Long = now,
+    ): Long {
         val task = getTask(id) ?: return 0
         // Review Focus 1. Every sync re-reads the last minute on purpose, so a completion made in
         // Gmail arrives again on the next run. setDone is already a no-op on a task that is done,
         // but this insert is not, so without the guard the replay would add a second occurrence.
         if (occurrenceRolledFrom(id) != null) {
-            setDone(id, true, now)
+            setDone(id, true, now, completedAt)
             return 0
         }
-        setDone(id, true, now)
+        setDone(id, true, now, completedAt)
         val newId = insert(
             task.copy(
                 id = 0,

@@ -3,6 +3,7 @@ package cz.olda.tasks.data.sync
 import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.data.normalise
 import java.time.LocalDate
+import java.time.OffsetDateTime
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -133,4 +134,25 @@ fun applyTo(task: TaskEntity, fields: SyncedFields, parentTaskId: Long?, now: Lo
 private fun dueDateOf(due: String?): LocalDate? {
     val text = due?.takeIf { it.length >= 10 } ?: return null
     return runCatching { LocalDate.parse(text.take(10)) }.getOrNull()
+}
+
+/**
+ * Google's `completed` as an instant in epoch millis, or null when it sent none.
+ *
+ * **The mirror image of [dueDateOf], and for the opposite reason.** A due date is a day Google
+ * writes as midnight UTC, so reading it as a moment lands a day early. A completion time is a real
+ * moment — when the task was actually ticked, wherever that happened — so it must be read as one
+ * and never truncated to a day.
+ *
+ * Deliberately **not** part of [SyncedFields]: the shadow is the five fields the two sides agree
+ * on, and a sixth would make every done task look changed on the next run. This is a value written
+ * into a row, not a field that is compared.
+ *
+ * Parsed with [OffsetDateTime], because [java.time.Instant.parse] refuses any offset but `Z` and
+ * the API is allowed to send one. Returns null for anything unparseable: a statistic is never worth
+ * failing a sync over.
+ */
+fun completedAtMillis(completed: String?): Long? {
+    val text = completed?.takeIf { it.isNotBlank() } ?: return null
+    return runCatching { OffsetDateTime.parse(text).toInstant().toEpochMilli() }.getOrNull()
 }

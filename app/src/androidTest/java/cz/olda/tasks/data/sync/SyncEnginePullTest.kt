@@ -356,6 +356,79 @@ class SyncEnginePullTest {
         assertTrue("no mark yet means no updatedMin: $asked", asked.endsWith(",null)"))
     }
 
+    // --- the completion time, which the statistics screen counts by ---
+
+    /** 2026-11-23T09:14:23Z, six days before this test's fixed clock. */
+    private val mondayMillis = 1795425263000L
+
+    @Test
+    fun aTaskArrivingDoneKeepsGooglesCompletionTime() = runBlocking {
+        api.seedTask(
+            inboxGoogleId,
+            GoogleTask(
+                id = "g1",
+                title = "Hotovo v Gmailu",
+                status = STATUS_DONE,
+                completed = "2026-11-23T09:14:23.000Z",
+            ),
+        )
+
+        engine.runOnce()
+
+        assertEquals(
+            "the day it was ticked, not the day the phone found out",
+            mondayMillis,
+            db.taskDao().withGoogleId("g1")!!.completedAt,
+        )
+    }
+
+    @Test
+    fun aTaskArrivingDoneWithNoCompletionTimeFallsBackToTheClock() = runBlocking {
+        api.seedTask(inboxGoogleId, GoogleTask(id = "g1", title = "Hotovo", status = STATUS_DONE))
+
+        engine.runOnce()
+
+        assertEquals(clock.millis(), db.taskDao().withGoogleId("g1")!!.completedAt)
+    }
+
+    /**
+     * The case that actually happens to Olda: the task is already on the phone, he ticks it in
+     * Gmail, and the next run resolves it. This one goes through `taskRepository.setDone`, not
+     * through the insert path, which is why both needed the fix.
+     */
+    @Test
+    fun aTaskTickedInGmailKeepsGooglesCompletionTime() = runBlocking {
+        val id = seedSynced("Zavolat na úřad", googleId = "g1")
+        replaceRemote("g1") { it.copy(status = STATUS_DONE, completed = "2026-11-23T09:14:23.000Z") }
+
+        engine.runOnce()
+
+        val task = db.taskDao().getTask(id)!!
+        assertTrue("Google said done", task.done)
+        assertEquals(mondayMillis, task.completedAt)
+    }
+
+    /**
+     * `undoCompletion` reopens a cascade by matching the subtasks' stamp to the parent's, so a
+     * completion from Google must give both the same one — otherwise stamping the parent with
+     * Google's time would quietly break undo for anything ticked in Gmail.
+     */
+    @Test
+    fun aCascadeFromGmailGivesTheSubtaskTheSameStampAsItsParent() = runBlocking {
+        val parent = seedSynced("Nákup", googleId = "g1")
+        val subtask = repo.add("Mléko", inbox, null, null, 4, parentTaskId = parent)
+        replaceRemote("g1") { it.copy(status = STATUS_DONE, completed = "2026-11-23T09:14:23.000Z") }
+
+        engine.runOnce()
+
+        assertEquals(mondayMillis, db.taskDao().getTask(parent)!!.completedAt)
+        assertEquals(
+            "a cascade must share the parent's stamp or undo cannot find it",
+            mondayMillis,
+            db.taskDao().getTask(subtask)!!.completedAt,
+        )
+    }
+
     @Test
     fun aTaskInAListWithNoGoogleIdIsNotPulledAtAll() = runBlocking {
         val other = lists.createList("Práce")

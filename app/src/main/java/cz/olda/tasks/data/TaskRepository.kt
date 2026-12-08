@@ -334,8 +334,13 @@ class TaskRepository(
      * every completion in the app goes through. Returns the new occurrence's id, or null when
      * nothing was created — the task does not repeat, it is being reopened, or its rule cannot be
      * read, in which case it is completed like any other task rather than landing on a guessed day.
+     *
+     * [completedAt] is for the one caller that knows better than the clock: the sync engine, which
+     * has the moment Google says the task was really ticked. Everything else leaves it null and is
+     * stamped now. It changes only the completion stamp, never `updatedAt` — from the phone's point
+     * of view the row did just change, whenever the tick happened.
      */
-    suspend fun setDone(id: Long, done: Boolean): Long? {
+    suspend fun setDone(id: Long, done: Boolean, completedAt: Long? = null): Long? {
         if (!done) {
             // Unticking takes back the occurrence the tick created. Task detail has no undo
             // snackbar, so without this one tap and one change of mind leave two open copies of
@@ -350,11 +355,13 @@ class TaskRepository(
         val anchor = task.seriesAnchor ?: task.dueDate
         val next = task.recurrence
             ?.let { nextOccurrence(it, anchor?.let(LocalDate::ofEpochDay), today()) }
+        val now = now()
+        val stamp = completedAt ?: now
         if (next == null) {
-            taskDao.setDone(id, true, now())
+            taskDao.setDone(id, true, now, stamp)
             return null
         }
-        return taskDao.completeAndCreateNext(id, next.toEpochDay(), now()).takeIf { it != 0L }
+        return taskDao.completeAndCreateNext(id, next.toEpochDay(), now, stamp).takeIf { it != 0L }
     }
 
     /**

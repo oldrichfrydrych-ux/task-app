@@ -239,7 +239,10 @@ class TaskSync(
                 dueDate = fields.due?.toEpochDay(),
                 dueMinute = split.dueMinute,
                 done = fields.done,
-                completedAt = if (fields.done) clock.millis() else null,
+                // Google's own completion time when it sent one: a task ticked in Gmail on Monday
+                // and pulled on Wednesday belongs to Monday, or the statistics screen counts it on
+                // the day the phone found out. The clock stays as the fallback.
+                completedAt = if (fields.done) completedAtMillis(remote.completed) ?: clock.millis() else null,
                 position = taskDao.nextPosition(list.id, null, parentTaskId),
                 googleId = googleId,
                 syncShadow = encodeShadow(fields, list.googleListId),
@@ -314,7 +317,7 @@ class TaskSync(
             return
         }
 
-        writeLocally(local, merged, list)
+        writeLocally(local, merged, list, completedAtMillis(remote.completed))
         pulled++
         // The shadow records an agreement only when there is one. If the phone won a field, Google
         // still holds the old value and the push pass is what settles it — and sets the shadow then.
@@ -323,7 +326,18 @@ class TaskSync(
         }
     }
 
-    private suspend fun writeLocally(local: TaskEntity, merged: SyncedFields, list: ListEntity) {
+    /**
+     * [remoteCompletedAt] is Google's own completion time, or null when it sent none. It is used
+     * only if this write turns the task done, and in that case the tick can only have come from
+     * Google — had the phone won `done`, `merged.done` would equal `local.done` and nothing below
+     * would fire.
+     */
+    private suspend fun writeLocally(
+        local: TaskEntity,
+        merged: SyncedFields,
+        list: ListEntity,
+        remoteCompletedAt: Long?,
+    ) {
         val split = parseNotes(merged.notes)
         val parentTaskId = merged.parentGoogleId?.let { taskDao.withGoogleId(it)?.id }
         taskDao.applyFromGoogle(
@@ -341,6 +355,10 @@ class TaskSync(
         // Completion last, and through the repository: it is the one door every completion in this
         // app goes through, so a repeat ticked in Gmail creates its next occurrence here. Writing
         // the column directly would silently break repeats for anything arriving from Google.
-        if (merged.done != local.done) taskRepository.setDone(local.id, merged.done)
+        // The stamp is Google's own when it sent one, so a tick made on Monday is not recorded on
+        // the day the phone happened to sync.
+        if (merged.done != local.done) {
+            taskRepository.setDone(local.id, merged.done, remoteCompletedAt)
+        }
     }
 }
