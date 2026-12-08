@@ -536,6 +536,8 @@ git push
 
 ### Task 7: `createdAt` — optional, and the one task to drop
 
+**DROPPED — Olda said no on 8 Dec 2026.** Not built. The screen shipped without it; the migration stays untaken.
+
 Nothing on the screen uses it. The only reason to do it now is that **every day without the column is a day that can never be counted**, and "how much did I capture a day" is a fair question of an app built around fast capture.
 
 **The cost is a one-way door.** Schema 6 → 7 means the moment a build with it reaches the phone, no earlier build can open the database again — Room refuses a downgrade — and restoring an older backup needs the migration. Check `user_version` (bytes 60–63 of `tasks.db`) against anything else about to be installed before running this.
