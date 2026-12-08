@@ -51,7 +51,13 @@ android {
         minSdk = 29
         targetSdk = 37
         // One per phase that reaches the phone, so Android's app info says which build this is and
-        // each new APK installs over the last. 17 / "0.17" is the door to Do-day: a content
+        // each new APK installs over the last. 22 / "0.19" is the Statistics screen, behind a
+        // row in Settings: how much got done and how evenly, how much of it landed on the day it
+        // was due, which lists the work went to, what is waiting now, and planned time finished
+        // against planned time blocked out. Underneath it, a task ticked in Gmail is stamped with
+        // the time Google says it was ticked rather than the time the phone found out, so a week of
+        // counts is honest about when the work happened - the one change in this release that is
+        // not on a screen of its own. 17 / "0.17" is the door to Do-day: a content
         // provider behind a signature permission that offers this app's dated tasks, its Inbox and
         // the standing goals Do-day keeps here from now on. Nothing in this app looks different
         // for it - the other app is what changes.
@@ -109,8 +115,8 @@ android {
         // review had deferred, plus the swipe mapping no longer recomposing the whole app on
         // every pick in Settings. 18 / "0.17.1" was never published: it carried exactly what
         // 0.17 carried, and existed only so one file could be told from the other.
-        versionCode = 21
-        versionName = "0.18"
+        versionCode = 22
+        versionName = "0.19"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
