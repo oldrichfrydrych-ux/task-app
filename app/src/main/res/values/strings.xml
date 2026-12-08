@@ -314,6 +314,53 @@
     <string name="delete_task_title">Delete this task?</string>
     <string name="delete_task_with_subtasks">The task and its subtasks are deleted.</string>
 
+    <!-- Statistics -->
+    <string name="stats_title">Statistics</string>
+    <string name="stats_period_week">7 days</string>
+    <string name="stats_period_month">30 days</string>
+    <string name="stats_period_all">All</string>
+    <string name="stats_empty">Nothing completed yet in this period</string>
+    <string name="stats_done">Done</string>
+    <plurals name="stats_done_total">
+        <item quantity="one">%1$d task completed</item>
+        <item quantity="other">%1$d tasks completed</item>
+    </plurals>
+    <!-- %1$s is a one-decimal number like "5.9". -->
+    <string name="stats_done_average">%1$s a day</string>
+    <plurals name="stats_streak">
+        <item quantity="one">%1$d day in a row</item>
+        <item quantity="other">%1$d days in a row</item>
+    </plurals>
+    <string name="stats_on_time">On time</string>
+    <string name="stats_on_time_split">%1$d on time · %2$d late</string>
+    <plurals name="stats_typically_late">
+        <item quantity="one">typically %1$d day late</item>
+        <item quantity="other">typically %1$d days late</item>
+    </plurals>
+    <!-- Says what the panel counted, so the missing completions are not a silent omission. -->
+    <plurals name="stats_on_time_of">
+        <item quantity="one">of %1$d completion that had a day</item>
+        <item quantity="other">of %1$d completions that had a day</item>
+    </plurals>
+    <string name="stats_by_list">By list</string>
+    <string name="stats_waiting">Waiting</string>
+    <plurals name="stats_waiting_overdue">
+        <item quantity="one">%1$d overdue</item>
+        <item quantity="other">%1$d overdue</item>
+    </plurals>
+    <plurals name="stats_waiting_oldest">
+        <item quantity="one">oldest %1$d day</item>
+        <item quantity="other">oldest %1$d days</item>
+    </plurals>
+    <string name="stats_waiting_clear">Nothing overdue</string>
+    <plurals name="stats_waiting_inbox">
+        <item quantity="one">%1$d in the Inbox with no day</item>
+        <item quantity="other">%1$d in the Inbox with no day</item>
+    </plurals>
+    <string name="stats_planned_time">Planned time</string>
+    <!-- %1$s and %2$s are lengths like "6 h 15" or "45 min". Planned, never worked: Phase 5 owns that. -->
+    <string name="stats_planned_time_line">You finished %1$s of the %2$s you had planned</string>
+
     <!-- Search -->
     <string name="search">Search</string>
     <string name="search_hint">Search tasks</string>

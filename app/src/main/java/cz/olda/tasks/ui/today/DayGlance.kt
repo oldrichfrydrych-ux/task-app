@@ -31,11 +31,11 @@ import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.day.DayLayout
 import cz.olda.tasks.data.day.DayWindow
 import cz.olda.tasks.ui.components.formatMinuteOfDay
+import cz.olda.tasks.ui.components.SplitBar
+import cz.olda.tasks.ui.components.SplitBarHeight
+import cz.olda.tasks.data.stats.ListShare
 import cz.olda.tasks.ui.components.formatLength
 import cz.olda.tasks.ui.theme.parseHex
-
-/** The bar is a shape, not a row of numbers, so it stays thin. */
-private val BarHeight = 8.dp
 
 /**
  * Today at a glance: one bar split by list colour across the day's [open] tasks, and under it how
@@ -64,33 +64,15 @@ fun DayGlance(
     // One segment per list, in the order the lists first appear, so the bar does not reshuffle
     // itself every time the database re-emits the same day.
     val shares = remember(open) {
-        open.groupBy { it.listName }.map { (name, rows) -> Triple(name, rows.first().listColorHex, rows.size) }
+        open.groupBy { it.listName }.map { (name, rows) -> ListShare(name, rows.first().listColorHex, rows.size) }
     }
-    val fallback = MaterialTheme.colorScheme.onSurfaceVariant
-    val byList = shares.joinToString(", ") { (name, _, count) -> "$name $count" }
 
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (layout != null) {
             DayMiniature(window = layout.window, rows = rows, nowMinute = nowMinute)
-        } else if (shares.isNotEmpty()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(BarHeight)
-                    .semantics { contentDescription = byList }
-                    .testTag("glance-bar"),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                shares.forEach { (_, hex, count) ->
-                    Box(
-                        modifier = Modifier
-                            .weight(count.toFloat())
-                            .fillMaxHeight()
-                            .clip(RoundedCornerShape(BarHeight / 2))
-                            .background(parseHex(hex) ?: fallback),
-                    )
-                }
-            }
+        } else {
+            // The same bar the statistics screen draws over a whole period; see SplitBar.
+            SplitBar(shares = shares, modifier = Modifier.testTag("glance-bar"))
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -145,8 +127,8 @@ private fun DayMiniature(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .height(BarHeight)
-            .clip(RoundedCornerShape(BarHeight / 2))
+            .height(SplitBarHeight)
+            .clip(RoundedCornerShape(SplitBarHeight / 2))
             .semantics { contentDescription = byTime }
             .testTag("glance-miniature"),
     ) {
