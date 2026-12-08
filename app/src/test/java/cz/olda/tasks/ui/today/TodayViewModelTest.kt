@@ -92,7 +92,7 @@ internal class FakeTaskDao(
     override suspend fun markDone(id: Long, done: Boolean, completedAt: Long?, now: Long): Unit = TODO()
     override suspend fun completedAtOf(id: Long): Long? = TODO()
     override suspend fun reopenStamped(id: Long, stamp: Long, now: Long): Unit = TODO()
-    override suspend fun completeOpenSubtasks(parentId: Long, now: Long): Unit = TODO()
+    override suspend fun completeOpenSubtasks(parentId: Long, completedAt: Long, now: Long): Unit = TODO()
     override suspend fun deletedAtOf(id: Long): Long? = TODO()
     override suspend fun stampDeleted(id: Long, stamp: Long): Unit = TODO()
     override suspend fun clearDeleted(id: Long, stamp: Long, now: Long): Unit = TODO()
