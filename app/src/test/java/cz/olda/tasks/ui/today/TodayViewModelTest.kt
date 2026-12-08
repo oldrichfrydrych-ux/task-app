@@ -10,6 +10,8 @@ import cz.olda.tasks.data.dao.TaskDao
 import cz.olda.tasks.data.entity.SettingEntity
 import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.data.reminder.ReminderInput
+import cz.olda.tasks.data.stats.CompletionRow
+import cz.olda.tasks.data.stats.OpenRow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -91,6 +93,11 @@ internal class FakeTaskDao(
     override suspend fun followParent(parentId: Long, now: Long): Unit = TODO()
     override suspend fun markDone(id: Long, done: Boolean, completedAt: Long?, now: Long): Unit = TODO()
     override suspend fun completedAtOf(id: Long): Long? = TODO()
+
+    // The statistics screen's three. Today never reaches them, so they are TODO like the rest.
+    override fun observeCompletions(fromMillis: Long, toMillis: Long): Flow<List<CompletionRow>> = TODO()
+    override fun observeOpenForStats(): Flow<List<OpenRow>> = TODO()
+    override fun earliestCompletion(): Flow<Long?> = TODO()
     override suspend fun reopenStamped(id: Long, stamp: Long, now: Long): Unit = TODO()
     override suspend fun completeOpenSubtasks(parentId: Long, completedAt: Long, now: Long): Unit = TODO()
     override suspend fun deletedAtOf(id: Long): Long? = TODO()
