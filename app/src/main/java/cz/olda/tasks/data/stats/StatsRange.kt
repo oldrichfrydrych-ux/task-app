@@ -21,6 +21,7 @@ enum class StatsPeriod(val days: Int?) {
  * would be counted today as well as tomorrow.
  */
 data class StatsWindow(
+    val period: StatsPeriod,
     val fromMillis: Long,
     val toMillis: Long,
     val fromDay: Long,
@@ -48,6 +49,7 @@ fun windowFor(period: StatsPeriod, clock: Clock, earliestMillis: Long?): StatsWi
         else -> today.minusDays(days - 1L)
     }
     return StatsWindow(
+        period = period,
         fromMillis = from.atStartOfDay(zone).toInstant().toEpochMilli(),
         toMillis = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli() - 1,
         fromDay = from.toEpochDay(),

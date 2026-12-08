@@ -21,6 +21,8 @@ package cz.olda.tasks.data.stats
 data class CompletionRow(
     val completedAt: Long,
     val dueDate: Long?,
+    /** Grouped by, rather than by [listName]: nothing stops two lists sharing a name. */
+    val listId: Long,
     val listName: String,
     val listColorHex: String,
     val durationMinutes: Int?,

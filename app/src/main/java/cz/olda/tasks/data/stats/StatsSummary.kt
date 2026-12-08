@@ -1,0 +1,111 @@
+package cz.olda.tasks.data.stats
+
+import java.time.Clock
+import java.time.LocalDate
+
+/** How many of a period's completions went to one list, in that list's own colour. */
+data class ListShare(val name: String, val colorHex: String, val count: Int)
+
+/**
+ * Fewest completions with a length before the planned-time panel will say anything.
+ *
+ * Under this it would be a sentence about three tasks wearing the clothes of a statistic, and the
+ * length is optional in this app — three ways in, none of them compulsory.
+ */
+const val PLANNED_TIME_MINIMUM = 5
+
+/**
+ * Every number the statistics screen draws, and nothing it does not.
+ *
+ * Five of the panels look back over the window; [overdueOpen], [oldestOverdueDays] and
+ * [inboxWithoutADay] are the one panel that reads the present instead, which is why they ignore it.
+ *
+ * The nullable fields are the honesty rules: [medianDaysLate] is null when nothing was late, and
+ * the two planned-time fields are null together when too few tasks carry a length. A null means
+ * *the panel does not draw*, never *zero*.
+ */
+data class StatsSummary(
+    val period: StatsPeriod,
+    val doneTotal: Int,
+    /** One entry per day of the window, zeroes included, so a chart can draw its gaps. */
+    val perDay: List<Int>,
+    val averagePerDay: Double,
+    val streakDays: Int,
+    val onTime: Int,
+    val late: Int,
+    /** The median, never the mean: one task left for three weeks must not move the typical number. */
+    val medianDaysLate: Int?,
+    /** Completions that had a due day at all — what the on-time panel actually counted. */
+    val withADay: Int,
+    val shares: List<ListShare>,
+    val overdueOpen: Int,
+    val oldestOverdueDays: Int?,
+    val inboxWithoutADay: Int,
+    val plannedMinutes: Int?,
+    val completedPlannedMinutes: Int?,
+)
+
+/**
+ * Nothing was completed in this period, so the screen is one sentence rather than a row of
+ * noughts. The waiting panel's numbers are deliberately not consulted: a period with no
+ * completions has nothing to say about itself, whatever today's list looks like.
+ */
+val StatsSummary.isEmpty: Boolean get() = doneTotal == 0
+
+/**
+ * The whole screen, counted from [completions] inside [window] and from the [open] tasks as they
+ * are now.
+ *
+ * On time is a comparison of **days**, not instants: a task due today and ticked at 23:50 is on
+ * time. Late is counted in whole days past the due day.
+ */
+fun summarise(
+    completions: List<CompletionRow>,
+    open: List<OpenRow>,
+    inboxListId: Long,
+    window: StatsWindow,
+    clock: Clock,
+): StatsSummary {
+    val zone = clock.zone
+    val today = LocalDate.ofInstant(clock.instant(), zone).toEpochDay()
+
+    val lateDays = completions.mapNotNull { row ->
+        val due = row.dueDate ?: return@mapNotNull null
+        (localDateOf(row.completedAt, zone).toEpochDay() - due).takeIf { it > 0 }?.toInt()
+    }.sorted()
+    val withADay = completions.count { it.dueDate != null }
+
+    val shares = completions
+        .filter { it.listName.isNotEmpty() }
+        .groupBy { it.listId }
+        .map { (_, rows) -> ListShare(rows.first().listName, rows.first().listColorHex, rows.size) }
+        .sortedWith(compareByDescending<ListShare> { it.count }.thenBy { it.name })
+
+    val overdue = open.mapNotNull { row -> row.dueDate?.takeIf { it < today } }
+
+    val completedLengths = completions.mapNotNull { it.durationMinutes }
+    val enoughLengths = completedLengths.size >= PLANNED_TIME_MINIMUM
+    val openLengthsInWindow = open
+        .filter { it.dueDate != null && it.dueDate in window.fromDay..window.toDay }
+        .mapNotNull { it.durationMinutes }
+
+    return StatsSummary(
+        period = window.period,
+        doneTotal = completions.size,
+        perDay = completionsPerDay(completions.map { it.completedAt }, window, clock),
+        averagePerDay = completions.size.toDouble() / window.dayCount,
+        streakDays = streakEndingToday(completions.map { it.completedAt }, clock),
+        onTime = withADay - lateDays.size,
+        late = lateDays.size,
+        // The lower middle of an even count. One convention, stated once, so the test and the code
+        // cannot drift apart over which middle it was.
+        medianDaysLate = lateDays.takeIf { it.isNotEmpty() }?.get((lateDays.size - 1) / 2),
+        withADay = withADay,
+        shares = shares,
+        overdueOpen = overdue.size,
+        oldestOverdueDays = overdue.minOrNull()?.let { (today - it).toInt() },
+        inboxWithoutADay = open.count { it.listId == inboxListId && it.dueDate == null },
+        plannedMinutes = (completedLengths.sum() + openLengthsInWindow.sum()).takeIf { enoughLengths },
+        completedPlannedMinutes = completedLengths.sum().takeIf { enoughLengths },
+    )
+}
