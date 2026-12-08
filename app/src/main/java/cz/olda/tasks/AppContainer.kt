@@ -13,6 +13,7 @@ import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TagRepository
 import cz.olda.tasks.data.liveZoneClock
 import cz.olda.tasks.data.TaskRepository
+import cz.olda.tasks.data.stats.StatsRepository
 import cz.olda.tasks.data.sync.KtorGoogleTasksApi
 import cz.olda.tasks.data.sync.SyncEngine
 import cz.olda.tasks.data.sync.SyncReset
@@ -85,6 +86,11 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
 
     val taskRepository: TaskRepository by lazy {
         TaskRepository(database.taskDao(), clock)
+    }
+
+    /** The statistics screen's rows and the summary over them; see `ui/stats`. */
+    val statsRepository: StatsRepository by lazy {
+        StatsRepository(database.taskDao(), listRepository, clock)
     }
 
     val tagRepository: TagRepository by lazy {

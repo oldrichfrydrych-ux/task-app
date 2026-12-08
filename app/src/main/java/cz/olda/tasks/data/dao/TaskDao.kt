@@ -7,6 +7,8 @@ import androidx.room.Transaction
 import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.data.reminder.ReminderInput
+import cz.olda.tasks.data.stats.CompletionRow
+import cz.olda.tasks.data.stats.OpenRow
 import kotlinx.coroutines.flow.Flow
 
 /** One list's open-task count; the row type behind [TaskDao.observeOpenCounts]. */
@@ -92,6 +94,51 @@ abstract class TaskDao {
      */
     @Query("SELECT COUNT(*) FROM tasks WHERE deletedAt IS NULL AND done = 1 AND dueDate = :epochDay")
     abstract fun observeDoneCount(epochDay: Long): Flow<Int>
+
+    /**
+     * Every completion between [fromMillis] and [toMillis], **inclusive at both ends**, for the
+     * statistics screen.
+     *
+     * The second query here to look for done tasks, and the only one that counts by **when they
+     * were completed**. [observeDoneCount] counts by **the day they were due**, which is why
+     * Today's glance and the statistics screen give different numbers for the same day on purpose:
+     * a task from last week ticked today is in one and not the other. Each screen says which it is.
+     *
+     * `LEFT JOIN`, and no filter on the list's own `deletedAt`: the name and colour are the list's
+     * **as it is now**, so a rename or a recolour reaches the chart, and a completion whose list
+     * has since been deleted keeps its name instead of dropping out of the total. The `COALESCE`
+     * is insurance for a list row that is gone altogether — an empty name is how the summary knows
+     * to leave it out of the by-list shares while still counting it as done.
+     */
+    @Query(
+        "SELECT tasks.completedAt AS completedAt, tasks.dueDate AS dueDate, " +
+            "tasks.listId AS listId, COALESCE(lists.name, '') AS listName, " +
+            "COALESCE(lists.colorHex, '') AS listColorHex, " +
+            "tasks.durationMinutes AS durationMinutes FROM tasks " +
+            "LEFT JOIN lists ON lists.id = tasks.listId " +
+            "WHERE tasks.deletedAt IS NULL AND tasks.done = 1 AND tasks.completedAt IS NOT NULL " +
+            "AND tasks.completedAt BETWEEN :fromMillis AND :toMillis " +
+            "ORDER BY tasks.completedAt",
+    )
+    abstract fun observeCompletions(fromMillis: Long, toMillis: Long): Flow<List<CompletionRow>>
+
+    /**
+     * Every open task, for the statistics screen's one panel that reads the present: what is
+     * overdue, how old the oldest is, and what waits in the Inbox with no day.
+     *
+     * Subtasks are **not** excluded, unlike [observeOpenCounts], because this has to agree with
+     * what Olda sees: [observeOverdue] does not exclude them either, so a dated subtask that is
+     * late shows on Today and must be in this count too.
+     */
+    @Query(
+        "SELECT dueDate, listId, durationMinutes FROM tasks " +
+            "WHERE deletedAt IS NULL AND done = 0",
+    )
+    abstract fun observeOpenForStats(): Flow<List<OpenRow>>
+
+    /** The oldest completion there is, or null before the first one; the "All" period starts here. */
+    @Query("SELECT MIN(completedAt) FROM tasks WHERE deletedAt IS NULL AND done = 1")
+    abstract fun earliestCompletion(): Flow<Long?>
 
     /** [pattern] is a LIKE pattern over already-normalised text, with backslash as the escape character. */
     @Query(
