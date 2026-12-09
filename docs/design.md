@@ -512,7 +512,7 @@ Phase 7 adds a space for yearly goals and big projects that stays on the phone a
 
 - **What it holds:** goals (for example yearly) and big projects with milestones. Everyday tasks can belong to a goal or project.
 - **Storage:** only in the app's own database, covered by the same backup as tags and priorities.
-- **Decided now:** every task has an optional goal or project link from the first database version, and the navigation leaves room for the module (inside Lists at first; it can become a fifth tab).
+- **Decided now:** every task has an optional goal or project link from the first database version, and the navigation leaves room for the module (inside Lists). The fifth tab went to Focus on 9 December 2026, so inside Lists is where the module stays.
 - **Decided later:** its screens, timeline and milestone views, periodic reviews, and how goals break down into tasks.
 
 ## Later: Windows app
