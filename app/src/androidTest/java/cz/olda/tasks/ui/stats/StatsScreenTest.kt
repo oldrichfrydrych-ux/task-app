@@ -110,6 +110,20 @@ class StatsScreenTest {
         assertEquals(StatsPeriod.Month, picked)
     }
 
+    /**
+     * Tapping a chip resubscribes, and `stateIn` keeps the last value while that happens — so for
+     * an instant the chip said *All* and the numbers were still the week's. Every summary carries
+     * the period it was counted for, so the screen waits instead of showing the wrong one.
+     */
+    @Test
+    fun aSummaryFromAnotherPeriodDrawsNoPanels() {
+        screen(summary = full, period = StatsPeriod.All)
+
+        compose.onNodeWithTag("stats-done").assertDoesNotExist()
+        compose.onNodeWithTag("stats-empty").assertDoesNotExist()
+        compose.onNodeWithTag("stats-period-All").assertIsDisplayed()
+    }
+
     @Test
     fun anEmptyPeriodIsOneSentenceAndNoPanels() {
         screen(summary = nothing)

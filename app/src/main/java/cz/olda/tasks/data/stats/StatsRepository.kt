@@ -31,8 +31,9 @@ class StatsRepository(
      * The whole screen for [period], re-emitted whenever the tasks behind it change.
      *
      * The earliest completion comes first because [StatsPeriod.All] needs it to know where the
-     * window starts; for the other two periods it is read and ignored, which keeps one code path
-     * and costs a query over one indexed column.
+     * window starts; for the other two periods it is read and ignored, which keeps one code path.
+     * `completedAt` carries no index, so that query and the completions query are both scans —
+     * of a table holding one person's tasks, which is why it is left alone.
      *
      * The Inbox's id is read once per collection rather than hard-coded: it is a seeded row, not a
      * constant, and a restore from backup can give it another id.

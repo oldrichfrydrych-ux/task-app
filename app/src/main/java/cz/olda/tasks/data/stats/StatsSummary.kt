@@ -1,16 +1,16 @@
 package cz.olda.tasks.data.stats
 
 import java.time.Clock
-import java.time.LocalDate
 
 /** How many of a period's completions went to one list, in that list's own colour. */
 data class ListShare(val name: String, val colorHex: String, val count: Int)
 
 /**
- * Fewest completions with a length before the planned-time panel will say anything.
+ * Fewest tasks in the period with a length before the planned-time panel will say anything.
  *
- * Under this it would be a sentence about three tasks wearing the clothes of a statistic, and the
- * length is optional in this app — three ways in, none of them compulsory.
+ * Counted over the same tasks the panel sums: the completions plus the open work due inside the
+ * window. Under this it would be a sentence about three tasks wearing the clothes of a statistic,
+ * and the length is optional in this app — three ways in, none of them compulsory.
  */
 const val PLANNED_TIME_MINIMUM = 5
 
@@ -75,7 +75,10 @@ fun summarise(
     clock: Clock,
 ): StatsSummary {
     val zone = clock.zone
-    val today = LocalDate.ofInstant(clock.instant(), zone).toEpochDay()
+    // Today comes from the window, not from a second reading of the clock. The window is built
+    // once per subscription; a screen left open across midnight would otherwise have the waiting
+    // numbers on the new day and the chart still on the old one.
+    val today = window.toDay
 
     val lateDays = completions.mapNotNull { row ->
         val due = row.dueDate ?: return@mapNotNull null
@@ -92,18 +95,20 @@ fun summarise(
     val overdue = open.mapNotNull { row -> row.dueDate?.takeIf { it < today } }
 
     val completedLengths = completions.mapNotNull { it.durationMinutes }
-    val enoughLengths = completedLengths.size >= PLANNED_TIME_MINIMUM
     val openLengthsInWindow = open
         .filter { it.dueDate != null && it.dueDate in window.fromDay..window.toDay }
         .mapNotNull { it.durationMinutes }
+    // The threshold counts the same tasks the total sums: the spec puts the panel's condition at
+    // five tasks in the period with a length, and the period holds open work as well as finished.
+    val enoughLengths = completedLengths.size + openLengthsInWindow.size >= PLANNED_TIME_MINIMUM
 
     return StatsSummary(
         period = window.period,
         doneTotal = completions.size,
-        perDay = completionsPerDay(completions.map { it.completedAt }, window, clock),
+        perDay = completionsPerDay(completions.map { it.completedAt }, window, zone),
         fromDay = window.fromDay,
         averagePerDay = completions.size.toDouble() / window.dayCount,
-        streakDays = streakEndingToday(completions.map { it.completedAt }, clock),
+        streakDays = streakEndingToday(completions.map { it.completedAt }, zone, today),
         onTime = withADay - lateDays.size,
         late = lateDays.size,
         // The lower middle of an even count. One convention, stated once, so the test and the code

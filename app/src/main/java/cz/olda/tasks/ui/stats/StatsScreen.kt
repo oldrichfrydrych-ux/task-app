@@ -84,7 +84,11 @@ fun StatsContent(
             }
         }
 
-        if (summary == null) return@Column
+        // Null means not read yet. A summary for another period means the chip has just been
+        // tapped and `stateIn` is still holding the previous period's numbers: drawing them under
+        // the new chip would be a lie for as long as the query takes. Every summary carries the
+        // period it was counted for, so the screen can simply wait.
+        if (summary == null || summary.period != period) return@Column
         if (summary.isEmpty) {
             Text(
                 text = stringResource(R.string.stats_empty),

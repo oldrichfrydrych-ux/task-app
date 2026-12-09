@@ -4,6 +4,7 @@ import java.time.Clock
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -56,9 +57,10 @@ class StatsRangeTest {
     fun aTickAtMidnightTonightIsOutsideTheWindow() {
         val window = windowFor(StatsPeriod.Week, clock, earliestMillis = null)
 
-        assert(startOf(LocalDate.of(2026, 12, 9)) > window.toMillis) {
-            "an inclusive BETWEEN must not reach into tomorrow"
-        }
+        assertTrue(
+            "an inclusive BETWEEN must not reach into tomorrow",
+            startOf(LocalDate.of(2026, 12, 9)) > window.toMillis,
+        )
     }
 
     @Test

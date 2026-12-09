@@ -354,7 +354,6 @@
         <item quantity="one">oldest %1$d day</item>
         <item quantity="other">oldest %1$d days</item>
     </plurals>
-    <string name="stats_waiting_clear">Nothing overdue</string>
     <plurals name="stats_waiting_inbox">
         <item quantity="one">%1$d in the Inbox with no day</item>
         <item quantity="other">%1$d in the Inbox with no day</item>

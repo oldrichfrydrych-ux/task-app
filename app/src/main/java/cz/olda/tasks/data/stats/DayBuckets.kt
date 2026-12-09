@@ -2,6 +2,7 @@ package cz.olda.tasks.data.stats
 
 import java.time.Clock
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * Which local day an instant fell on.
@@ -21,11 +22,14 @@ fun dayOf(millis: Long, clock: Clock): Long = localDateOf(millis, clock.zone).to
  * Anything outside the window is ignored rather than clamped onto an end: the query normally
  * supplies only rows inside it, and a stray row is a row about another period, not about this one.
  *
- * The zone is read once for the whole call, so a clock that moves underneath cannot drop a day out
- * of one half of the list and add it to the other.
+ * This overload reads the zone once for the whole call. Where a caller works out more than one
+ * number from the same completions, it should read the zone itself and use the [ZoneId] overload
+ * below — two reads of a live clock can disagree, and two numbers on one screen must not.
  */
-fun completionsPerDay(completedAt: List<Long>, window: StatsWindow, clock: Clock): List<Int> {
-    val zone = clock.zone
+fun completionsPerDay(completedAt: List<Long>, window: StatsWindow, clock: Clock): List<Int> =
+    completionsPerDay(completedAt, window, clock.zone)
+
+fun completionsPerDay(completedAt: List<Long>, window: StatsWindow, zone: ZoneId): List<Int> {
     val counts = IntArray(window.dayCount)
     completedAt.forEach { millis ->
         val index = (localDateOf(millis, zone).toEpochDay() - window.fromDay).toInt()
@@ -35,7 +39,7 @@ fun completionsPerDay(completedAt: List<Long>, window: StatsWindow, clock: Clock
 }
 
 /**
- * Days in a row, ending today, on which something was completed.
+ * Days in a row, ending on [today], on which something was completed.
  *
  * **Today counts only once something has been completed today**, so the number does not fall to
  * zero every morning and climb back during the day — a streak that punishes you for getting up is
@@ -44,9 +48,12 @@ fun completionsPerDay(completedAt: List<Long>, window: StatsWindow, clock: Clock
  */
 fun streakEndingToday(completedAt: List<Long>, clock: Clock): Int {
     val zone = clock.zone
+    return streakEndingToday(completedAt, zone, LocalDate.ofInstant(clock.instant(), zone).toEpochDay())
+}
+
+fun streakEndingToday(completedAt: List<Long>, zone: ZoneId, today: Long): Int {
     val days = completedAt.mapTo(mutableSetOf()) { localDateOf(it, zone).toEpochDay() }
     if (days.isEmpty()) return 0
-    val today = LocalDate.ofInstant(clock.instant(), zone).toEpochDay()
     var day = if (today in days) today else today - 1
     var streak = 0
     while (day in days) {

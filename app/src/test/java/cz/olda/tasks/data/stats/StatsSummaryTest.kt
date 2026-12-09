@@ -1,6 +1,7 @@
 package cz.olda.tasks.data.stats
 
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import org.junit.Assert.assertEquals
@@ -265,6 +266,38 @@ class StatsSummaryTest {
         assertEquals(2, summary.inboxWithoutADay)
     }
 
+    /**
+     * `liveZoneClock` re-reads the zone on every call, so a flight can move it between two
+     * statements of one summary. A completion counted in `doneTotal` and missing from `perDay`
+     * would be the screen contradicting itself, which is the one thing the spec says it must
+     * never do — so the zone is read once and carried.
+     */
+    @Test
+    fun oneSummaryReadsTheZoneOnce() {
+        val zones = listOf(zone, ZoneId.of("America/New_York"))
+        var asked = 0
+        val shifting = object : Clock() {
+            override fun getZone(): ZoneId = zones[asked++ % zones.size]
+            override fun withZone(zone: ZoneId?): Clock = this
+            override fun instant(): Instant = clock.instant()
+        }
+        // Half past midnight on the window's first morning. Six hours earlier in New York, which
+        // is the day before the window opens.
+        val justAfterMidnight = LocalDate.ofEpochDay(week.fromDay)
+            .atTime(0, 30).atZone(zone).toInstant().toEpochMilli()
+
+        val summary = summarise(
+            listOf(done().copy(completedAt = justAfterMidnight)),
+            emptyList(),
+            inbox,
+            week,
+            shifting,
+        )
+
+        assertEquals(1, summary.doneTotal)
+        assertEquals("counted in the total, so it has to be in the chart too", 1, summary.perDay.sum())
+    }
+
     // --- planned time ---
 
     @Test
@@ -292,6 +325,23 @@ class StatsSummaryTest {
 
         assertEquals(375, summary.completedPlannedMinutes)
         assertEquals("only the open work due inside the window", 420, summary.plannedMinutes)
+    }
+
+    /**
+     * The threshold and the total have to count the same tasks. The spec puts the panel's
+     * condition at five *tasks in the period* with a length, and the total it then shows is the
+     * completions plus the open work due inside the window — so a threshold that counted only
+     * completions could hide a panel with fifteen tasks behind it.
+     */
+    @Test
+    fun threeCompletionsAndTwelveOpenLengthsAreEnough() {
+        val summary = summaryOf(
+            completions = List(3) { done(minutes = 30) },
+            open = List(12) { open(due = today, minutes = 15) },
+        )
+
+        assertEquals(90, summary.completedPlannedMinutes)
+        assertEquals(270, summary.plannedMinutes)
     }
 
     @Test

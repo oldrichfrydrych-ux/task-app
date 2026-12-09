@@ -635,3 +635,29 @@ Two findings were ruled on rather than fixed:
   stands against CLAUDE.md's "user-facing text only in strings.xml": there is no word in it to
   translate, only a list's name, a number and a separator. If the app is ever localised, that line
   moves to a resource.
+
+### Resolved, 9 December 2026
+
+Seven of the eight were fixed on Olda's word, each with a test that failed first:
+
+- **1** — `completionsPerDay` and `streakEndingToday` gained `ZoneId` overloads and `summarise`
+  reads the zone once and carries it. The test that can fail is
+  `StatsSummaryTest.oneSummaryReadsTheZoneOnce`: a completion at 00:30 on the window's first
+  morning, under a clock that alternates Prague and New York. With two reads it is counted in
+  `doneTotal` and missing from `perDay` — the screen contradicting itself.
+- **2** — `summarise` takes `today` from `window.toDay` instead of reading the clock again, so the
+  waiting numbers and the chart cannot end up on different days.
+- **3** — the planned-time threshold now counts completions plus the open work due inside the
+  window, the same tasks the total sums.
+- **4** — `stats_waiting_clear` deleted.
+- **5** — the KDoc now says `completedAt` has no index and both queries are scans.
+- **7** — `assert` replaced by `assertTrue`.
+- **8** — fixed in the screen rather than the ViewModel: a summary carries the period it was
+  counted for, and `StatsContent` draws nothing while that differs from the chosen chip. A rule
+  with no timing in it, unlike prepending a null to the flow, which `StateFlow` may conflate away.
+
+**6 stands, and here is why.** Dividing a 30-day average by 30 while the app is younger than that
+reads low, but there is nothing honest to divide by instead: the app stores no install date, and
+`earliestCompletion` is the first *completion*, not the first day the app existed. The number
+`createdAt` would have supplied is exactly what Task 7 was for, and that task was dropped. "30
+days" divided by 30 is at least the thing the label says.
