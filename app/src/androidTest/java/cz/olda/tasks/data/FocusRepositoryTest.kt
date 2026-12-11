@@ -372,6 +372,33 @@ class FocusRepositoryTest {
         assertTrue("the open row is listed as a past one", closed.none { it.id == open })
     }
 
+    @Test fun changingOnlyTheTaskLeavesTheTimesAndThePausesAlone() = runBlocking<Unit> {
+        val taskId = newTask()
+        val id = focus.addPast(null, startedAt = 5_000, endedAt = 5_000 + 45 * minute)
+        db.focusSessionDao().update(db.focusSessionDao().get(id)!!.copy(pausedMillis = 5 * minute))
+
+        assertTrue(focus.setTask(id, taskId))
+        val row = allRows().single()
+        assertEquals(taskId, row.taskId)
+        assertEquals(5 * minute, row.pausedMillis)
+        assertEquals(40 * minute, db.focusSessionDao().closedMillisForTask(taskId))
+        assertFalse("a row that is gone cannot be named", focus.setTask(id + 99, taskId))
+    }
+
+    @Test fun aDiscardedRowIsHandedBackAndRestoredExactly() = runBlocking<Unit> {
+        val id = focus.addPast(null, startedAt = 5_000, endedAt = 5_000 + 45 * minute)
+        db.focusSessionDao().update(db.focusSessionDao().get(id)!!.copy(pausedMillis = 5 * minute))
+        val before = allRows().single()
+
+        val removed = focus.discard(id)
+        assertEquals(before, removed)
+        assertTrue(allRows().isEmpty())
+        assertNull("a second discard has nothing to return", focus.discard(id))
+
+        focus.restore(removed!!)
+        assertEquals(before, allRows().single())
+    }
+
     // --- what task detail reads ---
 
     /** The open session is shown beside the total and never inside it. */

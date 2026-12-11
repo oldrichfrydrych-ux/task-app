@@ -426,6 +426,7 @@
     <string name="focus_past_add">Add a session</string>
     <string name="focus_past_empty">Nothing recorded yet. A session you forgot to time can be added by hand.</string>
     <string name="focus_past_yesterday">Yesterday</string>
+    <string name="focus_past_discarded">Session discarded</string>
     <string name="focus_past_range">%1$s–%2$s</string>
     <string name="focus_past_edit_description">Edit the session from %1$s</string>
     <string name="focus_past_discard_description">Discard the session from %1$s</string>

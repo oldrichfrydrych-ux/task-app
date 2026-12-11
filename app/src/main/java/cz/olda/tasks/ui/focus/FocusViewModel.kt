@@ -8,6 +8,7 @@ import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.entity.FocusMode
+import cz.olda.tasks.data.entity.FocusSessionEntity
 import cz.olda.tasks.data.focus.FocusRun
 import cz.olda.tasks.data.focus.RingState
 import cz.olda.tasks.data.focus.ringFraction
@@ -238,21 +239,31 @@ class FocusViewModel(
     }
 
     /**
-     * Writes what the editor was given and closes it. The repository has the last word: a span it
-     * refuses leaves the editor open and the row as it was.
+     * Writes what the editor was given and closes it. The editor refuses a bad span before it gets
+     * here, and the repository refuses it again; either way no row is written.
      */
     fun saveEditor(startedAt: Long, endedAt: Long, taskId: Long?) = viewModelScope.launch {
         val draft = editing.value ?: return@launch
-        val written = if (draft.id == null) {
-            repository.addPast(taskId, startedAt, endedAt) > 0
-        } else {
-            repository.correct(draft.id, startedAt, endedAt, taskId)
+        val untouchedTimes = draft.id != null && !draft.askingForEnd &&
+            startedAt == draft.startedAt && endedAt == draft.endedAt
+        when {
+            draft.id == null -> repository.addPast(taskId, startedAt, endedAt)
+            // Only the task changed: `correct` would clear his pauses and the row would grow.
+            untouchedTimes -> repository.setTask(draft.id, taskId)
+            else -> repository.correct(draft.id, startedAt, endedAt, taskId)
         }
-        if (written) editing.value = null
+        // Closed whatever the answer: a row that has vanished leaves nothing to keep editing, and the
+        // editor has already refused every span the repository would.
+        editing.value = null
     }
 
-    /** Removes a past session for good: the list and every total lose it. */
-    fun discard(id: Long) = viewModelScope.launch { repository.discard(id) }
+    /**
+     * Removes a past session: the list and every total lose it. Returns the removed row so the
+     * screen can offer an undo, which hands it to [restore].
+     */
+    suspend fun discardForUndo(id: Long): FocusSessionEntity? = repository.discard(id)
+
+    fun restore(session: FocusSessionEntity) = viewModelScope.launch { repository.restore(session) }
 
 
     private suspend fun build(state: FocusState, opened: Long?): FocusUi {

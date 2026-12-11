@@ -324,7 +324,8 @@ fun SessionEditor(
         confirmButton = {
             TextButton(
                 onClick = {
-                    when (val check = checkSpan(startText, endText, draft.startedAt, draft.endedAt, zone, now)) {
+                    // The tick can be a second older than the end the editor opened with: that end is not the future.
+                    when (val check = checkSpan(startText, endText, draft.startedAt, draft.endedAt, zone, maxOf(now, draft.endedAt))) {
                         is SpanCheck.Ok -> onSave(check.startedAt, check.endedAt, taskId)
                         is SpanCheck.Refused -> problem = check.problem
                     }

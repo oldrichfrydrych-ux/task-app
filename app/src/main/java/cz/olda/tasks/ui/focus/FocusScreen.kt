@@ -19,8 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,10 +41,12 @@ import cz.olda.tasks.data.focus.elapsedMillis
 import cz.olda.tasks.data.focus.isForgotten
 import cz.olda.tasks.platform.QuietAllowances
 import cz.olda.tasks.platform.QuietSenders
+import cz.olda.tasks.ui.LocalSnackbarHostState
 import cz.olda.tasks.ui.sound.Cue
 import cz.olda.tasks.ui.sound.LocalSoundCue
 import cz.olda.tasks.ui.theme.parseHex
 import java.util.Locale
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -60,6 +65,10 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
     val taskChoices by viewModel.taskChoices.collectAsStateWithLifecycle()
     val current = ui ?: return
     val sounds = LocalSoundCue.current
+    val snackbar = LocalSnackbarHostState.current
+    val scope = rememberCoroutineScope()
+    val discardedMessage = stringResource(R.string.focus_past_discarded)
+    val undoLabel = stringResource(R.string.undo)
 
     // The state's `forgotten` was worked out when it was read; the tick has moved on since.
     val state = current.state.copy(
@@ -79,7 +88,21 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
                 PastSessions(
                     sessions = past,
                     onEdit = viewModel::edit,
-                    onDiscard = { viewModel.discard(it) },
+                    onDiscard = { id ->
+                        scope.launch {
+                            val removed = viewModel.discardForUndo(id) ?: return@launch
+                            snackbar.currentSnackbarData?.dismiss()
+                            val result = snackbar.showSnackbar(
+                                message = discardedMessage,
+                                actionLabel = undoLabel,
+                                duration = SnackbarDuration.Short,
+                            )
+                            if (result == SnackbarResult.ActionPerformed) {
+                                sounds.play(Cue.Undo)
+                                viewModel.restore(removed)
+                            }
+                        }
+                    },
                     onAdd = viewModel::addByHand,
                     zone = viewModel.zone,
                     modifier = Modifier.weight(1f),

@@ -181,11 +181,31 @@ class FocusRepository(
         )
     }
 
-
-    suspend fun discard(id: Long): Unit = lock.withLock {
-        val session = dao.get(id) ?: return
+    /** Removes the row and returns it, so a caller that offers an undo can [restore] it; null if it was gone. */
+    suspend fun discard(id: Long): FocusSessionEntity? = lock.withLock {
+        val session = dao.get(id) ?: return null
         if (session.endedAt == null) bells.cancel()
         dao.delete(session)
+        session
+    }
+
+    /**
+     * Puts a [discard]ed row back exactly as it was, id and pauses included. A row that was open is
+     * not restored while another is: at most one open row is the rule the lock keeps.
+     */
+    suspend fun restore(session: FocusSessionEntity): Unit = lock.withLock {
+        if (session.endedAt == null && dao.countRunning() > 0) return
+        dao.insert(session)
+    }
+
+    /**
+     * Changes only which task a session is on. Unlike [correct] it leaves the times and the pauses
+     * alone, so naming a row differently cannot change how much time it is worth. False if it is gone.
+     */
+    suspend fun setTask(id: Long, taskId: Long?): Boolean = lock.withLock {
+        val session = dao.get(id) ?: return false
+        dao.update(session.copy(taskId = taskId))
+        true
     }
 
     /**

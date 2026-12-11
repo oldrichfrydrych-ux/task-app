@@ -1,6 +1,12 @@
 package cz.olda.tasks.ui.focus
 
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
@@ -8,6 +14,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -28,6 +35,7 @@ import cz.olda.tasks.data.entity.FocusMode
 import cz.olda.tasks.data.entity.FocusSessionEntity
 import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.data.focus.BellBooking
+import cz.olda.tasks.ui.LocalSnackbarHostState
 import cz.olda.tasks.ui.theme.AppTheme
 import java.time.Clock
 import java.time.Instant
@@ -41,7 +49,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
@@ -116,8 +123,23 @@ class PastSessionsTest {
 
     private suspend fun rows() = db.focusSessionDao().observeBetween(0, Long.MAX_VALUE).first()
 
+    /** The screen with the shell's snackbar host beside it, which the discard's Undo is shown in. */
+    private fun showContent() {
+        val snackbars = SnackbarHostState()
+        compose.setContent {
+            AppTheme {
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbars) {
+                    Box {
+                        FocusScreen(viewModel)
+                        SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
+                    }
+                }
+            }
+        }
+    }
+
     private fun showFocusScreen() {
-        compose.setContent { AppTheme { FocusScreen(viewModel) } }
+        showContent()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithTag("screen-FocusStart").fetchSemanticsNodes().isNotEmpty()
         }
@@ -251,6 +273,49 @@ class PastSessionsTest {
         compose.onNodeWithTag("focus-past-row-$keep").assertIsDisplayed()
     }
 
+    // --- what a correction must not do, and what discarding must allow back ---
+
+    /** He opens a row to fix a name; the 40 minutes it is worth must not become 45. */
+    @Test fun changingOnlyTheTaskKeepsThePauseAndTheWorkedTime() = runBlocking<Unit> {
+        val first = newTask("Write report")
+        val second = newTask("Call Pavel")
+        val id = closedSession(at(10, 9, 0), at(10, 9, 45), taskId = first, pausedMillis = 5 * minute)
+        showFocusScreen()
+
+        compose.onNodeWithTag("focus-past-row-$id").performClick()
+        compose.onNodeWithTag("focus-editor-task-search").performTextInput("pavel")
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("focus-editor-task-$second").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithTag("focus-editor-task-$second").performClick()
+        compose.onNodeWithTag("focus-editor-save").performClick()
+
+        compose.waitUntil(5_000) { runBlocking { rows().single().taskId } == second }
+        val row = rows().single()
+        assertEquals(at(10, 9, 0), row.startedAt)
+        assertEquals(at(10, 9, 45), row.endedAt)
+        assertEquals("the pause was thrown away", 5 * minute, row.pausedMillis)
+        assertEquals(40 * minute, db.focusSessionDao().closedMillisForTask(second))
+        compose.onNodeWithTag("focus-past-length-$id").assertTextEquals("40 min")
+    }
+
+    @Test fun aDiscardedSessionComesBackWithItsPauseWhenUndoIsTapped() = runBlocking<Unit> {
+        val task = newTask("Write report")
+        val id = closedSession(at(10, 9, 0), at(10, 9, 45), taskId = task, pausedMillis = 5 * minute)
+        val before = rows().single()
+        showFocusScreen()
+
+        compose.onNodeWithTag("focus-past-discard-$id").performClick()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText(text(R.string.focus_past_discarded)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(text(R.string.undo)).performClick()
+
+        compose.waitUntil(5_000) { runBlocking { rows().size } == 1 }
+        assertEquals("not the row it was", before, rows().single())
+        compose.onNodeWithTag("focus-past-length-$id").assertTextEquals("40 min")
+    }
+
     // --- the forgotten session's third way out ---
 
     @Test fun typingTheEndOfAForgottenSessionClosesItAtThatTime() = runBlocking<Unit> {
@@ -261,7 +326,7 @@ class PastSessionsTest {
                 mode = FocusMode.STOPWATCH, plannedMillis = null,
             ),
         )
-        compose.setContent { AppTheme { FocusScreen(viewModel) } }
+        showContent()
         compose.waitUntil(5_000) {
             compose.onAllNodesWithTag("focus-forgotten").fetchSemanticsNodes().isNotEmpty()
         }
@@ -278,7 +343,6 @@ class PastSessionsTest {
         assertEquals(at(10, 12, 15), row.endedAt)
         assertEquals(task, row.taskId)
         assertNull(db.focusSessionDao().observeRunning().first())
-        assertNotNull(row.endedAt)
         assertEquals(255 * minute, db.focusSessionDao().closedMillisForTask(task))
     }
 }
