@@ -89,11 +89,13 @@ object AppViewModelProvider {
             )
         }
         initializer {
+            val taskId = checkNotNull(createSavedStateHandle().get<Long>("taskId"))
             TaskDetailViewModel(
-                checkNotNull(createSavedStateHandle().get<Long>("taskId")),
+                taskId,
                 container().taskRepository,
                 container().listRepository,
                 container().tagRepository,
+                container().focusRepository.observeTaskFocus(taskId),
             )
         }
     }

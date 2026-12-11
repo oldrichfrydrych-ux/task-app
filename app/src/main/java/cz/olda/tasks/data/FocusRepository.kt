@@ -6,6 +6,8 @@ import cz.olda.tasks.data.entity.FocusSessionEntity
 import cz.olda.tasks.data.focus.BellBooking
 import cz.olda.tasks.data.focus.FocusRun
 import cz.olda.tasks.data.focus.isForgotten
+import cz.olda.tasks.data.focus.TaskFocus
+import cz.olda.tasks.data.focus.TaskRun
 import cz.olda.tasks.data.focus.remainingMillis
 import java.time.Clock
 import kotlinx.coroutines.flow.Flow
@@ -158,6 +160,23 @@ class FocusRepository(
         val session = dao.get(id) ?: return
         if (session.endedAt == null) bells.cancel()
         dao.delete(session)
+    }
+
+    /**
+     * What task detail says about focus on [taskId]: the closed total and whether a session on it is
+     * open. The total is the one query that already clamps and subtracts pauses, re-asked whenever
+     * one of the task's rows changes; the open row is read from the same emission and kept out of it.
+     */
+    fun observeTaskFocus(taskId: Long): Flow<TaskFocus> = dao.observeForTask(taskId).map { rows ->
+        val open = rows.firstOrNull { it.endedAt == null }
+        TaskFocus(
+            closedMillis = dao.closedMillisForTask(taskId),
+            run = when {
+                open == null -> TaskRun.Idle
+                open.pausedAt != null -> TaskRun.Paused
+                else -> TaskRun.Running
+            },
+        )
     }
 
     /** What the task has already earned: closed sessions only, so a ring can start from it. */

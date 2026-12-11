@@ -5,6 +5,15 @@ import java.time.Clock
 /** How many of a period's completions went to one list, in that list's own colour. */
 data class ListShare(val name: String, val colorHex: String, val count: Int)
 
+/** Focus time that went to one list, in that list's own colour. */
+data class FocusListTime(val name: String, val colorHex: String, val millis: Long)
+
+/** Focus time that went to one task. */
+data class FocusTaskTime(val taskId: Long, val title: String, val millis: Long)
+
+/** How many tasks the focus panel names: the busiest few, not a second task list. */
+const val FOCUS_BUSIEST_TASKS = 3
+
 /**
  * Fewest tasks in the period with a length before the planned-time panel will say anything.
  *
@@ -51,6 +60,17 @@ data class StatsSummary(
     val inboxWithoutADay: Int,
     val plannedMinutes: Int?,
     val completedPlannedMinutes: Int?,
+    /**
+     * Focused time in the window, closed sessions only and pauses left out. Zero means the panel
+     * does not draw.
+     */
+    val focusMillis: Long,
+    /** [focusMillis] per day of the window, on the day each session **started**; same days as [perDay]. */
+    val focusPerDayMillis: List<Long>,
+    /** Focus time by list, biggest first; a session with no task, or no list, is in [focusMillis] only. */
+    val focusByList: List<FocusListTime>,
+    /** The busiest tasks, biggest first, at most [FOCUS_BUSIEST_TASKS]. */
+    val focusBusiestTasks: List<FocusTaskTime>,
 )
 
 /**
@@ -73,6 +93,7 @@ fun summarise(
     inboxListId: Long,
     window: StatsWindow,
     clock: Clock,
+    focus: List<FocusRow> = emptyList(),
 ): StatsSummary {
     val zone = clock.zone
     // Today comes from the window, not from a second reading of the clock. The window is built
@@ -102,6 +123,29 @@ fun summarise(
     // five tasks in the period with a length, and the period holds open work as well as finished.
     val enoughLengths = completedLengths.size + openLengthsInWindow.size >= PLANNED_TIME_MINIMUM
 
+    // Time the sessions were worked, one entry per closed session that started inside the window.
+    // The same zone as everything above, read once: a session is filed under the day it *started*
+    // (the way `dayOf` reads an instant), so one that runs past midnight stays whole on that day.
+    val focusTime = focus.mapNotNull { row ->
+        val day = localDateOf(row.startedAt, zone).toEpochDay()
+        if (day !in window.fromDay..window.toDay) return@mapNotNull null
+        row.workedMillis()?.let { FocusTime(row, day, it) }
+    }
+    val focusPerDay = LongArray(window.dayCount).also { days ->
+        focusTime.forEach { days[(it.day - window.fromDay).toInt()] += it.millis }
+    }.toList()
+    val focusByList = focusTime
+        .filter { it.row.listName.isNotEmpty() }
+        .groupBy { it.row.listId }
+        .map { (_, times) -> FocusListTime(times.first().row.listName, times.first().row.listColorHex, times.sumOf { it.millis }) }
+        .sortedWith(compareByDescending<FocusListTime> { it.millis }.thenBy { it.name })
+    val focusBusiestTasks = focusTime
+        .filter { it.row.taskId != null }
+        .groupBy { it.row.taskId!! }
+        .map { (taskId, times) -> FocusTaskTime(taskId, times.first().row.taskTitle, times.sumOf { it.millis }) }
+        .sortedWith(compareByDescending<FocusTaskTime> { it.millis }.thenBy { it.title })
+        .take(FOCUS_BUSIEST_TASKS)
+
     return StatsSummary(
         period = window.period,
         doneTotal = completions.size,
@@ -121,5 +165,21 @@ fun summarise(
         inboxWithoutADay = open.count { it.listId == inboxListId && it.dueDate == null },
         plannedMinutes = (completedLengths.sum() + openLengthsInWindow.sum()).takeIf { enoughLengths },
         completedPlannedMinutes = completedLengths.sum().takeIf { enoughLengths },
+        focusMillis = focusTime.sumOf { it.millis },
+        focusPerDayMillis = focusPerDay,
+        focusByList = focusByList,
+        focusBusiestTasks = focusBusiestTasks,
     )
 }
+
+/** A closed session with the day it started on and the time it was worked, worked out once. */
+private class FocusTime(val row: FocusRow, val day: Long, val millis: Long)
+
+/**
+ * What this session was worked: its span less its pauses, never below zero; null while it is open.
+ *
+ * The same sum as `FocusSessionDao.closedMillisForTask`, clamped for the same reason — a row whose
+ * pauses outrun its span has been seen, and must cost nothing rather than subtract from a total.
+ */
+private fun FocusRow.workedMillis(): Long? =
+    endedAt?.let { (it - startedAt - pausedMillis).coerceAtLeast(0) }

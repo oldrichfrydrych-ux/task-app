@@ -6,6 +6,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Update
 import cz.olda.tasks.data.entity.FocusSessionEntity
+import cz.olda.tasks.data.stats.FocusRow
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -37,6 +38,26 @@ abstract class FocusSessionDao {
             "ORDER BY startedAt",
     )
     abstract fun observeBetween(fromMillis: Long, toMillis: Long): Flow<List<FocusSessionEntity>>
+
+    /**
+     * The statistics screen's sessions: those that started in `[fromMillis, toMillis]` (inclusive,
+     * like the completions query beside it), each with its task and that task's list **as they are
+     * now**. Open rows come back too, with a null `endedAt`; `summarise` is where they are left out.
+     *
+     * Both joins are lenient, so a session whose task is gone (the foreign key nulls it) or whose
+     * list is gone still counts in the total, with empty names.
+     */
+    @Query(
+        "SELECT focus_session.taskId AS taskId, COALESCE(tasks.title, '') AS taskTitle, " +
+            "COALESCE(tasks.listId, 0) AS listId, COALESCE(lists.name, '') AS listName, " +
+            "COALESCE(lists.colorHex, '') AS listColorHex, focus_session.startedAt AS startedAt, " +
+            "focus_session.endedAt AS endedAt, focus_session.pausedMillis AS pausedMillis " +
+            "FROM focus_session LEFT JOIN tasks ON tasks.id = focus_session.taskId " +
+            "LEFT JOIN lists ON lists.id = tasks.listId " +
+            "WHERE focus_session.startedAt BETWEEN :fromMillis AND :toMillis " +
+            "ORDER BY focus_session.startedAt",
+    )
+    abstract fun observeFocusRows(fromMillis: Long, toMillis: Long): Flow<List<FocusRow>>
 
     @Query("SELECT * FROM focus_session WHERE taskId = :taskId ORDER BY startedAt DESC")
     abstract fun observeForTask(taskId: Long): Flow<List<FocusSessionEntity>>

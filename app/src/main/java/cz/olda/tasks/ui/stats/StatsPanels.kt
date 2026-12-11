@@ -21,9 +21,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
+import cz.olda.tasks.data.stats.ListShare
 import cz.olda.tasks.data.stats.StatsSummary
 import cz.olda.tasks.ui.components.SplitBar
 import cz.olda.tasks.ui.components.SplitBarHeight
+import cz.olda.tasks.ui.components.formatFocusTime
 import cz.olda.tasks.ui.components.formatLength
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -36,8 +38,8 @@ import java.util.Locale
  * drawing a confident nought — an empty on-time bar or a planned-time sentence about two tasks
  * would be a statistic in name only. That rule is why the summary's fields are nullable.
  *
- * There is deliberately **no Focus panel**. Phase 5 writes the sessions it would count; until then
- * "0 h 0 m" would be a lie about a feature that does not exist, and the screen simply has room.
+ * The Focus panel keeps to it: with no focused time in the window it is not drawn, because "0 min"
+ * would be a confident statement about a feature that may never have been used.
  */
 
 /** The tallest a day's column is drawn; the busiest day of the window gets this. */
@@ -96,7 +98,7 @@ fun DonePanel(summary: StatsSummary, modifier: Modifier = Modifier) {
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.testTag("stats-done"),
         )
-        DayColumns(summary.perDay, summary.fromDay)
+        DayColumns(summary.perDay, summary.fromDay, tagPrefix = "stats")
         Quiet(
             text = stringResource(R.string.stats_done_average, formatAverage(summary.averagePerDay)),
             modifier = Modifier.testTag("stats-done-average"),
@@ -124,9 +126,11 @@ fun DonePanel(summary: StatsSummary, modifier: Modifier = Modifier) {
  * **Scaled with a floor, not purely by weight.** The 31 tasks imported from TickTick share one
  * completion time, so one column is 31 and its neighbours are 3; a pure proportion would leave
  * those as a hairline and the chart would read as a spike beside nothing at all.
+ *
+ * [tagPrefix] keeps the Done and Focus charts' test tags apart: both are on the one screen.
  */
 @Composable
-private fun DayColumns(perDay: List<Int>, fromDay: Long) {
+private fun DayColumns(perDay: List<Int>, fromDay: Long, tagPrefix: String) {
     if (perDay.size > MaxDayColumns) return
     val busiest = (perDay.maxOrNull() ?: 0).coerceAtLeast(1)
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -150,11 +154,11 @@ private fun DayColumns(perDay: List<Int>, fromDay: Long) {
                             if (count == 0) MaterialTheme.colorScheme.outlineVariant
                             else MaterialTheme.colorScheme.primary,
                         )
-                        .testTag("stats-column-$index"),
+                        .testTag("$tagPrefix-column-$index"),
                 )
             }
         }
-        if (perDay.size == LabelledDays) DayLabels(perDay.size, fromDay)
+        if (perDay.size == LabelledDays) DayLabels(perDay.size, fromDay, tagPrefix)
     }
 }
 
@@ -170,7 +174,7 @@ private fun DayColumns(perDay: List<Int>, fromDay: Long) {
  * around them stays English.
  */
 @Composable
-private fun DayLabels(count: Int, fromDay: Long) {
+private fun DayLabels(count: Int, fromDay: Long, tagPrefix: String) {
     val formatter = DateTimeFormatter.ofPattern("EEE", Locale.getDefault())
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -183,7 +187,7 @@ private fun DayLabels(count: Int, fromDay: Long) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
-                modifier = Modifier.weight(1f).testTag("stats-day-label-$index"),
+                modifier = Modifier.weight(1f).testTag("$tagPrefix-day-label-$index"),
             )
         }
     }
@@ -298,7 +302,7 @@ fun WaitingPanel(summary: StatsSummary, modifier: Modifier = Modifier) {
 
 /**
  * Planned minutes finished against planned minutes blocked out — **planned, never worked**. The
- * app tracks no time yet; Phase 5's focus timer is what would, and the wording says so.
+ * time worked is the Focus panel's, and the wording here says which of the two this is.
  *
  * Draws nothing below [cz.olda.tasks.data.stats.PLANNED_TIME_MINIMUM] lengths, which the summary
  * decides by leaving the field null.
@@ -316,6 +320,66 @@ fun PlannedTimePanel(summary: StatsSummary, modifier: Modifier = Modifier) {
             text = stringResource(R.string.stats_planned_time_line, formatLength(completed), formatLength(planned)),
             modifier = Modifier.testTag("stats-planned-line"),
         )
+    }
+}
+
+/**
+ * Time worked in the window, from the focus timer: the total, a column a day, where it went by
+ * list and the few tasks that took most of it.
+ *
+ * Draws nothing at all without any focused time. Time with no task is in the total and the chart
+ * but in neither of the two lists, which is how a session started on its own still counts.
+ */
+@Composable
+fun FocusPanel(summary: StatsSummary, modifier: Modifier = Modifier) {
+    if (summary.focusMillis <= 0) return
+    Column(
+        modifier = modifier.fillMaxWidth().testTag("stats-focus"),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        PanelLabel(stringResource(R.string.stats_focus))
+        Text(
+            text = formatFocusTime(summary.focusMillis),
+            style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.testTag("stats-focus-total"),
+        )
+        // Whole minutes, which is as fine as a column can show; a day under a minute is a tick.
+        DayColumns(
+            perDay = summary.focusPerDayMillis.map { (it / 60_000L).toInt() },
+            fromDay = summary.fromDay,
+            tagPrefix = "stats-focus",
+        )
+        if (summary.focusByList.isNotEmpty()) {
+            Column(
+                modifier = Modifier.testTag("stats-focus-bylist"),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                // The bar's weights are whole minutes, never below one: a list with thirty seconds
+                // of focus is a sliver of the bar, not a zero-width segment.
+                SplitBar(
+                    shares = summary.focusByList.map {
+                        ListShare(it.name, it.colorHex, (it.millis / 60_000L).toInt().coerceAtLeast(1))
+                    },
+                )
+                // `map` is inline, so it can ask for strings; `joinToString`'s lambda cannot.
+                Quiet(
+                    summary.focusByList
+                        .map { stringResource(R.string.stats_focus_list_line, it.name, formatFocusTime(it.millis)) }
+                        .joinToString(" · "),
+                    modifier = Modifier.testTag("stats-focus-bylist-line"),
+                )
+            }
+        }
+        if (summary.focusBusiestTasks.isNotEmpty()) {
+            PanelLabel(stringResource(R.string.stats_focus_busiest))
+            summary.focusBusiestTasks.forEachIndexed { index, task ->
+                Quiet(
+                    text = stringResource(R.string.stats_focus_task_line, task.title, formatFocusTime(task.millis)),
+                    modifier = Modifier.testTag("stats-focus-task-$index"),
+                )
+            }
+        }
     }
 }
 

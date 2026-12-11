@@ -9,6 +9,8 @@ import cz.olda.tasks.data.entity.FocusMode
 import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.data.focus.BellBooking
 import cz.olda.tasks.data.focus.FocusRun
+import cz.olda.tasks.data.focus.TaskFocus
+import cz.olda.tasks.data.focus.TaskRun
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -302,5 +304,31 @@ class FocusRepositoryTest {
         focus.stop()
         focus.discard(id)
         assertTrue(allRows().isEmpty())
+    }
+
+    // --- what task detail reads ---
+
+    /** The open session is shown beside the total and never inside it. */
+    @Test fun aTasksFocusKeepsTheClosedTotalApartFromTheOpenSession() = runBlocking<Unit> {
+        val taskId = newTask()
+        focus.start(taskId, FocusMode.STOPWATCH, null)
+        clock.ms += 10 * minute
+        focus.stop()
+        assertEquals(TaskFocus(10 * minute, TaskRun.Idle), focus.observeTaskFocus(taskId).first())
+
+        focus.start(taskId, FocusMode.STOPWATCH, null)
+        clock.ms += 5 * minute
+        assertEquals(TaskFocus(10 * minute, TaskRun.Running), focus.observeTaskFocus(taskId).first())
+
+        focus.pause()
+        assertEquals(TaskFocus(10 * minute, TaskRun.Paused), focus.observeTaskFocus(taskId).first())
+    }
+
+    @Test fun anotherTasksOpenSessionIsNotThisTasksRunningLine() = runBlocking<Unit> {
+        val mine = newTask()
+        val other = newTask()
+        focus.start(other, FocusMode.STOPWATCH, null)
+
+        assertEquals(TaskFocus.None, focus.observeTaskFocus(mine).first())
     }
 }

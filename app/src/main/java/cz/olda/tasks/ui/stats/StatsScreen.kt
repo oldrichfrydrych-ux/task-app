@@ -96,6 +96,9 @@ fun StatsContent(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.testTag("stats-empty"),
             )
+            // Nothing ticked is not nothing done: a week of focusing with no task finished still
+            // has its time to show, and the panel itself says nothing when there is none.
+            FocusPanel(summary)
             return@Column
         }
 
@@ -104,7 +107,7 @@ fun StatsContent(
         ByListPanel(summary)
         WaitingPanel(summary)
         PlannedTimePanel(summary)
-        // Focus is Phase 5's panel and draws nothing until it writes a session.
+        FocusPanel(summary)
     }
 }
 

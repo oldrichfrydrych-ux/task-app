@@ -111,7 +111,7 @@ class AppContainer(context: Context, dbName: String = "tasks.db", bell: BellBook
 
     /** The statistics screen's rows and the summary over them; see `ui/stats`. */
     val statsRepository: StatsRepository by lazy {
-        StatsRepository(database.taskDao(), listRepository, clock)
+        StatsRepository(database.taskDao(), listRepository, database.focusSessionDao(), clock)
     }
 
     val tagRepository: TagRepository by lazy {

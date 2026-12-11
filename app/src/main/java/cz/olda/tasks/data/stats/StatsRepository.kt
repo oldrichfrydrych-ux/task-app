@@ -1,6 +1,7 @@
 package cz.olda.tasks.data.stats
 
 import cz.olda.tasks.data.ListRepository
+import cz.olda.tasks.data.dao.FocusSessionDao
 import cz.olda.tasks.data.dao.TaskDao
 import java.time.Clock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.flow
 class StatsRepository(
     private val taskDao: TaskDao,
     private val listRepository: ListRepository,
+    private val focusDao: FocusSessionDao,
     private val clock: Clock,
 ) {
 
@@ -46,8 +48,9 @@ class StatsRepository(
                 combine(
                     taskDao.observeCompletions(window.fromMillis, window.toMillis),
                     taskDao.observeOpenForStats(),
-                ) { completions, open ->
-                    summarise(completions, open, inboxListId, window, clock)
+                    focusDao.observeFocusRows(window.fromMillis, window.toMillis),
+                ) { completions, open, focus ->
+                    summarise(completions, open, inboxListId, window, clock, focus)
                 }
             },
         )

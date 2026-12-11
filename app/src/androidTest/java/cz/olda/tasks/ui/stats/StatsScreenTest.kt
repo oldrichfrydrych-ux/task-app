@@ -45,6 +45,10 @@ class StatsScreenTest {
         inboxWithoutADay = 3,
         plannedMinutes = 570,
         completedPlannedMinutes = 375,
+        focusMillis = 0,
+        focusPerDayMillis = List(7) { 0L },
+        focusByList = emptyList(),
+        focusBusiestTasks = emptyList(),
     )
 
     private val nothing = full.copy(

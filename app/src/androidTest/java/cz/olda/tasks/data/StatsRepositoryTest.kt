@@ -5,6 +5,8 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import cz.olda.tasks.R
+import cz.olda.tasks.data.entity.FocusMode
+import cz.olda.tasks.data.entity.FocusSessionEntity
 import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.data.stats.StatsPeriod
 import cz.olda.tasks.data.stats.StatsRepository
@@ -50,7 +52,7 @@ class StatsRepositoryTest {
         repo = TaskRepository(db.taskDao(), clock)
         lists = ListRepository(db.listDao(), db.groupDao(), db.headingDao(), clock)
         inbox = lists.inboxId()
-        stats = StatsRepository(db.taskDao(), lists, clock)
+        stats = StatsRepository(db.taskDao(), lists, db.focusSessionDao(), clock)
     }
 
     @After
@@ -250,5 +252,63 @@ class StatsRepositoryTest {
         repeat(4) { completeOn(add("Hotovo $it", minutes = 30), today) }
 
         assertNull(stats.observe(StatsPeriod.Week).first().plannedMinutes)
+    }
+
+    // --- focus time ---
+
+    private fun at(day: LocalDate, hour: Int, minute: Int = 0): Long =
+        day.atTime(hour, minute).atZone(zone).toInstant().toEpochMilli()
+
+    private suspend fun session(
+        taskId: Long?,
+        start: Long,
+        end: Long?,
+        paused: Long = 0,
+    ) = db.focusSessionDao().insert(
+        FocusSessionEntity(
+            taskId = taskId, startedAt = start, endedAt = end, pausedAt = null,
+            pausedMillis = paused, mode = FocusMode.STOPWATCH, plannedMillis = null,
+        ),
+    )
+
+    @Test
+    fun focusTimeIsReadThroughTheTaskToItsListAsItIsNow() = runBlocking {
+        val work = lists.createList("Práce", colorHex = "#FF8A65")
+        val task = add("Napsat zprávu", listId = work)
+        session(task, at(today, 9), at(today, 9, 25), paused = 5 * 60_000L)
+
+        val summary = stats.observe(StatsPeriod.Week).first()
+
+        assertEquals(20 * 60_000L, summary.focusMillis)
+        assertEquals("Práce", summary.focusByList.single().name)
+        assertEquals("#FF8A65", summary.focusByList.single().colorHex)
+        assertEquals("Napsat zprávu", summary.focusBusiestTasks.single().title)
+    }
+
+    @Test
+    fun theRunningSessionIsNotFocusTime() = runBlocking {
+        val task = add("Napsat zprávu")
+        session(task, at(today, 9), at(today, 9, 10))
+        session(task, at(today, 13), end = null)
+
+        assertEquals(10 * 60_000L, stats.observe(StatsPeriod.Week).first().focusMillis)
+    }
+
+    @Test
+    fun aSessionWithNoTaskIsStillCounted() = runBlocking {
+        session(null, at(today, 9), at(today, 9, 31))
+
+        val summary = stats.observe(StatsPeriod.Week).first()
+
+        assertEquals(31 * 60_000L, summary.focusMillis)
+        assertEquals(emptyList<Any>(), summary.focusByList)
+    }
+
+    @Test
+    fun aSessionBeforeTheWindowIsNotCounted() = runBlocking {
+        session(null, at(today.minusDays(10), 9), at(today.minusDays(10), 10))
+
+        assertEquals(0L, stats.observe(StatsPeriod.Week).first().focusMillis)
+        assertEquals(60 * 60_000L, stats.observe(StatsPeriod.Month).first().focusMillis)
     }
 }

@@ -62,6 +62,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import cz.olda.tasks.R
 import cz.olda.tasks.data.entity.TaskEntity
+import cz.olda.tasks.data.focus.TaskFocus
 import cz.olda.tasks.ui.AppIcons
 import cz.olda.tasks.ui.components.ConfirmDeleteDialog
 import cz.olda.tasks.ui.components.ScreenHeader
@@ -89,10 +90,11 @@ private const val MILLIS_PER_DAY = 86_400_000L
  * no colour. Everything the app had already decided about how it looks was missing from the one
  * screen where a task is actually read and changed.
  *
- * It is now four cards, in the app's own language: what the task says, where and when it is, how
- * it behaves, and its subtasks. Each card rises into place a beat after the one above it (see
- * [arrivalOf]); the priority is a colour, down the edge of the first card and in four pills on the
- * third (see [PriorityPills]); and nothing on the page has a border round it that is not round.
+ * It is now five cards, in the app's own language: what the task says, where and when it is, how
+ * it behaves, what the timer has recorded for it, and its subtasks. Each card rises into place a
+ * beat after the one above it (see [arrivalOf]); the priority is a colour, down the edge of the
+ * first card and in four pills on the third (see [PriorityPills]); and nothing on the page has a
+ * border round it that is not round.
  *
  * Delete stays where Phase 1 put it, last and quiet, away from the title and the back arrow.
  */
@@ -102,8 +104,11 @@ fun TaskDetailScreen(
     onBack: () -> Unit,
     onOpenTask: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    /** Opens the Focus tab ready to start on this task; a caller with no timer leaves it out. */
+    onFocus: (Long) -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val focus by viewModel.focus.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var confirmingDelete by rememberSaveable { mutableStateOf(false) }
     val task = state.task
@@ -125,6 +130,8 @@ fun TaskDetailScreen(
                 task = task,
                 state = state,
                 viewModel = viewModel,
+                focus = focus,
+                onFocus = { onFocus(task.id) },
                 onOpenTask = onOpenTask,
                 onDelete = { confirmingDelete = true },
             )
@@ -159,6 +166,8 @@ private fun TaskFields(
     task: TaskEntity,
     state: TaskDetailState,
     viewModel: TaskDetailViewModel,
+    focus: TaskFocus,
+    onFocus: () -> Unit,
     onOpenTask: (Long) -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -218,6 +227,14 @@ private fun TaskFields(
             state = state,
             viewModel = viewModel,
             modifier = Modifier.arriving(arrivalOf(2)),
+        )
+
+        // Arrives with the subtasks rather than a beat after them: the page's last card must still
+        // start within the spec's window (see [arrivalOf]), and a fifth step would push it out.
+        TaskFocusCard(
+            focus = focus,
+            onFocus = onFocus,
+            modifier = Modifier.arriving(arrivalOf(3)),
         )
 
         // One level only: a subtask has no subtasks section and nothing to add one with.

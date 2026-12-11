@@ -34,3 +34,23 @@ data class OpenRow(
     val listId: Long,
     val durationMinutes: Int?,
 )
+
+/**
+ * One focus session that started inside the period, with the task and list it belongs to **as they
+ * are now**. [endedAt] is null for the session that is running, which `summarise` leaves out: a
+ * running session is shown live elsewhere and is never folded into a total.
+ *
+ * The task and list fields are empty and [taskId] null for a session started on its own, and the
+ * list fields are empty for a task whose list row is gone — the join is lenient, like
+ * [CompletionRow]'s, so the time still counts in the total.
+ */
+data class FocusRow(
+    val taskId: Long?,
+    val taskTitle: String,
+    val listId: Long,
+    val listName: String,
+    val listColorHex: String,
+    val startedAt: Long,
+    val endedAt: Long?,
+    val pausedMillis: Long,
+)

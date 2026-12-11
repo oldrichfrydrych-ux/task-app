@@ -359,8 +359,16 @@
         <item quantity="other">%1$d in the Inbox with no day</item>
     </plurals>
     <string name="stats_planned_time">Planned time</string>
-    <!-- %1$s and %2$s are lengths like "6 h 15" or "45 min". Planned, never worked: Phase 5 owns that. -->
+    <!-- %1$s and %2$s are lengths like "6 h 15" or "45 min". Planned, never worked: the Focus panel has what was worked. -->
     <string name="stats_planned_time_line">You finished %1$s of the %2$s you had planned</string>
+    <string name="stats_focus">Focus</string>
+    <!-- A day or a task with less than a minute of focus; formatLength would say "0 min". -->
+    <string name="focus_under_a_minute">Under a minute</string>
+    <string name="stats_focus_busiest">Most time on</string>
+    <!-- %1$s is a task's title, %2$s a time like "45 min". -->
+    <string name="stats_focus_task_line">%1$s · %2$s</string>
+    <!-- %1$s is a list's name, %2$s a time like "1 h 20". -->
+    <string name="stats_focus_list_line">%1$s %2$s</string>
 
     <!-- Search -->
     <string name="search">Search</string>
@@ -413,6 +421,12 @@
     <string name="focus_start_pomodoro_hint">Rounds with breaks between them</string>
     <string name="focus_start_stopwatch">Stopwatch</string>
     <string name="focus_start_stopwatch_hint">Counts up until you stop</string>
+    <!-- Task detail -->
+    <string name="task_focus_label">Focus time</string>
+    <string name="task_focus_none">Nothing tracked yet</string>
+    <string name="task_focus_button">Focus</string>
+    <string name="task_focus_running">Focusing on this now</string>
+    <string name="task_focus_paused">Focus paused on this</string>
     <!-- Settings: Focus -->
     <string name="settings_focus">Focus</string>
     <string name="focus_quiet_granted">While you focus, the phone is switched to priority-only Do Not Disturb and put back afterwards. Who counts as priority stays your choice in Android.</string>

@@ -67,6 +67,10 @@ class StatsPanelsTest {
         inboxWithoutADay = inboxWithoutADay,
         plannedMinutes = plannedMinutes,
         completedPlannedMinutes = completedPlannedMinutes,
+        focusMillis = 0,
+        focusPerDayMillis = List(perDay.size) { 0L },
+        focusByList = emptyList(),
+        focusBusiestTasks = emptyList(),
     )
 
     // --- Done ---
@@ -317,24 +321,5 @@ class StatsPanelsTest {
         }
 
         rule.onNodeWithTag("stats-planned").assertExists()
-    }
-
-    // --- Focus, which Phase 5 owns ---
-
-    /**
-     * The design keeps a place for focus time and draws nothing until Phase 5 writes a session.
-     * A panel reading "0 h 0 m" would be a lie about a feature that does not exist.
-     */
-    @Test
-    fun thereIsNoFocusPanelYet() {
-        val panels = StatsPanelsTest::class.java.classLoader!!
-            .loadClass("cz.olda.tasks.ui.stats.StatsPanelsKt")
-            .declaredMethods
-            .map { it.name }
-
-        assertTrue(
-            "a Focus panel must wait for Phase 5, not ship as noughts: $panels",
-            panels.none { it.contains("Focus") },
-        )
     }
 }

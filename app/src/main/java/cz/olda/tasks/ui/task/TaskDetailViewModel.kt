@@ -9,6 +9,7 @@ import cz.olda.tasks.data.entity.HeadingEntity
 import cz.olda.tasks.data.entity.ListEntity
 import cz.olda.tasks.data.entity.TagEntity
 import cz.olda.tasks.data.entity.TaskEntity
+import cz.olda.tasks.data.focus.TaskFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -17,6 +18,7 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -49,6 +51,8 @@ class TaskDetailViewModel(
     private val taskRepository: TaskRepository,
     private val listRepository: ListRepository,
     private val tagRepository: TagRepository,
+    /** The task's focus time and whether a session on it is open; nothing for a caller with no timer. */
+    observeFocus: Flow<TaskFocus> = flowOf(TaskFocus.None),
     /** Outlives the ViewModel, so text typed just before leaving the screen is still written. */
     private val flushScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) : ViewModel() {
@@ -84,6 +88,9 @@ class TaskDetailViewModel(
             tags = emptyList(),
         ),
     )
+
+    val focus: StateFlow<TaskFocus> = observeFocus
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaskFocus.None)
 
     // Each edit re-reads the stored task under this lock, so two quick edits (say title, then
     // notes) cannot write each other's old values back.

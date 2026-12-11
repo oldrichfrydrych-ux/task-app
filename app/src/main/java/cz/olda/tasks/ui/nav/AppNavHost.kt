@@ -8,7 +8,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavController
@@ -73,6 +78,11 @@ fun AppNavHost(
     val animate = LocalAnimationsEnabled.current
     // In bar order, which is also the order the eye expects them to move in.
     val tabs = remember { Destination.entries.map { it.route } }
+
+    // The task a Focus button on task detail asked to start on. The Focus tab is a plain route, so
+    // this travels beside the navigation rather than in it; it is cleared when the tab is left, so
+    // a later visit from the bar opens on nothing.
+    var focusTaskId by remember { mutableStateOf<Long?>(null) }
 
     val betweenTabs: AnimatedContentTransitionScope<NavBackStackEntry>.() -> Boolean = {
         initialState.destination.route in tabs && targetState.destination.route in tabs
@@ -156,10 +166,13 @@ fun AppNavHost(
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             )
         }
-        // Opened from the tab, the chip on Today, or (later) a task. A task that no longer exists is
-        // handled by the ViewModel: the start face names nothing and a start writes no task.
+        // Opened from the tab, the chip on Today, or a task's Focus button. A task that no longer
+        // exists is handled by the ViewModel: the start face names nothing and a start writes no task.
         composable(Destination.Focus.route) {
-            FocusScreen(viewModel = viewModel(factory = AppViewModelProvider.Factory))
+            val focus: FocusViewModel = viewModel(factory = AppViewModelProvider.Factory)
+            LaunchedEffect(focusTaskId) { focus.openFor(focusTaskId) }
+            DisposableEffect(Unit) { onDispose { focusTaskId = null } }
+            FocusScreen(viewModel = focus)
         }
         composable(
             Routes.LIST,
@@ -179,6 +192,10 @@ fun AppNavHost(
                 viewModel = viewModel(factory = AppViewModelProvider.Factory),
                 onBack = { navController.popBackStack() },
                 onOpenTask = { navController.navigate(Routes.task(it)) },
+                onFocus = {
+                    focusTaskId = it
+                    navController.openTab(Destination.Focus)
+                },
             )
         }
         // Reachable since 1 December, from the foot of the Lists screen. It was written in Phase 1
