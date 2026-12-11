@@ -416,6 +416,8 @@
     <string name="focus_fix_stop_now">Stop it now</string>
     <string name="focus_fix_type_end">Type when it ended</string>
     <string name="focus_fix_discard">Discard it</string>
+    <string name="focus_fix_discard_confirm_title">Discard this session?</string>
+    <string name="focus_fix_discard_confirm_message">The whole sitting goes, and nothing can bring it back. If any of it was work, type when it ended instead.</string>
     <string name="focus_start_title">Start focusing</string>
     <string name="focus_start_pomodoro">Pomodoro</string>
     <string name="focus_start_pomodoro_hint">Rounds with breaks between them</string>

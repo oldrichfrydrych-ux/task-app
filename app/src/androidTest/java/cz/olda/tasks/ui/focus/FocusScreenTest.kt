@@ -1,10 +1,12 @@
 package cz.olda.tasks.ui.focus
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -151,9 +153,39 @@ class FocusScreenTest {
         )
 
         compose.onNodeWithTag("focus-forgotten").assertIsDisplayed()
-        FocusFix.entries.forEach { compose.onNodeWithTag("focus-fix-${it.name}").performClick() }
+        FocusFix.entries.forEach { compose.onNodeWithTag("focus-fix-${it.name}").assertIsDisplayed() }
+        // Discard asks first and so reports nothing here; it has its own test.
+        compose.onNodeWithTag("focus-fix-${FocusFix.StopNow.name}").performClick()
+        compose.onNodeWithTag("focus-fix-${FocusFix.TypeTheEnd.name}").performClick()
 
-        assertEquals(listOf(FocusFix.StopNow, FocusFix.TypeTheEnd, FocusFix.Discard), chosen)
+        assertEquals(listOf(FocusFix.StopNow, FocusFix.TypeTheEnd), chosen)
+    }
+
+    /**
+     * Discard is a full-width button directly under "Type when it ended", it destroys a record that
+     * may hold real work, and nothing can put it back - so it asks, and a cancelled question
+     * discards nothing.
+     */
+    @Test fun discardingAForgottenSessionIsAskedAboutFirst() {
+        val chosen = mutableListOf<FocusFix>()
+        screen(
+            running(session(FocusMode.STOPWATCH, workedMillis = 9 * 60 * minute), forgotten = true),
+            onFix = { chosen += it },
+        )
+
+        compose.onNodeWithTag("focus-fix-${FocusFix.Discard.name}").performClick()
+        compose.onNodeWithTag("delete-confirm").assertIsDisplayed()
+        assertEquals("the tap alone destroyed the record", emptyList<FocusFix>(), chosen)
+
+        compose.onNodeWithTag("delete-cancel").performClick()
+        compose.onAllNodesWithTag("delete-confirm").assertCountEquals(0)
+        assertEquals("cancelling destroyed the record", emptyList<FocusFix>(), chosen)
+
+        compose.onNodeWithTag("focus-fix-${FocusFix.Discard.name}").performClick()
+        compose.onNodeWithTag("delete-confirm").performClick()
+
+        assertEquals(listOf(FocusFix.Discard), chosen)
+        compose.onAllNodesWithTag("delete-confirm").assertCountEquals(0)
     }
 
     @Test fun theScreenSaysWhenTheQuietIsOff() {

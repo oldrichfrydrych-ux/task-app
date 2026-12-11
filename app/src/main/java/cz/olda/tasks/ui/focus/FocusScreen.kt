@@ -24,6 +24,9 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -42,6 +45,7 @@ import cz.olda.tasks.data.focus.isForgotten
 import cz.olda.tasks.platform.QuietAllowances
 import cz.olda.tasks.platform.QuietSenders
 import cz.olda.tasks.ui.LocalSnackbarHostState
+import cz.olda.tasks.ui.components.ConfirmDeleteDialog
 import cz.olda.tasks.ui.sound.Cue
 import cz.olda.tasks.ui.sound.LocalSoundCue
 import cz.olda.tasks.ui.theme.parseHex
@@ -492,9 +496,19 @@ private fun Buttons(
     }
 }
 
-/** Offered in place of the two buttons when a session has run for hours: what should become of it. */
+/**
+ * Offered in place of the two buttons when a session has run for hours: what should become of it.
+ *
+ * **Discard asks first.** The three are stacked full-width buttons with "Type when it ended" right
+ * above "Discard it", and the row may hold real work he opened the panel to *correct* - so a thumb
+ * one button low used to destroy a record outright. A confirmation and not an undo, because
+ * `FocusRepository.restore` silently declines to put an open row back while another session is
+ * open: an undo on this path would have a hole in it that a question does not.
+ */
 @Composable
 private fun ForgottenPanel(onFix: (FocusFix) -> Unit) {
+    var confirming by rememberSaveable { mutableStateOf(false) }
+
     Column(
         modifier = Modifier.fillMaxWidth().testTag("focus-forgotten"),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -513,11 +527,24 @@ private fun ForgottenPanel(onFix: (FocusFix) -> Unit) {
                 FocusFix.Discard -> R.string.focus_fix_discard
             }
             OutlinedButton(
-                onClick = { onFix(fix) },
+                onClick = { if (fix == FocusFix.Discard) confirming = true else onFix(fix) },
                 shape = CircleShape,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("focus-fix-${fix.name}"),
             ) { Text(stringResource(label), fontWeight = FontWeight.SemiBold) }
         }
+    }
+
+    if (confirming) {
+        // Smazáno is this dialog's to play, not ours: it is the one door every delete goes through.
+        ConfirmDeleteDialog(
+            title = stringResource(R.string.focus_fix_discard_confirm_title),
+            message = stringResource(R.string.focus_fix_discard_confirm_message),
+            onConfirm = {
+                confirming = false
+                onFix(FocusFix.Discard)
+            },
+            onDismiss = { confirming = false },
+        )
     }
 }
 
