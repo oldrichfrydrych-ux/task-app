@@ -1,6 +1,7 @@
 package cz.olda.tasks.platform
 
 import android.app.ActivityManager
+import android.app.Notification
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
@@ -12,6 +13,7 @@ import cz.olda.tasks.data.FocusRepository
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.entity.FocusMode
 import cz.olda.tasks.data.entity.FocusSessionEntity
+import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.data.focus.BellBooking
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
@@ -210,6 +212,27 @@ class FocusServiceTest {
         assertNull(session.pausedAt)
     }
 
+    /**
+     * A force-stop cancels the app's alarms and leaves the row open, and nothing used to re-arm
+     * them: `FocusBootReceiver` hears only BOOT_COMPLETED and MY_PACKAGE_REPLACED, while the
+     * launcher restored the service and the notification and booked nothing. So the round's bell
+     * never rang again until a reboot or a reinstall - and the bell is the one thing he said must
+     * happen. Re-arming from here collapses boot, reinstall, force-stop and any other way an alarm
+     * is lost into one mechanism.
+     */
+    @Test
+    fun anOrdinaryProcessStartReArmsTheBell() {
+        val id = startPomodoro(plannedMillis = 25 * 60_000L)
+        val startedAt = row(id)!!.startedAt
+        bell.booked.clear() // What the force-stop took away.
+
+        FocusServiceLauncher(context, focus, scope, bells = bell, clock = container.clock).start()
+
+        awaitThat("the bell to be booked again") { bell.booked.isNotEmpty() }
+        assertEquals(listOf(startedAt + 25 * 60_000L), bell.booked.toList())
+        awaitThat("the service to come back with it") { serviceRunning() }
+    }
+
     @Test
     fun aSessionOpenAtRebootGetsItsBellBookedAgain() {
         val id = startPomodoro(plannedMillis = 25 * 60_000L)
@@ -234,6 +257,40 @@ class FocusServiceTest {
         awaitThat("the bell to be booked again") { bell.booked.isNotEmpty() }
         assertEquals(listOf(startedAt + 25 * 60_000L), bell.booked.toList())
         awaitThat("the service to come back with it") { serviceRunning() }
+    }
+
+    /**
+     * The spec names what the ongoing notification holds: task name, elapsed or remaining, Pause
+     * and Stop. Three of the four were there and the title was a static "Focus", so from the shade
+     * he could not tell which task he was timing - the one thing Today's chip does tell him.
+     */
+    @Test
+    fun theOngoingNotificationNamesTheTaskItIsTiming() {
+        val id = startPomodoro()
+        val session = row(id)!!
+        val now = System.currentTimeMillis()
+
+        val named = FocusNotifications.buildOngoing(context, session, now, "Call Pavel")
+        assertEquals("Call Pavel", named.extras.getString(Notification.EXTRA_TITLE))
+
+        val nameless = FocusNotifications.buildOngoing(context, session, now, null)
+        assertEquals(
+            context.getString(R.string.focus_title),
+            nameless.extras.getString(Notification.EXTRA_TITLE),
+        )
+    }
+
+    /** Where that name comes from: the session's task, read by the service that holds the row. */
+    @Test
+    fun theTasksNameIsReadFromItsIdAndOneThatIsGoneIsNoName() = runBlocking<Unit> {
+        val taskId = container.database.taskDao().insert(
+            TaskEntity(title = "Call Pavel", titleNormalised = "call pavel", notesNormalised = "", listId = 1),
+        )
+        val tasks = container.taskRepository
+
+        assertEquals("Call Pavel", focusTaskTitle(tasks, taskId))
+        assertNull("a session with no task names none", focusTaskTitle(tasks, null))
+        assertNull("a task that is gone is no name, and no crash", focusTaskTitle(tasks, taskId + 9_999))
     }
 
     /** Presses the notification's button labelled [label], as the shade would. */

@@ -10,7 +10,10 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import cz.olda.tasks.TasksApplication
 import cz.olda.tasks.data.FocusRepository
+import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.data.entity.FocusSessionEntity
+import cz.olda.tasks.data.focus.BellBooking
+import java.time.Clock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -43,6 +46,10 @@ class FocusService : Service() {
     private var collecting: Job? = null
     private var session: FocusSessionEntity? = null
 
+    /** The name the notification carries, and whose id it was read for; see [follow]. */
+    private var taskTitle: String? = null
+    private var titleFor: Long? = null
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
@@ -51,7 +58,8 @@ class FocusService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val repository = (application as TasksApplication).container.focusRepository
+        val container = (application as TasksApplication).container
+        val repository = container.focusRepository
         // First, and whatever else is true: a service started with startForegroundService has a
         // few seconds to be foreground. Showing what is already known also re-draws the clock when
         // the bell asks for it, since that arrives as another start.
@@ -61,16 +69,25 @@ class FocusService : Service() {
             ACTION_RESUME -> actions.launch { repository.resume() }
             ACTION_STOP -> actions.launch { repository.stop() }
         }
-        if (collecting == null) collecting = scope.launch { follow(repository) }
+        if (collecting == null) collecting = scope.launch { follow(repository, container.taskRepository) }
         // A session outlives this service, so a service the system took away comes back for it.
         return START_STICKY
     }
 
-    /** Draws every change of the open session, and leaves when there is none. */
-    private suspend fun follow(repository: FocusRepository) {
+    /**
+     * Draws every change of the open session, and leaves when there is none.
+     *
+     * The task's name is looked up here and only when the id changes: this collects on every write
+     * to the row - a pause, a resume - and the name is not what any of them changed.
+     */
+    private suspend fun follow(repository: FocusRepository, tasks: TaskRepository) {
         try {
             repository.observeState().map { it.session }.collect { open ->
                 session = open
+                if (open?.taskId != titleFor) {
+                    titleFor = open?.taskId
+                    taskTitle = focusTaskTitle(tasks, titleFor)
+                }
                 if (open == null) {
                     FocusNotifications.cancel(this, FocusNotifications.BELL_ID)
                     leave()
@@ -93,7 +110,7 @@ class FocusService : Service() {
 
     private fun show() {
         val now = System.currentTimeMillis()
-        val notification = session?.let { FocusNotifications.buildOngoing(this, it, now) }
+        val notification = session?.let { FocusNotifications.buildOngoing(this, it, now, taskTitle) }
             ?: FocusNotifications.buildStarting(this)
         try {
             if (Build.VERSION.SDK_INT >= 34) {
@@ -152,8 +169,19 @@ class FocusService : Service() {
 }
 
 /**
+ * The name of the task [taskId] is, or null: no task, a task that is gone, or a read that failed.
+ *
+ * A session outlives its task - the table nulls the link on a hard delete and the service may read
+ * a moment either side of that - and a notification is not worth a crash, so anything other than a
+ * name is simply no name.
+ */
+internal suspend fun focusTaskTitle(tasks: TaskRepository, taskId: Long?): String? =
+    taskId?.let { id -> runCatching { tasks.getTaskWithList(id)?.task?.title }.getOrNull() }
+
+/**
  * Starts [FocusService] whenever a session opens, from wherever it was opened: a screen has no
- * business knowing a service exists, and this is the one place that does.
+ * business knowing a service exists, and this is the one place that does. It also re-arms the bell
+ * on every process start, which is what covers a force-stop; see [start].
  */
 class FocusServiceLauncher(
     private val context: Context,
@@ -166,9 +194,23 @@ class FocusServiceLauncher(
      * bell wakes. Null in a test that has no use for it.
      */
     private val quiet: QuietMode? = null,
+    /**
+     * The bell, so every process start re-arms it; see [start]. Null in a test that does not care.
+     */
+    private val bells: BellBooking? = null,
+    private val clock: Clock = Clock.systemUTC(),
 ) {
     @OptIn(FlowPreview::class)
     fun start(): Job = scope.launch {
+        // A force-stop cancels the app's alarms and leaves the session row open, and nothing else
+        // put them back: FocusBootReceiver hears BOOT_COMPLETED and MY_PACKAGE_REPLACED and nothing
+        // else, while this restored the service and the notification and booked nothing - so the
+        // round's bell never rang again until a reboot or a reinstall, and the bell is the one thing
+        // Olda said must happen. FocusRearm is already self-contained, so calling it from here
+        // collapses boot, reinstall, force-stop and any other lost alarm into one mechanism.
+        bells?.let { bells ->
+            FocusRearm(repository, bells, clock) { FocusService.start(context) }.rearm()
+        }
         // Debounced: starting a round clears the break a moment before it writes the session, and
         // that gap is not "nothing is open" - releasing there would drop the quiet and put it back.
         quiet?.let { quiet ->

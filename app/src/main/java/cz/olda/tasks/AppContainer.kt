@@ -252,10 +252,12 @@ class AppContainer(context: Context, dbName: String = "tasks.db", bell: BellBook
 
     /**
      * Starts the focus service whenever a session opens; started by [TasksApplication], in the
-     * process-long scope, so a session found open at process start gets its notification back.
+     * process-long scope, so a session found open at process start gets its notification back - and
+     * its **bell**, which is why [focusBell] is handed in: a force-stop cancels the app's alarms
+     * and only a reboot or a reinstall used to book them again.
      */
     val focusServiceLauncher: FocusServiceLauncher by lazy {
-        FocusServiceLauncher(appContext, focusRepository, appScope, quietMode)
+        FocusServiceLauncher(appContext, focusRepository, appScope, quietMode, focusBell, clock)
     }
 
     /** The phone going quiet during a focus run; see [QuietMode]. */

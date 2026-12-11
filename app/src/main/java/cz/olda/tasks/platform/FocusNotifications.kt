@@ -152,13 +152,18 @@ object FocusNotifications {
      * The running session: a clock Android draws itself (no ticking from here), and Pause - or
      * Resume once paused - and End. A Pomodoro counts down to its bell and counts up past it, which
      * is why the service rebuilds this when the bell rings.
+     *
+     * [taskTitle] is the **title line**, because the spec names the task as one of the four things
+     * this notification holds and a static "Focus" told him nothing about which task he was timing.
+     * Null - no task, or one that is gone - falls back to "Focus"; the channel is called Focus
+     * either way, so nothing is lost by naming the task instead.
      */
-    fun buildOngoing(context: Context, session: FocusSessionEntity, now: Long): Notification {
+    fun buildOngoing(context: Context, session: FocusSessionEntity, now: Long, taskTitle: String? = null): Notification {
         val paused = session.pausedAt != null
         val left = remainingMillis(session, now)
         val pomodoro = session.mode == FocusMode.POMODORO
         val builder = base(context)
-            .setContentTitle(context.getString(R.string.focus_title))
+            .setContentTitle(taskTitle?.takeIf { it.isNotBlank() } ?: context.getString(R.string.focus_title))
             .setContentText(
                 context.getString(
                     when {
