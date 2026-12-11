@@ -375,7 +375,12 @@
     <string name="focus_quiet_allows">Still through: %1$s</string>
     <string name="focus_quiet_nothing">Nothing gets through</string>
     <string name="focus_quiet_alarms">alarms</string>
-    <string name="focus_quiet_starred">calls from starred contacts</string>
+    <string name="focus_quiet_calls_starred">calls from starred contacts</string>
+    <string name="focus_quiet_calls_contacts">calls from contacts</string>
+    <string name="focus_quiet_calls_anyone">calls from anyone</string>
+    <string name="focus_quiet_messages_starred">messages from starred contacts</string>
+    <string name="focus_quiet_messages_contacts">messages from contacts</string>
+    <string name="focus_quiet_messages_anyone">messages from anyone</string>
     <string name="focus_quiet_repeat">repeat callers</string>
     <string name="focus_remaining">left</string>
     <string name="focus_paused">paused</string>
@@ -384,18 +389,6 @@
     <string name="focus_break_label">break</string>
     <string name="focus_break_next">Next: %1$s</string>
 
-    <!-- Settings: Focus -->
-    <string name="settings_focus">Focus</string>
-    <string name="focus_quiet_granted">While you focus, the phone is switched to priority-only Do Not Disturb and put back afterwards. Who counts as priority stays your choice in Android.</string>
-    <string name="focus_quiet_missing">To silence the phone while you focus, allow Do Not Disturb access. Without it the timer works the same and the phone stays as it is.</string>
-    <string name="focus_quiet_open_settings">Open Do Not Disturb access</string>
-    <string name="focus_length_pomodoro">Round</string>
-    <string name="focus_length_short_break">Short break</string>
-    <string name="focus_length_long_break">Long break</string>
-    <string name="focus_length_rounds">Rounds in a set</string>
-    <string name="focus_length_minutes">%1$d min</string>
-    <string name="focus_length_decrease">Decrease %1$s</string>
-    <string name="focus_length_increase">Increase %1$s</string>
     <string name="focus_break_next_untitled">Next round</string>
     <string name="focus_round">Round %1$d of %2$d</string>
     <string name="focus_set_complete">Set complete</string>
@@ -420,6 +413,18 @@
     <string name="focus_start_pomodoro_hint">Rounds with breaks between them</string>
     <string name="focus_start_stopwatch">Stopwatch</string>
     <string name="focus_start_stopwatch_hint">Counts up until you stop</string>
+    <!-- Settings: Focus -->
+    <string name="settings_focus">Focus</string>
+    <string name="focus_quiet_granted">While you focus, the phone is switched to priority-only Do Not Disturb and put back afterwards. Who counts as priority stays your choice in Android.</string>
+    <string name="focus_quiet_missing">To silence the phone while you focus, allow Do Not Disturb access. Without it the timer works the same and the phone stays as it is.</string>
+    <string name="focus_quiet_open_settings">Open Do Not Disturb access</string>
+    <string name="focus_length_pomodoro">Round</string>
+    <string name="focus_length_short_break">Short break</string>
+    <string name="focus_length_long_break">Long break</string>
+    <string name="focus_length_rounds">Rounds in a set</string>
+    <string name="focus_length_minutes">%1$d min</string>
+    <string name="focus_length_decrease">Decrease %1$s</string>
+    <string name="focus_length_increase">Increase %1$s</string>
     <!-- Focus notifications: the ongoing one and the bell -->
     <string name="focus_channel_name">Focus timer</string>
     <string name="focus_channel_description">Shows the running focus session</string>

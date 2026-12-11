@@ -36,6 +36,7 @@ import cz.olda.tasks.data.focus.RingState
 import cz.olda.tasks.data.focus.elapsedMillis
 import cz.olda.tasks.data.focus.isForgotten
 import cz.olda.tasks.platform.QuietAllowances
+import cz.olda.tasks.platform.QuietSenders
 import cz.olda.tasks.ui.theme.parseHex
 import java.util.Locale
 import androidx.compose.runtime.getValue
@@ -490,7 +491,18 @@ internal fun formatClock(millis: Long): String {
 private fun allowedLine(allowed: QuietAllowances): String {
     val names = listOfNotNull(
         stringResource(R.string.focus_quiet_alarms).takeIf { allowed.alarms },
-        stringResource(R.string.focus_quiet_starred).takeIf { allowed.starredCalls },
+        when (allowed.calls) {
+            QuietSenders.None -> null
+            QuietSenders.Starred -> stringResource(R.string.focus_quiet_calls_starred)
+            QuietSenders.Contacts -> stringResource(R.string.focus_quiet_calls_contacts)
+            QuietSenders.Anyone -> stringResource(R.string.focus_quiet_calls_anyone)
+        },
+        when (allowed.messages) {
+            QuietSenders.None -> null
+            QuietSenders.Starred -> stringResource(R.string.focus_quiet_messages_starred)
+            QuietSenders.Contacts -> stringResource(R.string.focus_quiet_messages_contacts)
+            QuietSenders.Anyone -> stringResource(R.string.focus_quiet_messages_anyone)
+        },
         stringResource(R.string.focus_quiet_repeat).takeIf { allowed.repeatCallers },
     )
     return if (names.isEmpty()) stringResource(R.string.focus_quiet_nothing) else stringResource(R.string.focus_quiet_allows, names.joinToString(", "))

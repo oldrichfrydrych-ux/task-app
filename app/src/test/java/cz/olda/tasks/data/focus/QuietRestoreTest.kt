@@ -19,6 +19,10 @@ class QuietRestoreTest {
         assertNull(QuietRestore.decide(stored = all, current = priority, hasRunning = false, hasOpenBreak = true))
     }
 
+    @Test fun nothingIsRestoredWhileASessionAndABreakAreBothOpen() {
+        assertNull(QuietRestore.decide(stored = all, current = priority, hasRunning = true, hasOpenBreak = true))
+    }
+
     @Test fun theStoredFilterIsRestoredWhenNeitherIsOpen() {
         assertEquals(all, QuietRestore.decide(stored = all, current = priority, hasRunning = false, hasOpenBreak = false))
     }

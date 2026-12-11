@@ -12,8 +12,40 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Clock
 
-/** What his own Do Not Disturb policy lets through while the filter is on priority-only. */
-data class QuietAllowances(val alarms: Boolean, val starredCalls: Boolean, val repeatCallers: Boolean)
+/** Who his policy lets through for one kind of contact. */
+enum class QuietSenders { None, Starred, Contacts, Anyone }
+
+/**
+ * What his own Do Not Disturb policy lets through while the filter is on priority-only: alarms,
+ * calls and messages (and from whom), and repeat callers.
+ */
+data class QuietAllowances(
+    val alarms: Boolean,
+    val calls: QuietSenders,
+    val messages: QuietSenders,
+    val repeatCallers: Boolean,
+)
+
+/**
+ * His policy's priority categories and senders as [QuietAllowances]. Plain ints in, so a JVM test
+ * can drive it: [categories] is `Policy.priorityCategories`, the others `priorityCallSenders` and
+ * `priorityMessageSenders`.
+ */
+internal fun quietAllowancesFrom(categories: Int, callSenders: Int, messageSenders: Int): QuietAllowances {
+    fun has(bit: Int) = categories and bit != 0
+    fun sendersOf(bit: Int, setting: Int) = when {
+        !has(bit) -> QuietSenders.None
+        setting == NotificationManager.Policy.PRIORITY_SENDERS_STARRED -> QuietSenders.Starred
+        setting == NotificationManager.Policy.PRIORITY_SENDERS_CONTACTS -> QuietSenders.Contacts
+        else -> QuietSenders.Anyone
+    }
+    return QuietAllowances(
+        alarms = has(NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS),
+        calls = sendersOf(NotificationManager.Policy.PRIORITY_CATEGORY_CALLS, callSenders),
+        messages = sendersOf(NotificationManager.Policy.PRIORITY_CATEGORY_MESSAGES, messageSenders),
+        repeatCallers = has(NotificationManager.Policy.PRIORITY_CATEGORY_REPEAT_CALLERS),
+    )
+}
 
 /**
  * The phone going quiet while he focuses: the do-not-disturb **filter**, and nothing else.
@@ -25,40 +57,61 @@ data class QuietAllowances(val alarms: Boolean, val starredCalls: Boolean, val r
  * It works only while he has granted Do Not Disturb access ([granted]); without it every call here
  * is a quiet no-op, because the timer must work perfectly without the quiet.
  *
- * What to put back, and when, is `QuietRestore`'s rule; this class only reads and writes the
- * system and the stored previous filter. All changes take one lock, since the service and the
- * break's bell can both ask at once.
+ * What to put back, and when, is `QuietRestore`'s rule; this class reads and writes the system and
+ * the stored previous filter. [follow] is the one entry point: it reads the run's state **inside**
+ * the lock through [readState], so a caller holding an older snapshot cannot undo a newer quiet.
  */
 class QuietMode(
     context: Context,
     private val settings: SettingsRepository,
     private val clock: Clock,
+    private val readState: suspend () -> FocusState,
 ) {
     private val manager = context.getSystemService(NotificationManager::class.java)
 
     /** Whether he has given the app Do Not Disturb access, which only he can do, in system settings. */
     fun granted(): Boolean = manager.isNotificationPolicyAccessGranted
 
+    /** Whether the filter is on priority-only right now: the app's own, or his. */
+    fun filterIsPriority(): Boolean =
+        manager.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY
+
     /**
-     * What his own policy lets through, read as it stands. A priority-only filter lets through the
-     * categories the policy names, so this is what the screen's line is built from.
+     * What his own policy lets through, read as it stands, or null when that cannot be known:
+     * reading the policy needs the access, and he can take it away at any time.
      */
-    fun allowedThrough(): QuietAllowances {
-        val policy = manager.notificationPolicy
-        val categories = policy.priorityCategories
-        return QuietAllowances(
-            alarms = categories and NotificationManager.Policy.PRIORITY_CATEGORY_ALARMS != 0,
-            // Whoever may call - anyone, contacts or starred - starred contacts are among them.
-            starredCalls = categories and NotificationManager.Policy.PRIORITY_CATEGORY_CALLS != 0,
-            repeatCallers = categories and NotificationManager.Policy.PRIORITY_CATEGORY_REPEAT_CALLERS != 0,
-        )
+    fun allowedThrough(): QuietAllowances? {
+        if (!granted()) return null
+        return runCatching {
+            val policy = manager.notificationPolicy
+            quietAllowancesFrom(policy.priorityCategories, policy.priorityCallSenders, policy.priorityMessageSenders)
+        }.getOrNull()
+    }
+
+    /**
+     * Makes the phone match the run: quiet while a session or a break is open, put back after.
+     * Never throws: the quiet is a bonus and must not touch the timer.
+     */
+    suspend fun follow() {
+        try {
+            lock.withLock {
+                val state = readState()
+                val running = state.session != null
+                val openBreak = (state.breakEndsAt ?: 0L) > clock.millis()
+                if (running) engageLocked() else releaseLocked(running, openBreak)
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failed: Exception) {
+            // See above.
+        }
     }
 
     /**
      * Sets the filter to priority-only and remembers the one it replaced - but only when nothing was
      * filtered. If Do Not Disturb is already on (his, or already ours) it is left exactly as it is.
      */
-    suspend fun engage() = lock.withLock {
+    private suspend fun engageLocked() {
         if (!granted()) return
         if (settings.getString(SettingsRepository.FOCUS_PREVIOUS_DND_FILTER) != null) return
         val current = manager.currentInterruptionFilter
@@ -69,34 +122,17 @@ class QuietMode(
     }
 
     /**
-     * Puts the previous filter back if `QuietRestore` says it is time, and forgets it either way once
-     * nothing is open - a filter he changed by hand since is his, not ours to undo.
+     * Whether to put the filter back is `QuietRestore.decide`'s call alone. What is stored is
+     * forgotten once nothing is open, whatever it decided: a filter he changed by hand since is
+     * his, and a stale record would leave the screen saying "do not disturb" for ever.
      */
-    suspend fun release(hasRunning: Boolean, hasOpenBreak: Boolean) = lock.withLock {
-        if (hasRunning || hasOpenBreak) return
-        val stored = settings.getString(SettingsRepository.FOCUS_PREVIOUS_DND_FILTER)?.toIntOrNull()
-        if (stored != null && granted()) {
-            val restore = QuietRestore.decide(stored, manager.currentInterruptionFilter, hasRunning, hasOpenBreak)
-            if (restore != null) manager.setInterruptionFilter(restore)
-        }
-        // Cleared even when the permission has since been taken away, or the screen would say
-        // "do not disturb" for ever.
-        settings.setString(SettingsRepository.FOCUS_PREVIOUS_DND_FILTER, null)
-    }
-
-    /** Makes the phone's state match the run: quiet while a session or a break is open, not after. */
-    suspend fun follow(state: FocusState) {
-        try {
-            if (state.session != null) {
-                engage()
-            } else {
-                release(hasRunning = false, hasOpenBreak = (state.breakEndsAt ?: 0L) > clock.millis())
-            }
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (failed: Exception) {
-            // The quiet is a bonus: a refusal (the access taken away mid-call) must never touch the timer.
-        }
+    private suspend fun releaseLocked(hasRunning: Boolean, hasOpenBreak: Boolean) {
+        val record = settings.getString(SettingsRepository.FOCUS_PREVIOUS_DND_FILTER)
+        val stored = record?.toIntOrNull()
+        val restore = QuietRestore.decide(stored, manager.currentInterruptionFilter, hasRunning, hasOpenBreak)
+        if (restore != null && granted()) manager.setInterruptionFilter(restore)
+        // Only when there is something to forget: a write wakes every observer of the settings table.
+        if (record != null && !hasRunning && !hasOpenBreak) settings.setString(SettingsRepository.FOCUS_PREVIOUS_DND_FILTER, null)
     }
 
     private companion object {
@@ -106,7 +142,9 @@ class QuietMode(
 
 /** Opens Android's own screen where Do Not Disturb access is granted; the app cannot grant it itself. */
 fun openQuietAccessSettings(context: Context) {
-    context.startActivity(
-        Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-    )
+    runCatching {
+        context.startActivity(
+            Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+    }
 }

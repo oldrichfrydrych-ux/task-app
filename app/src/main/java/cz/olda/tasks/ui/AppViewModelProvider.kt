@@ -54,6 +54,7 @@ object AppViewModelProvider {
                 container().settingsRepository,
                 container().clock,
                 allowedThrough = { container().quietMode.allowedThrough() },
+                quietFilterOn = { container().quietMode.filterIsPriority() },
             )
         }
         // The notification switch is Android's, not ours, so it is read when asked for.

@@ -162,7 +162,7 @@ class FocusServiceLauncher(
         // Debounced: starting a round clears the break a moment before it writes the session, and
         // that gap is not "nothing is open" - releasing there would drop the quiet and put it back.
         quiet?.let { quiet ->
-            launch { repository.observeState().debounce(QUIET_SETTLE_MILLIS).collect { quiet.follow(it) } }
+            launch { repository.observeState().debounce(QUIET_SETTLE_MILLIS).collect { quiet.follow() } }
         }
         repository.observeState()
             .map { it.session != null }

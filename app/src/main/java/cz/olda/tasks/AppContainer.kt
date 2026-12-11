@@ -39,6 +39,7 @@ import cz.olda.tasks.platform.ReminderSync
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
@@ -235,5 +236,7 @@ class AppContainer(context: Context, dbName: String = "tasks.db", bell: BellBook
     }
 
     /** The phone going quiet during a focus run; see [QuietMode]. */
-    val quietMode: QuietMode by lazy { QuietMode(appContext, settingsRepository, clock) }
+    val quietMode: QuietMode by lazy {
+        QuietMode(appContext, settingsRepository, clock) { focusRepository.observeState().first() }
+    }
 }

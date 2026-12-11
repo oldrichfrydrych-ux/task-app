@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -81,7 +82,9 @@ class FocusViewModel(
     private val settings: SettingsRepository,
     private val clock: Clock,
     /** What his Do Not Disturb policy lets through; read when the screen needs it, not at start. */
-    private val allowedThrough: () -> QuietAllowances = { QuietAllowances(alarms = false, starredCalls = false, repeatCallers = false) },
+    private val allowedThrough: () -> QuietAllowances? = { null },
+    /** Whether the phone's filter is on priority-only now; default true for a test that stores the key alone. */
+    private val quietFilterOn: () -> Boolean = { true },
 ) : ViewModel() {
 
     private val openedFor = MutableStateFlow<Long?>(null)
@@ -92,16 +95,6 @@ class FocusViewModel(
     }.mapLatest { (state, opened) -> build(state, opened) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** Whether quiet mode has changed the do-not-disturb filter (it writes the filter it replaced). */
-    val quietOn: StateFlow<Boolean> = settings.observeString(SettingsRepository.FOCUS_PREVIOUS_DND_FILTER, null)
-        .map { it != null }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
-    /** While quiet is on, what his own policy still lets through; null when it is not on. */
-    val quietAllowed: StateFlow<QuietAllowances?> = quietOn
-        .map { on -> if (on) allowedThrough() else null }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
-
     /** Wall-clock millis, once a second while the screen is collecting. */
     val now: StateFlow<Long> = flow {
         while (true) {
@@ -109,6 +102,23 @@ class FocusViewModel(
             delay(1_000)
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), clock.millis())
+
+    /**
+     * Whether the phone really is on quiet: quiet mode stored the filter it replaced **and** the
+     * filter is still priority-only. The second half is read from the system on every tick, so if he
+     * turns Do Not Disturb off by hand mid-session the line stops saying it is on.
+     */
+    val quietOn: StateFlow<Boolean> = combine(
+        settings.observeString(SettingsRepository.FOCUS_PREVIOUS_DND_FILTER, null),
+        now,
+    ) { stored, _ -> stored != null && quietFilterOn() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** While quiet is on, what his own policy still lets through; null when it is not on. */
+    val quietAllowed: StateFlow<QuietAllowances?> = quietOn
+        .map { on -> if (on) runCatching { allowedThrough() }.getOrNull() else null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** The task a session started from this screen is for; null when it was opened from the tab. */
     fun openFor(taskId: Long?) {

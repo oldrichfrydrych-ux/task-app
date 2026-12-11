@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.room.Room
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import cz.olda.tasks.R
@@ -24,6 +25,7 @@ import cz.olda.tasks.data.entity.FocusSessionEntity
 import cz.olda.tasks.data.focus.BellBooking
 import cz.olda.tasks.data.focus.RingState
 import cz.olda.tasks.platform.QuietAllowances
+import cz.olda.tasks.platform.QuietSenders
 import cz.olda.tasks.ui.focus.FocusContent
 import cz.olda.tasks.ui.focus.FocusViewModel
 import cz.olda.tasks.ui.theme.AppTheme
@@ -41,11 +43,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
 
 /**
  * The Focus rows of Settings and the quiet line of the focus screen: what he is told about Do Not
  * Disturb access, what the screen says still gets through, and the lengths he can change.
  */
+@RunWith(AndroidJUnit4::class)
 class FocusSettingsTest {
     @get:Rule
     val rule = createComposeRule()
@@ -123,7 +127,7 @@ class FocusSettingsTest {
         rule.onNodeWithTag("focus-quiet-open-settings").assertDoesNotExist()
     }
 
-    @Test fun theFocusScreenSaysWhatStillGetsThrough() {
+    private fun showScreenWith(allowed: QuietAllowances) {
         val now = 1_800_000_000_000L
         val session = FocusSessionEntity(
             id = 1, taskId = null, startedAt = now - 60_000, endedAt = null, pausedAt = null,
@@ -146,33 +150,55 @@ class FocusSettingsTest {
                     onAcknowledge = {},
                     onStop = {},
                     onFix = {},
-                    allowed = QuietAllowances(alarms = true, starredCalls = true, repeatCallers = false),
+                    allowed = allowed,
                 )
             }
         }
+    }
+
+    @Test fun theFocusScreenSaysWhatStillGetsThrough() {
+        showScreenWith(QuietAllowances(alarms = true, calls = QuietSenders.Anyone, messages = QuietSenders.Starred, repeatCallers = false))
         rule.onNodeWithTag("focus-quiet-allowed").assertTextEquals(
             text(
                 R.string.focus_quiet_allows,
-                text(R.string.focus_quiet_alarms) + ", " + text(R.string.focus_quiet_starred),
+                listOf(R.string.focus_quiet_alarms, R.string.focus_quiet_calls_anyone, R.string.focus_quiet_messages_starred)
+                    .joinToString(", ") { text(it) },
             ),
         )
     }
 
+    @Test fun theFocusScreenNeverClaimsNothingGetsThroughWhenSomethingDoes() {
+        // The line is what his policy says: a policy with only starred messages is not "nothing".
+        showScreenWith(QuietAllowances(alarms = false, calls = QuietSenders.None, messages = QuietSenders.Starred, repeatCallers = false))
+        rule.onNodeWithTag("focus-quiet-allowed").assertTextEquals(
+            text(R.string.focus_quiet_allows, text(R.string.focus_quiet_messages_starred)),
+        )
+    }
+
+    @Test fun theFocusScreenSaysSoWhenReallyNothingGetsThrough() {
+        showScreenWith(QuietAllowances(alarms = false, calls = QuietSenders.None, messages = QuietSenders.None, repeatCallers = false))
+        rule.onNodeWithTag("focus-quiet-allowed").assertTextEquals(text(R.string.focus_quiet_nothing))
+    }
+
     @Test fun theFocusViewModelLightsTheQuietLineFromTheStoredFilterAndHisPolicy() = runBlocking<Unit> {
-        val policy = QuietAllowances(alarms = true, starredCalls = false, repeatCallers = true)
+        val policy = QuietAllowances(alarms = true, calls = QuietSenders.None, messages = QuietSenders.Starred, repeatCallers = true)
         val clock = Clock.systemUTC()
         val focus = FocusRepository(db.focusSessionDao(), settings, NoBell, clock)
+        var filterIsPriority = true
         val viewModel = FocusViewModel(
-            focus, TaskRepository(db.taskDao(), clock, focus), settings, clock, allowedThrough = { policy },
+            focus, TaskRepository(db.taskDao(), clock, focus), settings, clock,
+            allowedThrough = { policy }, quietFilterOn = { filterIsPriority },
         )
         try {
-            assertFalse("quiet is off until the filter is stored", withTimeout(5_000) { viewModel.quietOn.first() })
-            assertNull(withTimeout(5_000) { viewModel.quietAllowed.first() })
-
+            // Nothing is stored yet: only a flow that really emits afterwards can satisfy these.
             settings.setString(SettingsRepository.FOCUS_PREVIOUS_DND_FILTER, "1")
-
-            assertTrue(withTimeout(5_000) { viewModel.quietOn.first { it } })
+            withTimeout(5_000) { viewModel.quietOn.first { it } }
             assertEquals(policy, withTimeout(5_000) { viewModel.quietAllowed.first { it != null } })
+
+            // He turns Do Not Disturb off by hand: the screen must stop saying it is on.
+            filterIsPriority = false
+            withTimeout(5_000) { viewModel.quietOn.first { !it } }
+            withTimeout(5_000) { viewModel.quietAllowed.first { it == null } }
         } finally {
             viewModel.viewModelScope.cancel()
         }

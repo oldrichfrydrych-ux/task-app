@@ -81,6 +81,22 @@ class QuietModeTest {
         awaitThat("the stored filter to be forgotten") { stored() == null }
     }
 
+    @Test fun aBreakThatRunsOutIsEndedByTheBellReceiverWithNoServiceAlive() {
+        runBlocking { container.settingsRepository.setString(SettingsRepository.FOCUS_SHORT_BREAK_MILLIS, "1500") }
+        start()
+        awaitThat("the filter to go to priority") { filter() == NotificationManager.INTERRUPTION_FILTER_PRIORITY }
+        runBlocking { container.focusRepository.acknowledge() }
+        Thread.sleep(500)
+        assertEquals("the break is still open", NotificationManager.INTERRUPTION_FILTER_PRIORITY, filter())
+
+        // The break runs out. No state changes when it does; the alarm is all that happens, and it
+        // lands in the receiver.
+        Thread.sleep(1_500)
+        FocusBellReceiver().onReceive(context, Intent())
+        awaitThat("the receiver to put the sound back") { filter() == NotificationManager.INTERRUPTION_FILTER_ALL }
+        awaitThat("the stored filter to be forgotten") { stored() == null }
+    }
+
     @Test fun theQuietSurvivesTheBreakAndEndsWhenTheBreakIsEnded() {
         start()
         awaitThat("the filter to go to priority") { filter() == NotificationManager.INTERRUPTION_FILTER_PRIORITY }
