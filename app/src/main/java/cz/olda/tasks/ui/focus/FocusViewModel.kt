@@ -123,7 +123,9 @@ class FocusViewModel(
      * the same button there means *skip the break*: the next round starts now, on the same task.
      */
     fun acknowledge() = viewModelScope.launch {
-        if (ui.value?.state?.session == null) start(FocusMode.POMODORO).join() else repository.acknowledge()
+        // Before the first read there is nothing to acknowledge and nothing to skip.
+        val state = ui.value?.state ?: return@launch
+        if (state.session == null) start(FocusMode.POMODORO).join() else repository.acknowledge()
     }
 
     fun stop() = viewModelScope.launch { repository.stop() }

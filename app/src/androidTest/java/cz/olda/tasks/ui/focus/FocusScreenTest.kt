@@ -17,7 +17,6 @@ import cz.olda.tasks.data.entity.FocusSessionEntity
 import cz.olda.tasks.data.focus.RingState
 import cz.olda.tasks.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +60,9 @@ class FocusScreenTest {
         listColor: Color? = Color(0xFFE07B39),
         quietOn: Boolean = true,
         onFix: (FocusFix) -> Unit = {},
+        onResume: () -> Unit = {},
+        onAcknowledge: () -> Unit = {},
+        onStop: () -> Unit = {},
     ) {
         compose.setContent {
             AppTheme {
@@ -75,9 +77,9 @@ class FocusScreenTest {
                     listColor = listColor,
                     quietOn = quietOn,
                     onPause = {},
-                    onResume = {},
-                    onAcknowledge = {},
-                    onStop = {},
+                    onResume = onResume,
+                    onAcknowledge = onAcknowledge,
+                    onStop = onStop,
                     onFix = onFix,
                 )
             }
@@ -158,7 +160,57 @@ class FocusScreenTest {
         screen(running(session(FocusMode.POMODORO, 5 * minute, 25 * minute)), quietOn = false)
 
         compose.onNodeWithTag("focus-quiet").assertTextEquals(text(R.string.focus_quiet_off))
-        assertNotEquals(text(R.string.focus_quiet_on), text(R.string.focus_quiet_off))
+    }
+
+    @Test fun theScreenSaysWhenTheQuietIsOn() {
+        screen(running(session(FocusMode.POMODORO, 5 * minute, 25 * minute)), quietOn = true)
+
+        compose.onNodeWithTag("focus-quiet").assertTextEquals(text(R.string.focus_quiet_on))
+    }
+
+    @Test fun aPausedSessionOffersResumeAndReportsIt() {
+        var resumed = 0
+        screen(
+            running(session(FocusMode.STOPWATCH, 5 * minute, pausedAt = now - minute), roundsDone = 0),
+            onResume = { resumed++ },
+        )
+
+        compose.onNodeWithTag("focus-pause").assertTextEquals(text(R.string.focus_resume)).performClick()
+
+        assertEquals(1, resumed)
+    }
+
+    @Test fun aBreakOffersSkipAndEnd() {
+        var skipped = 0
+        var stopped = 0
+        screen(
+            FocusState(session = null, breakEndsAt = now + 4 * minute, roundsDone = 2, forgotten = false),
+            onAcknowledge = { skipped++ },
+            onStop = { stopped++ },
+        )
+
+        compose.onNodeWithTag("focus-skip-break").assertTextEquals(text(R.string.focus_skip_break)).performClick()
+        compose.onNodeWithTag("focus-stop").assertTextEquals(text(R.string.focus_end)).performClick()
+
+        assertEquals(1, skipped)
+        assertEquals(1, stopped)
+    }
+
+    @Test fun aPomodoroPastItsLengthSwapsDoneForRoundDone() {
+        var acknowledged = 0
+        var stopped = 0
+        screen(
+            running(session(FocusMode.POMODORO, 27 * minute, 25 * minute)),
+            ring = RingState(1f, overPlan = true, overMillis = 2 * minute),
+            onAcknowledge = { acknowledged++ },
+            onStop = { stopped++ },
+        )
+
+        compose.onNodeWithTag("focus-stop").assertDoesNotExist()
+        compose.onNodeWithTag("focus-acknowledge").assertTextEquals(text(R.string.focus_round_done)).performClick()
+
+        assertEquals(1, acknowledged)
+        assertEquals(0, stopped)
     }
 
     @Test fun aSessionWithNoTaskDrawsNoListColour() {
