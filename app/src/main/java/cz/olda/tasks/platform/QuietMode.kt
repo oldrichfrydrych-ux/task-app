@@ -90,8 +90,9 @@ class QuietMode(
     }
 
     /**
-     * Makes the phone match the run: quiet while a session or a break is open, put back after - and
-     * put back without him once the run counts as abandoned, which is the backstop's whole point.
+     * Makes the phone match the run: quiet while a session is actually running or a break is open,
+     * and put back the moment it is not - when he pauses, when it ends, and without him at all once
+     * the run counts as abandoned, which is the backstop's whole point.
      * Never throws: the quiet is a bonus and must not touch the timer.
      */
     suspend fun follow() {
@@ -99,9 +100,11 @@ class QuietMode(
             lock.withLock {
                 val state = readState()
                 val now = clock.millis()
-                // A run nobody came back to owes the phone nothing, even though its row is still
-                // open: the backstop fires, `FocusRepository.endForgottenRun` ends the run, and this
-                // reading of the same rule is what puts his filter back without him.
+                // Not every open row owes the phone its silence. A **paused** session owes nothing -
+                // he has stepped out - and neither does a run nobody came back to, whose row stays
+                // open for him to resolve while the backstop ends the run. Both readings live in
+                // `runHoldsTheQuiet`, in `data/`, where they can be tested without this phone's Do
+                // Not Disturb access; this line is the whole of the platform half.
                 val running = runHoldsTheQuiet(state.session, now)
                 val openBreak = (state.breakEndsAt ?: 0L) > now
                 if (running) engageLocked() else releaseLocked(running, openBreak)

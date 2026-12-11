@@ -13,7 +13,11 @@ import cz.olda.tasks.data.entity.FocusSessionEntity
  * [BellBooking]), and after a round's bell has rung nothing is booked unless a break starts - and a
  * break starting means he came back. So the slot is free, the backstop takes it, and what an
  * arriving alarm *was* is read from the run's own state rather than carried by the alarm: that is
- * what [bellOutcome] answers.
+ * what [bellOutcome] answers. A stopwatch has no bell at all, so its slot is free from the first
+ * second and the backstop is booked at the start; it still fits in one slot.
+ *
+ * Which is not to say the backstop covers everything. **A paused session is released by the pause
+ * itself**, not by any threshold - [runHoldsTheQuiet] says why no alarm could ever have done it.
  *
  * **Nothing here closes a row.** Ending the run - the quiet released, the bell cancelled, the break
  * keys cleared - is not the same as closing the session, and the row is left open for the forgotten

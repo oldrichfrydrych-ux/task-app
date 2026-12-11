@@ -8,8 +8,8 @@ import cz.olda.tasks.data.focus.DiscardedSessions
 import cz.olda.tasks.data.focus.FocusRun
 import cz.olda.tasks.data.focus.isForgotten
 import cz.olda.tasks.data.focus.nextBooking
-import cz.olda.tasks.data.focus.place
 import cz.olda.tasks.data.focus.pausesAfterCorrection
+import cz.olda.tasks.data.focus.place
 import cz.olda.tasks.data.focus.runIsAbandoned
 import cz.olda.tasks.data.focus.TaskFocus
 import cz.olda.tasks.data.focus.TaskRun
