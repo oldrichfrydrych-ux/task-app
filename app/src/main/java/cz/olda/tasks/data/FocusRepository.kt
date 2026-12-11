@@ -144,17 +144,43 @@ class FocusRepository(
      * Rewrites a session's times and task, as the history screen's correction. The worked span is
      * exactly [startedAt] to [endedAt]: pauses are not known for a hand-corrected row, so they are
      * cleared rather than left to subtract from a span the user has just stated.
+     *
+     * Returns false and changes nothing when [endedAt] is not after [startedAt] (or the row is gone).
+     * The statistics clamp a negative span to zero, so such a row would not crash anything; it would
+     * quietly count as nothing and nobody would know why a total was short. Correcting the **open**
+     * session closes it, which ends the run exactly as [stop] does: bell, break and round count.
      */
-    suspend fun correct(id: Long, startedAt: Long, endedAt: Long, taskId: Long?): Unit = lock.withLock {
-        val session = dao.get(id) ?: return
-        if (session.endedAt == null) bells.cancel()
+    suspend fun correct(id: Long, startedAt: Long, endedAt: Long, taskId: Long?): Boolean = lock.withLock {
+        if (endedAt <= startedAt) return false
+        val session = dao.get(id) ?: return false
         dao.update(
             session.copy(
                 startedAt = startedAt, endedAt = endedAt, taskId = taskId,
                 pausedAt = null, pausedMillis = 0,
             ),
         )
+        if (session.endedAt == null) endRun()
+        true
     }
+
+    /**
+     * Records a session that was never timed: one he forgot to start, or that happened away from the
+     * phone. It is a **closed stopwatch row** from [startedAt] to [endedAt] on [taskId], no pauses,
+     * and returns its id, or **0 when [endedAt] is not after [startedAt]** (nothing is written).
+     *
+     * It is not [start]: it does not look at the running session, book a bell or touch a break, so
+     * adding to the past while something runs leaves that session as it was.
+     */
+    suspend fun addPast(taskId: Long?, startedAt: Long, endedAt: Long): Long = lock.withLock {
+        if (endedAt <= startedAt) return 0
+        dao.insert(
+            FocusSessionEntity(
+                taskId = taskId, startedAt = startedAt, endedAt = endedAt, pausedAt = null,
+                mode = FocusMode.STOPWATCH, plannedMillis = null,
+            ),
+        )
+    }
+
 
     suspend fun discard(id: Long): Unit = lock.withLock {
         val session = dao.get(id) ?: return
@@ -179,11 +205,24 @@ class FocusRepository(
         )
     }
 
+    /**
+     * Every session that is over, newest first: what the list of past sessions reads. `observeBetween`
+     * returns the open row too (the session running now); it is left out here because it has its own
+     * face on the screen and is not yet a record.
+     */
+    fun observeClosed(): Flow<List<FocusSessionEntity>> = dao.observeBetween(0, Long.MAX_VALUE)
+        .map { rows -> rows.filter { it.endedAt != null }.sortedByDescending { it.startedAt } }
+
     /** What the task has already earned: closed sessions only, so a ring can start from it. */
     suspend fun closedMillisForTask(taskId: Long): Long = dao.closedMillisForTask(taskId)
 
     private suspend fun stopLocked() {
         running()?.let { dao.update(close(it, clock.millis())) }
+        endRun()
+    }
+
+    /** No break, no round count, no bell: what is left of a run once its session is closed. */
+    private suspend fun endRun() {
         settings.setString(SettingsRepository.FOCUS_BREAK_ENDS_AT, null)
         settings.setString(SettingsRepository.FOCUS_BREAK_TASK_ID, null)
         settings.setString(SettingsRepository.FOCUS_ROUNDS_DONE, null)

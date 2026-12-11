@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -54,6 +55,9 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
     val now by viewModel.now.collectAsStateWithLifecycle()
     val quietOn by viewModel.quietOn.collectAsStateWithLifecycle()
     val allowed by viewModel.quietAllowed.collectAsStateWithLifecycle()
+    val past by viewModel.past.collectAsStateWithLifecycle()
+    val editor by viewModel.editor.collectAsStateWithLifecycle()
+    val taskChoices by viewModel.taskChoices.collectAsStateWithLifecycle()
     val current = ui ?: return
     val sounds = LocalSoundCue.current
 
@@ -70,6 +74,16 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
             onStart = {
                 sounds.play(Cue.FocusStart)
                 viewModel.start(it)
+            },
+            below = {
+                PastSessions(
+                    sessions = past,
+                    onEdit = viewModel::edit,
+                    onDiscard = { viewModel.discard(it) },
+                    onAdd = viewModel::addByHand,
+                    zone = viewModel.zone,
+                    modifier = Modifier.weight(1f),
+                )
             },
             modifier = modifier,
         )
@@ -91,6 +105,19 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
             onStop = { viewModel.stop() },
             onFix = { viewModel.fix(it) },
             modifier = modifier,
+        )
+    }
+
+    // Over either face: the forgotten panel opens it for the end, the past list for the rest.
+    editor?.let { draft ->
+        SessionEditor(
+            draft = draft,
+            zone = viewModel.zone,
+            now = now,
+            taskChoices = taskChoices,
+            onSearch = viewModel::searchTasks,
+            onSave = viewModel::saveEditor,
+            onDismiss = viewModel::dismissEditor,
         )
     }
 }
@@ -223,6 +250,8 @@ fun FocusStart(
     task: StartTask?,
     onStart: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Drawn under the two modes; the screen puts the past sessions here and gives them the rest of the height. */
+    below: @Composable ColumnScope.() -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -242,6 +271,7 @@ fun FocusStart(
                 ModeCard(mode, onClick = { onStart(mode) })
             }
         }
+        below()
     }
 }
 

@@ -6,12 +6,14 @@ import cz.olda.tasks.data.FocusRepository
 import cz.olda.tasks.data.FocusState
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TaskRepository
+import cz.olda.tasks.data.TaskWithList
 import cz.olda.tasks.data.entity.FocusMode
 import cz.olda.tasks.data.focus.FocusRun
 import cz.olda.tasks.data.focus.RingState
 import cz.olda.tasks.data.focus.ringFraction
 import cz.olda.tasks.platform.QuietAllowances
 import java.time.Clock
+import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +21,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
@@ -150,16 +153,107 @@ class FocusViewModel(
     fun stop() = viewModelScope.launch { repository.stop() }
 
     /**
-     * One way out of a forgotten session. [FocusFix.TypeTheEnd] needs a time to be typed, which is
-     * a dialog this task does not build, so it is accepted and does nothing yet.
+     * One way out of a forgotten session. [FocusFix.TypeTheEnd] opens the by-hand editor on the open
+     * row, asking only when it ended; saving it closes the session at that time.
      */
     fun fix(fix: FocusFix) = viewModelScope.launch {
         when (fix) {
             FocusFix.StopNow -> repository.stop()
             FocusFix.Discard -> ui.value?.state?.session?.let { repository.discard(it.id) }
-            FocusFix.TypeTheEnd -> Unit
+            FocusFix.TypeTheEnd -> typeTheEnd()
         }
     }
+
+    // --- past sessions, and fixing them by hand ---
+
+    /** The zone the past sessions are grouped and typed in: the clock's, which follows the phone. */
+    val zone: ZoneId get() = clock.zone
+
+    /** Closed sessions, newest first, each named by its task as it is now. */
+    val past: StateFlow<List<PastSession>> = repository.observeClosed()
+        .mapLatest { rows ->
+            val named = HashMap<Long, TaskWithList?>()
+            rows.map { row ->
+                val task = row.taskId?.let { id -> named.getOrPut(id) { tasks.getTaskWithList(id) } }
+                PastSession(
+                    id = row.id,
+                    startedAt = row.startedAt,
+                    endedAt = row.endedAt ?: row.startedAt,
+                    taskTitle = task?.task?.title,
+                    listColorHex = task?.listColorHex,
+                    pausedMillis = row.pausedMillis,
+                    taskId = row.taskId,
+                )
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val editing = MutableStateFlow<SessionDraft?>(null)
+
+    /** The editor that is open, or null. */
+    val editor: StateFlow<SessionDraft?> = editing
+
+    private val taskQuery = MutableStateFlow("")
+
+    /** Open tasks matching what is typed in the editor's task search; at most [MAX_TASK_CHOICES]. */
+    val taskChoices: StateFlow<List<TaskChoice>> = taskQuery
+        .flatMapLatest { query -> tasks.search(query) }
+        .map { found -> found.take(MAX_TASK_CHOICES).map { TaskChoice(it.task.id, it.task.title, it.listName) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun searchTasks(query: String) {
+        taskQuery.value = query
+    }
+
+    /** Opens the editor on a session that was never timed: the last half hour, to be typed over. */
+    fun addByHand() {
+        val now = clock.millis()
+        openEditor(SessionDraft(id = null, startedAt = now - DEFAULT_ADDED_MILLIS, endedAt = now, taskId = null, taskTitle = null))
+    }
+
+    /** Opens the editor on a past session. */
+    fun edit(id: Long) {
+        val session = past.value.firstOrNull { it.id == id } ?: return
+        openEditor(SessionDraft(id, session.startedAt, session.endedAt, session.taskId, session.taskTitle))
+    }
+
+    private fun typeTheEnd() {
+        val current = ui.value ?: return
+        val session = current.state.session ?: return
+        openEditor(
+            SessionDraft(
+                id = session.id, startedAt = session.startedAt, endedAt = clock.millis(),
+                taskId = session.taskId, taskTitle = current.taskTitle, askingForEnd = true,
+            ),
+        )
+    }
+
+    private fun openEditor(draft: SessionDraft) {
+        taskQuery.value = ""
+        editing.value = draft
+    }
+
+    fun dismissEditor() {
+        editing.value = null
+    }
+
+    /**
+     * Writes what the editor was given and closes it. The repository has the last word: a span it
+     * refuses leaves the editor open and the row as it was.
+     */
+    fun saveEditor(startedAt: Long, endedAt: Long, taskId: Long?) = viewModelScope.launch {
+        val draft = editing.value ?: return@launch
+        val written = if (draft.id == null) {
+            repository.addPast(taskId, startedAt, endedAt) > 0
+        } else {
+            repository.correct(draft.id, startedAt, endedAt, taskId)
+        }
+        if (written) editing.value = null
+    }
+
+    /** Removes a past session for good: the list and every total lose it. */
+    fun discard(id: Long) = viewModelScope.launch { repository.discard(id) }
+
 
     private suspend fun build(state: FocusState, opened: Long?): FocusUi {
         val session = state.session
@@ -194,3 +288,8 @@ class FocusViewModel(
     private suspend fun readLong(key: String, default: Long): Long =
         settings.getString(key)?.toLongOrNull()?.takeIf { it > 0 } ?: default
 }
+
+private const val MAX_TASK_CHOICES = 6
+
+/** A session added by hand starts out as the last half hour, which he types over. */
+private const val DEFAULT_ADDED_MILLIS = 30 * 60_000L

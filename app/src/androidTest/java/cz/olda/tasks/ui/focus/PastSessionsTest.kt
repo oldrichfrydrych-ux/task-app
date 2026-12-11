@@ -1,0 +1,284 @@
+package cz.olda.tasks.ui.focus
+
+import android.content.Context
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.viewModelScope
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import cz.olda.tasks.R
+import cz.olda.tasks.data.AppDatabase
+import cz.olda.tasks.data.FocusRepository
+import cz.olda.tasks.data.SettingsRepository
+import cz.olda.tasks.data.TaskRepository
+import cz.olda.tasks.data.entity.FocusMode
+import cz.olda.tasks.data.entity.FocusSessionEntity
+import cz.olda.tasks.data.entity.TaskEntity
+import cz.olda.tasks.data.focus.BellBooking
+import cz.olda.tasks.ui.theme.AppTheme
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * The record he can put right by hand: the list of what is over, the editor behind each row, and
+ * the Add button for what was never timed. The first test draws the list from values alone; the rest
+ * run the real focus screen on an in-memory database, because what matters about a correction is the
+ * row it leaves behind.
+ */
+@RunWith(AndroidJUnit4::class)
+class PastSessionsTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    private val minute = 60_000L
+    private val zone = ZoneOffset.UTC
+
+    /** Thursday 10 December 2026, 18:00 UTC: the moment every test believes it is. */
+    private val now = at(10, 18, 0)
+
+    private fun at(day: Int, hour: Int, minute: Int): Long =
+        LocalDateTime.of(2026, 12, day, hour, minute).toInstant(zone).toEpochMilli()
+
+    private fun text(id: Int, vararg args: Any): String =
+        InstrumentationRegistry.getInstrumentation().targetContext.getString(id, *args)
+
+    private lateinit var db: AppDatabase
+    private lateinit var focus: FocusRepository
+    private lateinit var viewModel: FocusViewModel
+
+    private object NoBell : BellBooking {
+        override fun book(atMillis: Long) = Unit
+        override fun cancel() = Unit
+    }
+
+    @Before fun open() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .addCallback(AppDatabase.seedInbox(context.getString(R.string.inbox)))
+            .build()
+        val clock = Clock.fixed(Instant.ofEpochMilli(now), zone)
+        val settings = SettingsRepository(db.settingDao())
+        focus = FocusRepository(db.focusSessionDao(), settings, NoBell, clock)
+        viewModel = FocusViewModel(focus, TaskRepository(db.taskDao(), clock, focus), settings, clock)
+    }
+
+    @After fun close() {
+        // The ViewModel's scope is still reading when the test ends; see FocusViewModelTest.
+        viewModel.viewModelScope.cancel()
+        db.close()
+    }
+
+    private suspend fun newTask(title: String): Long = db.taskDao().insert(
+        TaskEntity(title = title, titleNormalised = title.lowercase(), notesNormalised = "", listId = 1),
+    )
+
+    private suspend fun closedSession(
+        startedAt: Long,
+        endedAt: Long,
+        taskId: Long? = null,
+        pausedMillis: Long = 0,
+    ): Long = db.focusSessionDao().insert(
+        FocusSessionEntity(
+            taskId = taskId, startedAt = startedAt, endedAt = endedAt, pausedAt = null,
+            pausedMillis = pausedMillis, mode = FocusMode.STOPWATCH, plannedMillis = null,
+        ),
+    )
+
+    private suspend fun rows() = db.focusSessionDao().observeBetween(0, Long.MAX_VALUE).first()
+
+    private fun showFocusScreen() {
+        compose.setContent { AppTheme { FocusScreen(viewModel) } }
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("screen-FocusStart").fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun typeInto(tag: String, value: String) {
+        compose.onNodeWithTag(tag).performTextReplacement(value)
+    }
+
+    // --- the list ---
+
+    @Test fun thePastSessionsListGroupsByDayAndShowsEachLength() {
+        val sessions = listOf(
+            PastSession(1, at(10, 13, 10), at(10, 14, 30), taskTitle = null, listColorHex = null),
+            PastSession(2, at(10, 9, 0), at(10, 9, 45), taskTitle = "Write report", listColorHex = "#E07B39"),
+            PastSession(3, at(9, 20, 0), at(9, 20, 25), taskTitle = "Call Pavel", listColorHex = null),
+            // Worked 40 of its 55 minutes: the list says what the statistics count.
+            PastSession(4, at(3, 10, 0), at(3, 10, 55), taskTitle = null, listColorHex = null, pausedMillis = 15 * minute),
+        )
+        compose.setContent {
+            AppTheme {
+                PastSessions(
+                    sessions = sessions, onEdit = {}, onDiscard = {}, onAdd = {},
+                    zone = zone, today = LocalDate.of(2026, 12, 10),
+                )
+            }
+        }
+        compose.onNodeWithTag("focus-past").assertIsDisplayed()
+
+        compose.onNodeWithText(text(R.string.today)).assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.focus_past_yesterday)).assertIsDisplayed()
+        compose.onNodeWithText(LocalDate.of(2026, 12, 3).format(DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM)))
+            .assertIsDisplayed()
+
+        compose.onNodeWithTag("focus-past-length-1").assertTextEquals("1 h 20")
+        compose.onNodeWithTag("focus-past-length-2").assertTextEquals("45 min")
+        compose.onNodeWithTag("focus-past-length-3").assertTextEquals("25 min")
+        compose.onNodeWithTag("focus-past-length-4").assertTextEquals("40 min")
+        compose.onNodeWithText(text(R.string.focus_past_range, "09:00", "09:45")).assertIsDisplayed()
+        compose.onNodeWithText("Write report").assertIsDisplayed()
+
+        // Day headings are the only three: two sessions on the 10th share one.
+        compose.onAllNodesWithTag("focus-past-day").assertCountEquals(3)
+        // A control a thumb has to hit is never smaller than 44 dp, on a row nor on Add.
+        compose.onNodeWithTag("focus-past-discard-1").assertWidthIsAtLeast(44.dp).assertHeightIsAtLeast(44.dp)
+        compose.onNodeWithTag("focus-past-row-1").assertHeightIsAtLeast(44.dp)
+        compose.onNodeWithTag("focus-past-add").assertHeightIsAtLeast(44.dp)
+    }
+
+    // --- correcting ---
+
+    @Test fun aSessionsStartAndEndCanBeCorrected() = runBlocking<Unit> {
+        val task = newTask("Write report")
+        val id = closedSession(at(10, 9, 0), at(10, 9, 45), taskId = task, pausedMillis = 5 * minute)
+        showFocusScreen()
+
+        compose.onNodeWithTag("focus-past-length-$id").assertTextEquals("40 min")
+        compose.onNodeWithTag("focus-past-row-$id").performClick()
+        typeInto("focus-editor-start", "2026-12-10 08:30")
+        typeInto("focus-editor-end", "2026-12-10 09:50")
+        compose.onNodeWithTag("focus-editor-save").performClick()
+
+        compose.waitUntil(5_000) { runBlocking { rows().single().startedAt } == at(10, 8, 30) }
+        val row = rows().single()
+        assertEquals(at(10, 9, 50), row.endedAt)
+        assertEquals("the task came along", task, row.taskId)
+        assertEquals("the typed span is the truth, so no pause is left in it", 0L, row.pausedMillis)
+        compose.onNodeWithTag("focus-past-length-$id").assertTextEquals("1 h 20")
+        compose.onAllNodesWithTag("focus-editor-save").assertCountEquals(0)
+    }
+
+    @Test fun anEndBeforeItsStartIsRefusedWithAReason() = runBlocking<Unit> {
+        val id = closedSession(at(10, 9, 0), at(10, 9, 45))
+        val before = rows().single()
+        showFocusScreen()
+
+        compose.onNodeWithTag("focus-past-row-$id").performClick()
+        typeInto("focus-editor-end", "2026-12-10 08:00")
+        compose.onNodeWithTag("focus-editor-save").performClick()
+
+        compose.onNodeWithTag("focus-editor-error").assertIsDisplayed()
+        compose.onNodeWithText(text(R.string.focus_editor_end_before_start)).assertIsDisplayed()
+        // The editor is still open for him to put it right, and nothing was written.
+        compose.onNodeWithTag("focus-editor-save").assertIsDisplayed()
+        assertEquals(before, rows().single())
+    }
+
+    // --- adding ---
+
+    @Test fun aForgottenSessionCanBeAddedByHandForATask() = runBlocking<Unit> {
+        val task = newTask("Write report")
+        newTask("Water the plants")
+        showFocusScreen()
+
+        compose.onNodeWithTag("focus-past-add").performClick()
+        compose.onNodeWithTag("focus-editor-task-search").performTextInput("report")
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("focus-editor-task-$task").fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onAllNodesWithTag("focus-editor-task-${task + 1}").assertCountEquals(0)
+        compose.onNodeWithTag("focus-editor-task-$task").performClick()
+        typeInto("focus-editor-start", "2026-12-10 10:00")
+        typeInto("focus-editor-end", "2026-12-10 10:40")
+        compose.onNodeWithTag("focus-editor-save").performClick()
+
+        compose.waitUntil(5_000) { runBlocking { rows().size } == 1 }
+        val row = rows().single()
+        assertEquals(task, row.taskId)
+        assertEquals(at(10, 10, 0), row.startedAt)
+        assertEquals(at(10, 10, 40), row.endedAt)
+        assertEquals(40 * minute, db.focusSessionDao().closedMillisForTask(task))
+        compose.onNodeWithTag("focus-past-length-${row.id}").assertTextEquals("40 min")
+    }
+
+    // --- discarding ---
+
+    @Test fun discardingASessionRemovesItFromTheTotals() = runBlocking<Unit> {
+        val task = newTask("Write report")
+        val keep = closedSession(at(10, 9, 0), at(10, 9, 45), taskId = task)
+        val drop = closedSession(at(10, 11, 0), at(10, 11, 30), taskId = task)
+        assertEquals(75 * minute, db.focusSessionDao().closedMillisForTask(task))
+        showFocusScreen()
+
+        compose.onNodeWithTag("focus-past-discard-$drop").performClick()
+
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("focus-past-row-$drop").fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(listOf(keep), rows().map { it.id })
+        assertEquals(45 * minute, db.focusSessionDao().closedMillisForTask(task))
+        compose.onNodeWithTag("focus-past-row-$keep").assertIsDisplayed()
+    }
+
+    // --- the forgotten session's third way out ---
+
+    @Test fun typingTheEndOfAForgottenSessionClosesItAtThatTime() = runBlocking<Unit> {
+        val task = newTask("Write report")
+        val id = db.focusSessionDao().insert(
+            FocusSessionEntity(
+                taskId = task, startedAt = at(10, 8, 0), endedAt = null, pausedAt = null,
+                mode = FocusMode.STOPWATCH, plannedMillis = null,
+            ),
+        )
+        compose.setContent { AppTheme { FocusScreen(viewModel) } }
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("focus-forgotten").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithTag("focus-fix-TypeTheEnd").performClick()
+        typeInto("focus-editor-end", "2026-12-10 12:15")
+        compose.onNodeWithTag("focus-editor-save").performClick()
+
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("screen-FocusStart").fetchSemanticsNodes().isNotEmpty()
+        }
+        val row = rows().single()
+        assertEquals(id, row.id)
+        assertEquals(at(10, 12, 15), row.endedAt)
+        assertEquals(task, row.taskId)
+        assertNull(db.focusSessionDao().observeRunning().first())
+        assertNotNull(row.endedAt)
+        assertEquals(255 * minute, db.focusSessionDao().closedMillisForTask(task))
+    }
+}

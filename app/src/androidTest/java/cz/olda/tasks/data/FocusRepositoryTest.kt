@@ -306,6 +306,72 @@ class FocusRepositoryTest {
         assertTrue(allRows().isEmpty())
     }
 
+    /** A row the statistics would silently count as zero is a row nobody should be able to write. */
+    @Test fun correctingToAnEndThatIsNotAfterTheStartIsRefusedAndChangesNothing() = runBlocking<Unit> {
+        val id = focus.start(null, FocusMode.STOPWATCH, null)
+        clock.ms += 5 * minute
+        focus.stop()
+        val before = allRows().single()
+
+        assertFalse(focus.correct(id, startedAt = 9_000, endedAt = 8_000, taskId = null))
+        assertFalse("a zero-length row is no record either", focus.correct(id, startedAt = 9_000, endedAt = 9_000, taskId = null))
+        assertEquals(before, allRows().single())
+    }
+
+    @Test fun aSessionAddedByHandIsAClosedRowOnItsTaskAndCountsInTheTotal() = runBlocking<Unit> {
+        val taskId = newTask()
+        val id = focus.addPast(taskId, startedAt = 5_000, endedAt = 5_000 + 40 * minute)
+        assertTrue("nothing was written", id > 0)
+        val row = allRows().single()
+        assertEquals(id, row.id)
+        assertEquals(taskId, row.taskId)
+        assertEquals(5_000L, row.startedAt)
+        assertEquals(5_000 + 40 * minute, row.endedAt)
+        assertEquals(0L, row.pausedMillis)
+        assertNull(row.pausedAt)
+        assertEquals(FocusMode.STOPWATCH, row.mode)
+        assertEquals(40 * minute, db.focusSessionDao().closedMillisForTask(taskId))
+    }
+
+    @Test fun addingBackwardsIsRefusedAndWritesNothing() = runBlocking<Unit> {
+        assertEquals(0L, focus.addPast(null, startedAt = 9_000, endedAt = 8_000))
+        assertEquals(0L, focus.addPast(null, startedAt = 9_000, endedAt = 9_000))
+        assertTrue(allRows().isEmpty())
+    }
+
+    /** Adding to the past is not starting: a session already running is neither refused nor touched. */
+    @Test fun addingByHandLeavesARunningSessionAlone() = runBlocking<Unit> {
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        val booked = bells.booked
+        focus.addPast(null, startedAt = 5_000, endedAt = 5_000 + minute)
+        assertNotNull(running())
+        assertEquals(booked, bells.booked)
+        assertEquals(2, allRows().size)
+    }
+
+    /** Typing the end of a forgotten session closes it, and closing ends the run as Stop does. */
+    @Test fun correctingTheOpenSessionEndsTheRunLikeAStop() = runBlocking<Unit> {
+        val id = focus.start(null, FocusMode.POMODORO, 25 * minute)
+        settings.setString(SettingsRepository.FOCUS_ROUNDS_DONE, "2")
+        val started = allRows().single().startedAt
+
+        assertTrue(focus.correct(id, startedAt = started, endedAt = started + 30 * minute, taskId = null))
+        assertNull(running())
+        assertNull("the bell is still booked", bells.booked)
+        assertNull("the round count survived the run", settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
+    }
+
+    /** The running session has its own face; the list of what is over holds closed rows only, newest first. */
+    @Test fun theClosedListLeavesOutTheRunningSessionAndPutsTheNewestFirst() = runBlocking<Unit> {
+        focus.addPast(null, startedAt = 5_000, endedAt = 5_000 + minute)
+        focus.addPast(null, startedAt = 9_000_000, endedAt = 9_000_000 + minute)
+        val open = focus.start(null, FocusMode.STOPWATCH, null)
+
+        val closed = focus.observeClosed().first()
+        assertEquals(listOf(9_000_000L, 5_000L), closed.map { it.startedAt })
+        assertTrue("the open row is listed as a past one", closed.none { it.id == open })
+    }
+
     // --- what task detail reads ---
 
     /** The open session is shown beside the total and never inside it. */

@@ -421,6 +421,26 @@
     <string name="focus_start_pomodoro_hint">Rounds with breaks between them</string>
     <string name="focus_start_stopwatch">Stopwatch</string>
     <string name="focus_start_stopwatch_hint">Counts up until you stop</string>
+    <!-- Past sessions and the by-hand editor -->
+    <string name="focus_past_title">Past sessions</string>
+    <string name="focus_past_add">Add a session</string>
+    <string name="focus_past_empty">Nothing recorded yet. A session you forgot to time can be added by hand.</string>
+    <string name="focus_past_yesterday">Yesterday</string>
+    <string name="focus_past_range">%1$s–%2$s</string>
+    <string name="focus_past_edit_description">Edit the session from %1$s</string>
+    <string name="focus_past_discard_description">Discard the session from %1$s</string>
+    <string name="focus_editor_title_add">Add a session</string>
+    <string name="focus_editor_title_edit">Edit session</string>
+    <string name="focus_editor_title_end">When did it end?</string>
+    <string name="focus_editor_start">Started</string>
+    <string name="focus_editor_end">Ended</string>
+    <string name="focus_editor_time_format">Year-month-day, then 24-hour time: 2026-12-09 14:30</string>
+    <string name="focus_editor_task">Task</string>
+    <string name="focus_editor_task_search">Find a task</string>
+    <string name="focus_editor_no_task">No task</string>
+    <string name="focus_editor_bad_time">Type the time like 2026-12-09 14:30.</string>
+    <string name="focus_editor_end_before_start">The end has to be after the start.</string>
+    <string name="focus_editor_end_in_future">That end has not happened yet.</string>
     <!-- Task detail -->
     <string name="task_focus_label">Focus time</string>
     <string name="task_focus_none">Nothing tracked yet</string>
