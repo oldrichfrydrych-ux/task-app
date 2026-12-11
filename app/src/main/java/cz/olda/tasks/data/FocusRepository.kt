@@ -4,6 +4,7 @@ import cz.olda.tasks.data.dao.FocusSessionDao
 import cz.olda.tasks.data.entity.FocusMode
 import cz.olda.tasks.data.entity.FocusSessionEntity
 import cz.olda.tasks.data.focus.BellBooking
+import cz.olda.tasks.data.focus.DiscardedSessions
 import cz.olda.tasks.data.focus.FocusRun
 import cz.olda.tasks.data.focus.isForgotten
 import cz.olda.tasks.data.focus.TaskFocus
@@ -11,6 +12,7 @@ import cz.olda.tasks.data.focus.TaskRun
 import cz.olda.tasks.data.focus.remainingMillis
 import java.time.Clock
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -49,6 +51,13 @@ class FocusRepository(
     private val settings: SettingsRepository,
     private val bells: BellBooking,
     private val clock: Clock,
+    /**
+     * Where a row discarded by hand waits for its Undo; see [DiscardedSessions] for why it waits
+     * here, beside the table, and not on the screen that discarded it. The app hands in one built
+     * on the process-long scope; the default is one of the same length for a test that does not
+     * care about undo.
+     */
+    private val discards: DiscardedSessions = DiscardedSessions(),
 ) {
     private val lock = Mutex()
 
@@ -182,11 +191,39 @@ class FocusRepository(
     }
 
     /** Removes the row and returns it, so a caller that offers an undo can [restore] it; null if it was gone. */
-    suspend fun discard(id: Long): FocusSessionEntity? = lock.withLock {
+    suspend fun discard(id: Long): FocusSessionEntity? = lock.withLock { remove(id) }
+
+    /**
+     * [discard], and **holds the row for its Undo**: it leaves the table at once, so every total is
+     * right the moment he taps, and it waits in [undoable] for a few seconds in case the tap was a
+     * mistake. [undoDiscards] puts back everything still waiting.
+     *
+     * The hold is taken inside the lock, with nothing that can suspend between the delete and it:
+     * a cancellation in that gap would leave the row deleted with nothing offering it back, which is
+     * the one outcome this screen must never have.
+     */
+    suspend fun discardAndHold(id: Long): FocusSessionEntity? = lock.withLock {
+        remove(id)?.also { discards.hold(it) }
+    }
+
+    /** The rows discarded inside the last window, still offered back; see [discardAndHold]. */
+    val undoable: StateFlow<List<FocusSessionEntity>> get() = discards.held
+
+    /**
+     * Puts back every row still held, exactly as it was, and stops offering them. Returns at once:
+     * the work runs in the hold's own scope, not the caller's, so the screen the Undo was tapped on
+     * can leave without taking the restore with it.
+     */
+    fun undoDiscards() {
+        discards.restoreEach { restore(it) }
+    }
+
+    /** The delete itself, with the lock already held. */
+    private suspend fun remove(id: Long): FocusSessionEntity? {
         val session = dao.get(id) ?: return null
         if (session.endedAt == null) bells.cancel()
         dao.delete(session)
-        session
+        return session
     }
 
     /**

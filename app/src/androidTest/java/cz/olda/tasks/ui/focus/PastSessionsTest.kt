@@ -2,6 +2,7 @@ package cz.olda.tasks.ui.focus
 
 import android.content.Context
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -45,8 +46,10 @@ import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -79,6 +82,10 @@ class PastSessionsTest {
 
     private fun text(id: Int, vararg args: Any): String =
         InstrumentationRegistry.getInstrumentation().targetContext.getString(id, *args)
+
+    /** What the snackbar says about [count] discarded sessions, in that count's own plural form. */
+    private fun discardedMessage(count: Int): String = InstrumentationRegistry.getInstrumentation()
+        .targetContext.resources.getQuantityString(R.plurals.focus_past_discarded, count, count)
 
     private lateinit var db: AppDatabase
     private lateinit var focus: FocusRepository
@@ -124,12 +131,14 @@ class PastSessionsTest {
 
     private suspend fun rows() = db.focusSessionDao().observeBetween(0, Long.MAX_VALUE).first()
 
-    /** The screen with the shell's snackbar host beside it, which the discard's Undo is shown in. */
-    /** Flipped by a test to take the screen out of composition, as a tab switch or a rotation does. */
+    /** Flipped by a test to take the screen out of composition, as a rotation does. */
     private val onScreen = mutableStateOf(true)
 
+    /** The shell's one snackbar host, which the discard's Undo is shown in. */
+    private val snackbars = SnackbarHostState()
+
+    /** The screen with that host beside it. */
     private fun showContent() {
-        val snackbars = SnackbarHostState()
         compose.setContent {
             AppTheme {
                 CompositionLocalProvider(LocalSnackbarHostState provides snackbars) {
@@ -311,7 +320,7 @@ class PastSessionsTest {
 
         compose.onNodeWithTag("focus-past-discard-$id").performClick()
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithText(InstrumentationRegistry.getInstrumentation().targetContext.resources.getQuantityString(R.plurals.focus_past_discarded, 1, 1)).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText(discardedMessage(1)).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText(text(R.string.undo)).performClick()
 
@@ -352,11 +361,38 @@ class PastSessionsTest {
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("focus-past-row-$first").fetchSemanticsNodes().isEmpty() }
         compose.onNodeWithTag("focus-past-discard-$second").performClick()
         compose.waitUntil(5_000) { compose.onAllNodesWithTag("focus-past-row-$second").fetchSemanticsNodes().isEmpty() }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
+        // And the one message says so in the plural, rather than still claiming one session.
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText(discardedMessage(2)).fetchSemanticsNodes().isNotEmpty()
+        }
         compose.onNodeWithText(text(R.string.undo)).performClick()
 
         compose.waitUntil(5_000) { runBlocking { rows().size } == 2 }
         assertEquals(before, rows())
+    }
+
+    /**
+     * The host serves one message at a time, so a snackbar already up elsewhere used to be able to
+     * keep the offer queued until the hold ran out - and then it was never shown at all: the row
+     * gone, and nothing ever said about it. Nothing on this screen is more urgent than this offer.
+     */
+    @Test fun theOfferIsShownEvenWithAnotherSnackbarAlreadyUp() = runBlocking<Unit> {
+        val id = closedSession(at(10, 9, 0), at(10, 9, 45), pausedMillis = 5 * minute)
+        val before = rows().single()
+        showFocusScreen()
+        val busy = MainScope()
+        busy.launch { snackbars.showSnackbar("Busy", duration = SnackbarDuration.Indefinite) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Busy").fetchSemanticsNodes().isNotEmpty() }
+
+        compose.onNodeWithTag("focus-past-discard-$id").performClick()
+
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithText(discardedMessage(1)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(text(R.string.undo)).performClick()
+        compose.waitUntil(5_000) { runBlocking { rows().size } == 1 }
+        assertEquals("not the row it was", before, rows().single())
+        busy.cancel()
     }
 
     // --- the forgotten session's third way out ---

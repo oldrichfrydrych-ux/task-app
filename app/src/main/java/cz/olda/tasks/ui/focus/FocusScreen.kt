@@ -70,10 +70,14 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
     val undoLabel = stringResource(R.string.undo)
 
     // One snackbar for whatever was discarded lately. Keyed on how many, so a second discard replaces
-    // the message with "2 sessions" rather than dismissing the host's current snackbar, and Undo
-    // brings both back. Leaving the screen cancels only this message: the rows are held by the ViewModel.
+    // the message with "2 sessions" and Undo brings both back. Leaving the screen cancels only this
+    // message: the rows are held by the repository, and the offer is shown again on the way back.
     LaunchedEffect(undoable.size) {
         if (undoable.isEmpty()) return@LaunchedEffect
+        // Whatever else is up, it did not just delete a record he cannot rebuild. The host serves one
+        // message at a time, so without this the offer can sit in its queue until the hold runs out
+        // and then never be shown at all - the row gone and nothing ever said about it.
+        snackbar.currentSnackbarData?.dismiss()
         val result = snackbar.showSnackbar(
             message = discardedMessage,
             actionLabel = undoLabel,

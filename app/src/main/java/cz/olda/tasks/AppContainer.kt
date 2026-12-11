@@ -14,6 +14,7 @@ import cz.olda.tasks.data.MIGRATION_6_7
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TagRepository
 import cz.olda.tasks.data.focus.BellBooking
+import cz.olda.tasks.data.focus.DiscardedSessions
 import cz.olda.tasks.data.liveZoneClock
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.data.stats.StatsRepository
@@ -91,6 +92,15 @@ class AppContainer(context: Context, dbName: String = "tasks.db", bell: BellBook
      */
     val clock: Clock = liveZoneClock()
 
+    /**
+     * Lives as long as the process, which is what [ReminderSync.start] collects in. Not a
+     * ViewModel's scope: the alarm has to stay in step with the data whether a screen is on or not,
+     * and the undo for a discarded focus session has to outlive the screen that discarded it.
+     *
+     * Declared before everything that is handed it, so no initialiser can ever read it as null.
+     */
+    private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     val taskRepository: TaskRepository by lazy {
         TaskRepository(database.taskDao(), clock, focusRepository)
     }
@@ -104,9 +114,16 @@ class AppContainer(context: Context, dbName: String = "tasks.db", bell: BellBook
     /**
      * The one writer of focus sessions. [taskRepository] holds it so that completing a task ends the
      * session on it.
+     *
+     * The undo for a discarded past session is held in [appScope], not in a screen or a ViewModel:
+     * the row is deleted as the bin is tapped, and Back out of Focus pops the navigation entry that
+     * owns the ViewModel. Same reason the reminder's writes and the service launcher live there.
      */
     val focusRepository: FocusRepository by lazy {
-        FocusRepository(database.focusSessionDao(), settingsRepository, focusBell, clock)
+        FocusRepository(
+            database.focusSessionDao(), settingsRepository, focusBell, clock,
+            DiscardedSessions(appScope),
+        )
     }
 
     /** The statistics screen's rows and the summary over them; see `ui/stats`. */
@@ -121,12 +138,6 @@ class AppContainer(context: Context, dbName: String = "tasks.db", bell: BellBook
     val settingsRepository: SettingsRepository by lazy {
         SettingsRepository(database.settingDao())
     }
-
-    /**
-     * Lives as long as the process, which is what [ReminderSync.start] collects in. Not a
-     * ViewModel's scope: the alarm has to stay in step with the data whether a screen is on or not.
-     */
-    private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
     val reminderSync: ReminderSync by lazy {
         ReminderSync(appScope, taskRepository, ReminderScheduler(appContext))
