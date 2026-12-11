@@ -43,6 +43,7 @@ class SoundPoolCues(context: Context, level: () -> SoundLevel) : SoundCue {
         Cue.Undo to listOf(R.raw.snd_undo),
         Cue.Delete to listOf(R.raw.snd_delete),
         Cue.Drop to listOf(R.raw.snd_drop),
+        Cue.FocusStart to listOf(R.raw.snd_focus_start),
     )
 
     private val loadedIds: MutableMap<Cue, List<Int>> = mutableMapOf()

@@ -37,6 +37,8 @@ import cz.olda.tasks.data.focus.elapsedMillis
 import cz.olda.tasks.data.focus.isForgotten
 import cz.olda.tasks.platform.QuietAllowances
 import cz.olda.tasks.platform.QuietSenders
+import cz.olda.tasks.ui.sound.Cue
+import cz.olda.tasks.ui.sound.LocalSoundCue
 import cz.olda.tasks.ui.theme.parseHex
 import java.util.Locale
 import androidx.compose.runtime.getValue
@@ -53,6 +55,7 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
     val quietOn by viewModel.quietOn.collectAsStateWithLifecycle()
     val allowed by viewModel.quietAllowed.collectAsStateWithLifecycle()
     val current = ui ?: return
+    val sounds = LocalSoundCue.current
 
     // The state's `forgotten` was worked out when it was read; the tick has moved on since.
     val state = current.state.copy(
@@ -64,7 +67,10 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
         FocusStart(
             modes = listOf(FocusMode.POMODORO, FocusMode.STOPWATCH),
             task = current.taskTitle?.let { StartTask(it, current.listName, listColor) },
-            onStart = { viewModel.start(it) },
+            onStart = {
+                sounds.play(Cue.FocusStart)
+                viewModel.start(it)
+            },
             modifier = modifier,
         )
     } else {

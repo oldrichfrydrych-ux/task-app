@@ -3,8 +3,8 @@ package cz.olda.tasks.ui.sound
 /**
  * How much the app is allowed to say out loud: the Zvuky setting, as three levels.
  *
- * [Important] is the default, so a fresh install confirms a tick and a finished day and stays quiet
- * about everything else.
+ * [Important] is the default, so a fresh install confirms a tick, a finished day and a focus
+ * start, and stays quiet about everything else.
  *
  * Reminders are not here at all. A notification's sound belongs to its channel, so Android's own
  * per-channel settings are where a reminder is silenced - setting this to [Off] quietens the app,
@@ -17,7 +17,7 @@ enum class SoundLevel(val stored: String) {
 
     fun allows(cue: Cue): Boolean = when {
         this == All -> true
-        this == Important -> cue == Cue.Done || cue == Cue.DayDone
+        this == Important -> cue == Cue.Done || cue == Cue.DayDone || cue == Cue.FocusStart
         else -> false
     }
 

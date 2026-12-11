@@ -2,11 +2,13 @@ package cz.olda.tasks.platform
 
 import android.annotation.SuppressLint
 import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.media.AudioAttributes
 import android.net.Uri
-import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import cz.olda.tasks.R
@@ -15,6 +17,7 @@ import cz.olda.tasks.data.entity.FocusSessionEntity
 import cz.olda.tasks.data.focus.elapsedMillis
 import cz.olda.tasks.data.focus.remainingMillis
 import cz.olda.tasks.ui.Destination
+import cz.olda.tasks.ui.sound.SoundLevel
 import cz.olda.tasks.widget.tabIntent
 
 /**
@@ -24,16 +27,30 @@ import cz.olda.tasks.widget.tabIntent
  * Android-only, so here and not in `data/`; see [Notifications] for the reasoning, and for why the
  * channel ids carry a suffix. The same rule holds: **a channel's settings are immutable once it
  * exists**, so a different tone later means a new id and the old one appended to
- * [RETIRED_CHANNEL_IDS]. The bell channel is plain on purpose for now - the app's own sounds are
- * pointed at it by a later task, and that is the one-way door.
+ * [RETIRED_CHANNEL_IDS]. The bell's channels carry the app's own tones, which was that one-way door: the old
+ * `focus_bell_v1` was plain, so it is retired and the bell now rings on [FOCUS_END_CHANNEL_ID] or
+ * [BREAK_END_CHANNEL_ID], or on [SILENT_CHANNEL_ID] when Settings -> Sounds is Off. A different tone
+ * later means `_v2` of that channel, never an edit.
  */
 object FocusNotifications {
 
     const val ONGOING_CHANNEL_ID = "focus_v1"
-    const val BELL_CHANNEL_ID = "focus_bell_v1"
+    /** The bell for a round that ended: the long one, and it has to sound with the screen off. */
+    const val FOCUS_END_CHANNEL_ID = "focus_end_v1"
 
-    /** Every id the focus channels had before the ones above. None yet; append, never replace. */
-    private val RETIRED_CHANNEL_IDS = emptyList<String>()
+    /** The bell for a break that ended. */
+    const val BREAK_END_CHANNEL_ID = "break_end_v1"
+
+    /** The bell when Settings -> Sounds is Off: it still shows, and says nothing. */
+    const val SILENT_CHANNEL_ID = "focus_silent_v1"
+
+    /** Every id the focus channels had before the ones above; append, never replace.
+     * `focus_bell_v1` was the bell before it had a sound, and left in place it would be a dead
+     * soundless channel in his notification settings for ever. */
+    private val RETIRED_CHANNEL_IDS = listOf("focus_bell_v1")
+
+    /** [RETIRED_CHANNEL_IDS], for the test that says the retired id is never posted to. */
+    internal val retiredChannelIds: List<String> get() = RETIRED_CHANNEL_IDS
 
     // Both ids are NEGATIVE on purpose: Notifications.post uses a reminder's task id as its
     // notification id, task ids start at 1 and only grow, so a positive id here would one day
@@ -47,24 +64,76 @@ object FocusNotifications {
 
     /** Creating a channel twice is a no-op in Android, so this can run on every start. */
     fun ensureChannels(context: Context) {
-        val manager = NotificationManagerCompat.from(context)
+        val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(
-            NotificationChannelCompat.Builder(ONGOING_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
-                .setName(context.getString(R.string.focus_channel_name))
-                .setDescription(context.getString(R.string.focus_channel_description))
-                .build(),
+            NotificationChannel(ONGOING_CHANNEL_ID, context.getString(R.string.focus_channel_name), NotificationManager.IMPORTANCE_LOW)
+                .apply { description = context.getString(R.string.focus_channel_description) },
         )
         manager.createNotificationChannel(
-            NotificationChannelCompat.Builder(BELL_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_HIGH)
-                .setName(context.getString(R.string.focus_bell_channel_name))
-                .setDescription(context.getString(R.string.focus_bell_channel_description))
-                .build(),
+            soundingChannel(
+                context,
+                FOCUS_END_CHANNEL_ID,
+                R.string.focus_end_channel_name,
+                R.string.focus_end_channel_description,
+                sound = "snd_focus_end",
+                // Long, as the design's Konec fokusu says.
+                vibration = longArrayOf(0, 800),
+            ),
+        )
+        manager.createNotificationChannel(
+            soundingChannel(
+                context,
+                BREAK_END_CHANNEL_ID,
+                R.string.break_end_channel_name,
+                R.string.break_end_channel_description,
+                sound = "snd_break_end",
+                // Double, as the design's Konec přestávky says.
+                vibration = longArrayOf(0, 200, 150, 200),
+            ),
+        )
+        manager.createNotificationChannel(
+            NotificationChannel(SILENT_CHANNEL_ID, context.getString(R.string.focus_silent_channel_name), NotificationManager.IMPORTANCE_DEFAULT)
+                .apply {
+                    description = context.getString(R.string.focus_silent_channel_description)
+                    setSound(null, null)
+                    enableVibration(false)
+                },
         )
         RETIRED_CHANNEL_IDS.forEach { manager.deleteNotificationChannel(it) }
     }
 
     /**
-     * What the service shows before it has read the session, so it is foreground within the
+     * A channel that rings the app's own tone and **asks to bypass Do Not Disturb**, which is what
+     * lets the bell through the priority-only filter the quiet mode sets. The request is honoured
+     * or not by Android and by his settings; what it does in each case is in the task 7 report.
+     *
+     * The sound is named, not numbered: see `Notifications.reminderSound` for why a stored
+     * resource id is a trap.
+     */
+    private fun soundingChannel(
+        context: Context,
+        id: String,
+        name: Int,
+        description: Int,
+        sound: String,
+        vibration: LongArray,
+    ) = NotificationChannel(id, context.getString(name), NotificationManager.IMPORTANCE_HIGH).apply {
+        this.description = context.getString(description)
+        setSound(
+            Uri.parse("android.resource://${context.packageName}/raw/$sound"),
+            AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_NOTIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build(),
+        )
+        enableVibration(true)
+        vibrationPattern = vibration
+        setBypassDnd(true)
+    }
+
+    /**
+     * What the service shows
+ before it has read the session, so it is foreground within the
      * seconds Android allows however slow the database is.
      */
     fun buildStarting(context: Context): Notification = base(context)
@@ -113,9 +182,9 @@ object FocusNotifications {
     }
 
     /** The bell: a round or a break has ended. It is a prompt; it closes nothing. */
-    internal fun buildBell(context: Context, kind: FocusBell.Kind): Notification {
+    internal fun buildBell(context: Context, kind: FocusBell.Kind, level: SoundLevel): Notification {
         val round = kind == FocusBell.Kind.ROUND
-        return NotificationCompat.Builder(context, BELL_CHANNEL_ID)
+        return NotificationCompat.Builder(context, bellChannelId(kind, level))
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(context.getString(if (round) R.string.focus_round_done else R.string.focus_break_over))
             .setContentText(context.getString(if (round) R.string.focus_bell_round_text else R.string.focus_bell_break_text))
@@ -168,4 +237,14 @@ object FocusNotifications {
     )
 
     private const val FOCUS_TAB_REQUEST_CODE = 71
+}
+
+/**
+ * The channel a bell is posted to, and so whether it is heard: the silent one when Settings ->
+ * Sounds is Off, otherwise the one for what ended. A pure function, so a JVM test can pin it.
+ */
+internal fun bellChannelId(kind: FocusBell.Kind, level: SoundLevel): String = when {
+    level == SoundLevel.Off -> FocusNotifications.SILENT_CHANNEL_ID
+    kind == FocusBell.Kind.ROUND -> FocusNotifications.FOCUS_END_CHANNEL_ID
+    else -> FocusNotifications.BREAK_END_CHANNEL_ID
 }

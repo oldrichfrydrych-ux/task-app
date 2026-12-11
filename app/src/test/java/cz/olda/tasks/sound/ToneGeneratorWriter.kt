@@ -16,7 +16,7 @@ class ToneGeneratorWriter {
     fun writeTheSoundsIntoResRaw() {
         val directory = resRaw()
         val written = ToneGenerator.writeAll(directory)
-        assertEquals(11, written)
+        assertEquals(14, written)
         println("Wrote $written sounds to $directory")
     }
 }

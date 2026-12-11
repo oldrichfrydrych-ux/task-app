@@ -51,6 +51,88 @@ class ToneGeneratorTest {
         assertTrue("reminder $reminder should be louder than done $done", reminder > done)
     }
 
+    @Test
+    fun aPadSwellsOverItsAttack_quietAtFirstAndLoudestNearTheAttackTime() {
+        val pad = ToneGenerator.Sound(1.0, listOf(ToneGenerator.Pad(0.0, 587.33, 0.9, 1.0, attack = 0.25)))
+        val samples = ToneGenerator.render(pad)
+        val peak = samples.maxOf { kotlin.math.abs(it) }
+        val first10ms = samples.take(441).maxOf { kotlin.math.abs(it) }
+        assertTrue("the first 10 ms ($first10ms) should be nearly silent against $peak", first10ms < peak * 0.2)
+        // Compared by RMS, not by the highest sample: the two partials beat, so the loudest single
+        // sample is not where the envelope peaks.
+        val atAttack = rms(samples, 0.2, 0.3)
+        assertTrue("swelling: 0-30 ms is ${rms(samples, 0.0, 0.03)} against $atAttack at the attack", rms(samples, 0.0, 0.03) < atAttack / 3)
+        assertTrue("decaying: the attack's $atAttack against ${rms(samples, 0.8, 0.9)} at the end", rms(samples, 0.8, 0.9) < atAttack / 3)
+        val last10ms = samples.takeLast(441).maxOf { kotlin.math.abs(it) }
+        assertTrue("and it dies away afterwards", last10ms < peak * 0.01)
+    }
+
+    @Test
+    fun aPadIsASineWithATriangleDetunedByThreeThousandths() {
+        // 1000 Hz so the two partials sit 3 Hz apart, which a one-second window can tell from 10 Hz.
+        val pad = ToneGenerator.Sound(1.0, listOf(ToneGenerator.Pad(0.0, 1000.0, 1.0, 1.0, attack = 0.01)))
+        val samples = ToneGenerator.render(pad)
+        val sine = power(samples, 1000.0)
+        val triangle = power(samples, 1003.0)
+        val wrongTriangle = power(samples, 1010.0)
+        assertTrue("sine at f: $sine vs a wrong detune $wrongTriangle", sine > wrongTriangle * 5)
+        assertTrue("triangle at f x 1.003: $triangle vs a wrong detune $wrongTriangle", triangle > wrongTriangle * 5)
+        // A triangle has odd harmonics (a sine has none): the third is the tell, 1/9 of the amplitude.
+        assertTrue("no triangle third harmonic", power(samples, 3009.0) > power(samples, 3500.0) * 20)
+    }
+
+    @Test
+    fun theThreeFocusSoundsAreTheOnesTheOwnerApproved() {
+        val start = sound("focus_start").events
+        assertEquals(
+            listOf(
+                ToneGenerator.Pad(0.0, 587.33, 0.9, 0.45, attack = 0.25),
+                ToneGenerator.Pad(0.08, 880.0, 0.9, 0.32, attack = 0.25),
+            ),
+            start,
+        )
+        assertEquals(
+            listOf(
+                ToneGenerator.Bell(0.0, 880.0, 2.0, 0.55),
+                ToneGenerator.Bell(0.03, 1174.66, 2.2, 0.4),
+            ),
+            sound("focus_end").events,
+        )
+        assertEquals(
+            listOf(
+                ToneGenerator.Mallet(0.0, 880.0, 0.2, 0.6),
+                ToneGenerator.Mallet(0.16, 880.0, 0.2, 0.6),
+                ToneGenerator.Bell(0.32, 1318.51, 0.7, 0.55),
+            ),
+            sound("break_end").events,
+        )
+    }
+
+    @Test
+    fun noFocusSoundClips() {
+        for (name in listOf("focus_start", "focus_end", "break_end")) {
+            val peak = ToneGenerator.render(sound(name)).maxOf { kotlin.math.abs(it) }
+            assertTrue("$name peaks at $peak", peak in 0.05..0.99)
+        }
+    }
+
+    private fun rms(samples: DoubleArray, from: Double, to: Double): Double {
+        val range = (from * ToneGenerator.RATE).toInt() until (to * ToneGenerator.RATE).toInt()
+        return kotlin.math.sqrt(range.sumOf { samples[it] * samples[it] } / range.count())
+    }
+
+    /** Energy at one frequency, by direct correlation. */
+    private fun power(samples: DoubleArray, hz: Double): Double {
+        var re = 0.0
+        var im = 0.0
+        for (i in samples.indices) {
+            val phase = 2 * Math.PI * hz * i / ToneGenerator.RATE
+            re += samples[i] * kotlin.math.cos(phase)
+            im += samples[i] * kotlin.math.sin(phase)
+        }
+        return re * re + im * im
+    }
+
     private fun sound(name: String) = ToneGenerator.SOUNDS.getValue(name)
 
     private fun zeroCrossings(samples: DoubleArray, from: Int): Int =

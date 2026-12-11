@@ -428,8 +428,12 @@
     <!-- Focus notifications: the ongoing one and the bell -->
     <string name="focus_channel_name">Focus timer</string>
     <string name="focus_channel_description">Shows the running focus session</string>
-    <string name="focus_bell_channel_name">Focus bell</string>
-    <string name="focus_bell_channel_description">Rings when a round or a break ends</string>
+    <string name="focus_end_channel_name">Focus round end</string>
+    <string name="focus_end_channel_description">Rings when a focus round ends, even with the screen off</string>
+    <string name="break_end_channel_name">Break end</string>
+    <string name="break_end_channel_description">Rings when a break is over</string>
+    <string name="focus_silent_channel_name">Focus bell, silent</string>
+    <string name="focus_silent_channel_description">Marks the end of a round or a break without a sound, while Sounds is off in the app</string>
     <string name="focus_notification_paused">Paused</string>
     <string name="focus_notification_pomodoro">Pomodoro</string>
     <string name="focus_notification_stopwatch">Stopwatch</string>

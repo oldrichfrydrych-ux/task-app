@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.asin
 import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sin
@@ -78,6 +79,19 @@ object ToneGenerator {
         val level: Double,
     ) : Event
 
+    /**
+     * A soft held tone that swells in: a sine plus a triangle [PAD_DETUNE] sharper, so the two beat
+     * slowly. The design's "pad", the one kind with an attack of its own - [attack] seconds to the
+     * peak, then the usual decay over the rest of [length].
+     */
+    data class Pad(
+        override val at: Double,
+        val freq: Double,
+        override val length: Double,
+        val level: Double,
+        val attack: Double,
+    ) : Event
+
     /** A filtered click, under a tone rather than on its own. */
     data class Noise(
         override val at: Double,
@@ -99,6 +113,12 @@ object ToneGenerator {
         Triple(5.4, 0.07, 0.25),
         Triple(0.5, 0.12, 0.8),
     )
+
+    /** The pad's second partial, as a multiple of the first: sound-profile.html line 178. */
+    private const val PAD_DETUNE = 1.003
+
+    /** Each of the pad's two partials peaks at this fraction of the event's level (same line). */
+    private const val PAD_PARTIAL = 0.22
 
     private const val WORK = 0.5
     private const val REMINDER = 0.9
@@ -182,6 +202,40 @@ object ToneGenerator {
                 ),
             ),
         )
+        // The three focus sounds, from sound-profile.html lines 134-136, numbers untouched. The start is
+        // [WORK] because the app plays it itself; the other two ride notification channels, with the
+        // screen off, so they carry like the reminder does.
+        put(
+            "focus_start",
+            Sound(
+                WORK,
+                listOf(
+                    Pad(at = 0.0, freq = D5, length = 0.9, level = 0.45, attack = 0.25),
+                    Pad(at = 0.08, freq = A5, length = 0.9, level = 0.32, attack = 0.25),
+                ),
+            ),
+        )
+        put(
+            "focus_end",
+            Sound(
+                REMINDER,
+                listOf(
+                    Bell(at = 0.0, freq = A5, length = 2.0, level = 0.55),
+                    Bell(at = 0.03, freq = D6, length = 2.2, level = 0.4),
+                ),
+            ),
+        )
+        put(
+            "break_end",
+            Sound(
+                REMINDER,
+                listOf(
+                    Mallet(at = 0.0, freq = A5, length = 0.2, level = 0.6),
+                    Mallet(at = 0.16, freq = A5, length = 0.2, level = 0.6),
+                    Bell(at = 0.32, freq = E6, length = 0.7, level = 0.55),
+                ),
+            ),
+        )
     }
 
     fun render(sound: Sound): DoubleArray {
@@ -195,6 +249,7 @@ object ToneGenerator {
                 is Bell -> partials(buffer, event.at, event.freq, event.length, event.level, BELL_PARTIALS)
                 is Glide -> glide(buffer, event)
                 is Noise -> noise(buffer, event, random)
+                is Pad -> pad(buffer, event)
             }
         }
         for (i in buffer.indices) buffer[i] *= sound.master
@@ -253,6 +308,21 @@ object ToneGenerator {
         }
     }
 
+    /**
+     * Sine plus triangle. The triangle is the closed form, 2/pi * asin(sin x), not a sum of odd
+     * harmonics: it is exact, and the band-limiting an additive one buys matters only for notes
+     * whose harmonics would pass 22 kHz, which D5 and A5 never do.
+     */
+    private fun pad(buffer: DoubleArray, event: Pad) {
+        val peak = event.level * PAD_PARTIAL
+        tone(buffer, event.at, event.length, peak, attack = event.attack) { event.freq }
+        tone(buffer, event.at, event.length, peak, attack = event.attack, shape = ::triangle) {
+            event.freq * PAD_DETUNE
+        }
+    }
+
+    private fun triangle(phase: Double): Double = 2 / PI * asin(sin(phase))
+
     private fun glide(buffer: DoubleArray, event: Glide) {
         tone(buffer, event.at, event.length, event.level * 0.3, attack = 0.003) { x ->
             if (x >= event.slide) event.to else event.freq * (event.to / event.freq).pow(x / event.slide)
@@ -269,6 +339,7 @@ object ToneGenerator {
         length: Double,
         peak: Double,
         attack: Double,
+        shape: (Double) -> Double = { sin(it) },
         freqAt: (Double) -> Double,
     ) {
         val start = (at * RATE).toInt()
@@ -285,7 +356,7 @@ object ToneGenerator {
             } else {
                 peak * (floor / peak).pow((x - attack) / (length - attack))
             }
-            buffer[index] += sin(phase) * gain
+            buffer[index] += shape(phase) * gain
             phase += 2 * PI * freqAt(x) / RATE
         }
     }

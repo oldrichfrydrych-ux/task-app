@@ -25,6 +25,9 @@ enum class Cue {
 
     /** A block settling into a free slot in the Day view. */
     Drop,
+
+    /** A pomodoro or a stopwatch starting. The round's end is a notification, not a cue. */
+    FocusStart,
 }
 
 // A Reminder cue briefly lived here, for the Settings button that let the tone be heard before

@@ -14,9 +14,9 @@ class SoundLevelTest {
     private val workCues = Cue.entries
 
     @Test
-    fun importantAllowsDoneAndDayDoneOnly() {
+    fun importantAllowsDoneDayDoneAndTheFocusStartOnly() {
         assertEquals(
-            listOf(Cue.Done, Cue.DayDone),
+            listOf(Cue.Done, Cue.DayDone, Cue.FocusStart),
             workCues.filter { SoundLevel.Important.allows(it) },
         )
     }

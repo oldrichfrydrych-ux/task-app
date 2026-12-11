@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import cz.olda.tasks.TasksApplication
 import cz.olda.tasks.data.FocusRepository
+import cz.olda.tasks.data.SettingsRepository
+import cz.olda.tasks.ui.sound.SoundLevel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -47,15 +49,21 @@ class FocusBellReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         val container = (app as TasksApplication).container
-        val bell = FocusBell(container.focusRepository) { kind ->
-            FocusNotifications.ensureChannels(app)
-            FocusNotifications.post(app, FocusNotifications.BELL_ID, FocusNotifications.buildBell(app, kind))
-            // The ongoing notification counts down; past the bell it has to count up instead.
-            if (kind == FocusBell.Kind.ROUND) FocusService.start(app)
-        }
         val pending = goAsync()
         CoroutineScope(Dispatchers.Default).launch {
             try {
+                // Read from storage, not from the app's flow: this can be a fresh process, where the flow
+                // holds its default until its first read, and the bell must follow the real setting.
+                // A failed read rings as if Sounds were on: a bell that says nothing is the worse error.
+                val level = runCatching {
+                    SoundLevel.fromStored(container.settingsRepository.getString(SettingsRepository.SOUNDS))
+                }.getOrDefault(SoundLevel.Important)
+                val bell = FocusBell(container.focusRepository) { kind ->
+                    FocusNotifications.ensureChannels(app)
+                    FocusNotifications.post(app, FocusNotifications.BELL_ID, FocusNotifications.buildBell(app, kind, level))
+                    // The ongoing notification counts down; past the bell it has to count up instead.
+                    if (kind == FocusBell.Kind.ROUND) FocusService.start(app)
+                }
                 bell.ring()
             } finally {
                 // A break that has run out is the one moment nothing else is watching: the service left
