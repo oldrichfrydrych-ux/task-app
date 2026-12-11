@@ -21,6 +21,7 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.espresso.Espresso
 import cz.olda.tasks.ui.AppShell
 import cz.olda.tasks.ui.Destination
+import cz.olda.tasks.ui.tabNamed
 import cz.olda.tasks.ui.theme.AppTheme
 import cz.olda.tasks.ui.theme.LocalAnimationsEnabled
 import org.junit.After
@@ -51,7 +52,7 @@ class AppNavHostTest {
     }
 
     /** The tab, not the Today screen header that carries the same word. */
-    private fun todayTab() = rule.onNode(hasText("Today") and hasAnyAncestor(hasTestTag("bottom-bar")))
+    private fun todayTab() = rule.onNode(tabNamed("Today"))
 
     @Test
     fun opensOnToday() {
@@ -62,16 +63,16 @@ class AppNavHostTest {
     @Test
     fun aTabTakesYouToItsScreen() {
         rule.setContent { AppTheme { AppShell() } }
-        rule.onNode(hasText("Lists") and hasAnyAncestor(hasTestTag("bottom-bar"))).performClick()
+        rule.onNode(tabNamed("Lists")).performClick()
         rule.onNodeWithTag("screen-Lists").assertIsDisplayed()
     }
 
     @Test
     fun tabsDoNotPileUpOnTheBackStack() {
         rule.setContent { AppTheme { AppShell() } }
-        rule.onNode(hasText("Lists") and hasAnyAncestor(hasTestTag("bottom-bar"))).performClick()
+        rule.onNode(tabNamed("Lists")).performClick()
         todayTab().performClick()
-        rule.onNode(hasText("Lists") and hasAnyAncestor(hasTestTag("bottom-bar"))).performClick()
+        rule.onNode(tabNamed("Lists")).performClick()
         Espresso.pressBack()
         rule.onNodeWithTag("screen-Today").assertIsDisplayed()
         todayTab().assertIsSelected()
@@ -197,10 +198,10 @@ class AppNavHostTest {
     fun tabsDoNotPileUpAfterRecreation() {
         val restore = StateRestorationTester(rule)
         restore.setContent { AppTheme { AppShell() } }
-        rule.onNode(hasText("Lists") and hasAnyAncestor(hasTestTag("bottom-bar"))).performClick()
+        rule.onNode(tabNamed("Lists")).performClick()
         restore.emulateSavedInstanceStateRestore()
         todayTab().performClick()
-        rule.onNode(hasText("Inbox") and hasAnyAncestor(hasTestTag("bottom-bar"))).performClick()
+        rule.onNode(tabNamed("Inbox")).performClick()
         Espresso.pressBack()
         rule.onNodeWithTag("screen-Today").assertIsDisplayed()
         todayTab().assertIsSelected()

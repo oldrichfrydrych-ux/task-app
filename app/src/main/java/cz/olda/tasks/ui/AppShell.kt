@@ -14,6 +14,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -68,6 +69,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -86,6 +90,7 @@ import kotlinx.coroutines.delay
 import java.time.LocalDate
 import cz.olda.tasks.R
 import cz.olda.tasks.ui.nav.AppNavHost
+import cz.olda.tasks.ui.nav.openTab
 import cz.olda.tasks.ui.nav.Routes
 import cz.olda.tasks.ui.components.CompletionTracker
 import cz.olda.tasks.ui.components.LocalCompletionTracker
@@ -158,7 +163,7 @@ private fun under(note: String, addition: String): String =
     if (note.isBlank()) addition else "$note\n$addition"
 
 /**
- * The frame every screen sits in: the floating bottom bar with the four destinations
+ * The frame every screen sits in: the floating bottom bar with the five destinations
  * and the coral add button that opens quick-add, around the navigation graph.
  *
  * [openTaskId] is a task a tapped reminder asked for. It arrives from the activity rather than
@@ -304,14 +309,8 @@ fun AppShell(
                         selected = selected,
                         slimmed = slimmed.value,
                         pulsing = pulsing,
-                        onSelect = { destination ->
-                            // Pop to the graph start so tabs do not pile up on the back stack.
-                            navController.navigate(destination.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
+                        // Pops to the graph start, so tabs do not pile up on the back stack.
+                        onSelect = { destination -> navController.openTab(destination) },
                         onAdd = {
                             // Capture beats decoration: whatever is in flight goes.
                             flights.cancel()
@@ -369,6 +368,12 @@ fun AppShell(
 
 /** How long the arrival tab stays pulsed after the pill lands. */
 private const val PulseMillis = 420L
+
+/**
+ * What a tab keeps clear on each side of its label, for the selected pill's rounded ends; see
+ * [tabLabelsFit]. 4 dp is where a 20 dp-high label sits inside a 24 dp radius.
+ */
+private val LabelInset = 4.dp
 
 /** Pixels of drag before the bar reacts, so a finger resting on the screen cannot flutter it. */
 private const val SlimThreshold = 2f
@@ -474,10 +479,10 @@ private fun Pill(slot: TabSlot, color: Color) {
 }
 
 /**
- * The four destinations with a single pill behind them.
+ * The five destinations with a single pill behind them.
  *
- * The pill travels to the selected tab's *measured* bounds rather than to a computed quarter
- * of the strip: integer rounding on a quarter can leave it a pixel short of the tab it is
+ * The pill travels to the selected tab's *measured* bounds rather than to a computed fifth
+ * of the strip: integer rounding on a fifth can leave it a pixel short of the tab it is
  * meant to mark, and measuring also survives any later change to how the tabs are laid out.
  */
 @Composable
@@ -494,7 +499,17 @@ private fun TabStrip(
     var slots by remember { mutableStateOf(emptyMap<Destination, TabSlot>()) }
     val slot = slots[selected]
 
-    Box(modifier = modifier) {
+    // Measured, not reckoned: whether five labels fit across this strip depends on the phone, its
+    // font size and its language, and a label that does not fit is cut mid-word with no error.
+    val measurer = rememberTextMeasurer()
+    val labelStyle = MaterialTheme.typography.labelSmall
+    val labels = Destination.entries.map { stringResource(it.label) }
+    BoxWithConstraints(modifier = modifier) {
+        val tabWidth = constraints.maxWidth / Destination.entries.size
+        val showLabels = remember(labels, labelStyle, tabWidth, density) {
+            val widths = labels.map { measurer.measure(it, labelStyle, maxLines = 1, softWrap = false).size.width }
+            tabLabelsFit(widths, tabWidth, inset = with(density) { LabelInset.roundToPx() })
+        }
         // Drawn only once the tabs have been measured. Composing it earlier would seed its
         // animations at zero and swell the pill in from nothing on every launch, before it
         // had anywhere to be.
@@ -508,6 +523,7 @@ private fun TabStrip(
                     destination = destination,
                     selected = destination == selected,
                     slimmed = slimmed,
+                    showLabel = showLabels,
                     pulsing = destination == pulsing,
                     onClick = { onSelect(destination) },
                     modifier = Modifier
@@ -535,11 +551,13 @@ private fun TabItem(
     destination: Destination,
     selected: Boolean,
     slimmed: Boolean,
+    showLabel: Boolean,
     pulsing: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = LocalBottomBarColors.current
+    val name = stringResource(destination.label)
     val content = if (selected) colors.onSelected else colors.onUnselected
     val animate = LocalAnimationsEnabled.current
 
@@ -577,6 +595,9 @@ private fun TabItem(
         modifier = modifier
             .clip(CircleShape)
             .selectable(selected = selected, role = Role.Tab, onClick = { taps++; onClick() })
+            // With no word under the icon the tab still has to say what it is: this is what a screen
+            // reader reads, and with the word there it would be read twice.
+            .then(if (showLabel) Modifier else Modifier.semantics { contentDescription = name })
             .heightIn(min = TouchTarget)
             .padding(vertical = 6.dp, horizontal = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -591,7 +612,7 @@ private fun TabItem(
             modifier = Modifier.graphicsLayer { scaleX = swell; scaleY = swell },
         )
         AnimatedVisibility(
-            visible = !slimmed,
+            visible = showLabel && !slimmed,
             enter = if (animate) {
                 expandVertically(AppMotion.spatialSize()) + fadeIn(AppMotion.effects())
             } else {
@@ -604,7 +625,7 @@ private fun TabItem(
             },
         ) {
             Text(
-                text = stringResource(destination.label),
+                text = name,
                 style = MaterialTheme.typography.labelSmall,
                 color = content,
                 maxLines = 1,

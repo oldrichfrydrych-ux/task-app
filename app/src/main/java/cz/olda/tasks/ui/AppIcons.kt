@@ -63,6 +63,33 @@ object AppIcons {
         pathData = "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
     )
 
+    private const val StopwatchButtonPath = "M15 1H9v2h6V1z"
+    private const val StopwatchHandPath = "M11 14h2V8h-2v6z"
+    private const val StopwatchRingPath =
+        "M19.03 7.39l1.42-1.42c-.43-.51-.9-.99-1.41-1.41l-1.42 1.42C16.07 4.74 14.12 4 12 4" +
+            "c-4.97 0-9 4.03-9 9s4.02 9 9 9 9-4.03 9-9c0-2.12-.74-4.07-1.97-5.61z" +
+            "M12 20c-3.87 0-7-3.13-7-7s3.13-7 7-7 7 3.13 7 7-3.13 7-7 7z"
+
+    /**
+     * Stopwatch: the Focus tab. A ring with a button on top and one hand, which is what the screen
+     * it opens counts and a shape no other tab on the bar resembles. The bar draws it in three
+     * pieces so the hand can sweep and the button can be pressed; this is the whole shape, built
+     * from the same three paths so the two can never differ.
+     */
+    val Focus: ImageVector = filledIcon(
+        name = "Focus",
+        pathData = StopwatchButtonPath + StopwatchHandPath + StopwatchRingPath,
+    )
+
+    /** The stopwatch's button: the part that is pressed to start it. */
+    val StopwatchButton: ImageVector = filledIcon(name = "StopwatchButton", pathData = StopwatchButtonPath)
+
+    /** The stopwatch's hand: the part that sweeps. Drawn upright, pivoting on the ring's centre. */
+    val StopwatchHand: ImageVector = filledIcon(name = "StopwatchHand", pathData = StopwatchHandPath)
+
+    /** The stopwatch's ring, with the small tick at its shoulder: what stays put. */
+    val StopwatchRing: ImageVector = filledIcon(name = "StopwatchRing", pathData = StopwatchRingPath)
+
     /** Plus: the add button. */
     val Add: ImageVector = filledIcon(
         name = "Add",

@@ -52,14 +52,14 @@ class AppShellTest {
     }
 
     /** The tab, not the Today screen header that carries the same word. */
-    private fun todayTab() = rule.onNode(hasText("Today") and hasAnyAncestor(hasTestTag("bottom-bar")))
+    private fun todayTab() = rule.onNode(tabNamed("Today"))
 
     @Test
     fun showsFourTabs() {
         rule.setContent { AppTheme { AppShell() } }
         todayTab().assertIsDisplayed()
         listOf("Upcoming", "Inbox", "Lists").forEach {
-            rule.onNode(hasText(it) and hasAnyAncestor(hasTestTag("bottom-bar"))).assertIsDisplayed()
+            rule.onNode(tabNamed(it)).assertIsDisplayed()
         }
     }
 
@@ -72,7 +72,7 @@ class AppShellTest {
     @Test
     fun tappingInboxShowsInbox() {
         rule.setContent { AppTheme { AppShell() } }
-        rule.onNode(hasText("Inbox") and hasAnyAncestor(hasTestTag("bottom-bar"))).performClick()
+        rule.onNode(tabNamed("Inbox")).performClick()
         rule.onNodeWithTag("screen-Inbox").assertIsDisplayed()
     }
 
@@ -107,9 +107,9 @@ class AppShellTest {
     fun selectedTabSurvivesRecreation() {
         val restore = StateRestorationTester(rule)
         restore.setContent { AppTheme { AppShell() } }
-        rule.onNode(hasText("Inbox") and hasAnyAncestor(hasTestTag("bottom-bar"))).performClick()
+        rule.onNode(tabNamed("Inbox")).performClick()
         restore.emulateSavedInstanceStateRestore()
-        rule.onNode(hasText("Inbox") and hasAnyAncestor(hasTestTag("bottom-bar"))).assertIsSelected()
+        rule.onNode(tabNamed("Inbox")).assertIsSelected()
     }
 
     /** Typing a task and losing it to a process restart would be worse than no sheet. */
@@ -134,7 +134,7 @@ class AppShellTest {
             navController = rememberNavController()
             AppTheme { AppShell(navController = navController) }
         }
-        rule.onNode(hasText("Lists") and hasAnyAncestor(hasTestTag("bottom-bar"))).performClick()
+        rule.onNode(tabNamed("Lists")).performClick()
         Espresso.pressBack()
         rule.onNodeWithTag("screen-Today").assertIsDisplayed()
         rule.runOnUiThread { navController.navigate(Routes.task(1)) }
@@ -147,7 +147,7 @@ class AppShellTest {
     fun theSelectedPillMovesToTheTappedTab() {
         rule.setContent { AppTheme { AppShell() } }
         val before = rule.onNodeWithTag("bottom-bar-pill").getUnclippedBoundsInRoot().left
-        rule.onNode(hasText("Lists") and hasAnyAncestor(hasTestTag("bottom-bar"))).performClick()
+        rule.onNode(tabNamed("Lists")).performClick()
         rule.waitForIdle()
         val after = rule.onNodeWithTag("bottom-bar-pill").getUnclippedBoundsInRoot().left
         assertTrue("pill did not move: $before -> $after", after > before)
@@ -160,7 +160,7 @@ class AppShellTest {
     @Test
     fun thePillStillLandsOnTheTabWithAnimationsOff() {
         rule.setContent { AppTheme(animationsEnabled = false) { AppShell() } }
-        val inbox = hasText("Inbox") and hasAnyAncestor(hasTestTag("bottom-bar"))
+        val inbox = tabNamed("Inbox")
         rule.onNode(inbox).performClick()
         rule.onNode(inbox).assertIsSelected()
         val pill = rule.onNodeWithTag("bottom-bar-pill").getUnclippedBoundsInRoot()

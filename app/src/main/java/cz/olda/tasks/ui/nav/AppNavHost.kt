@@ -11,8 +11,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.navigation.NavBackStackEntry
+import androidx.navigation.NavController
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
+import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
@@ -21,6 +23,9 @@ import cz.olda.tasks.ui.AppViewModelProvider
 import cz.olda.tasks.ui.theme.AppMotion
 import cz.olda.tasks.ui.theme.LocalAnimationsEnabled
 import cz.olda.tasks.ui.Destination
+import cz.olda.tasks.ui.focus.FocusScreen
+import cz.olda.tasks.ui.focus.FocusViewModel
+import cz.olda.tasks.ui.focus.RunningChipHost
 import cz.olda.tasks.ui.inbox.InboxScreen
 import cz.olda.tasks.ui.lists.ListDetailScreen
 import cz.olda.tasks.ui.lists.ListsScreen
@@ -45,7 +50,19 @@ object Routes {
 }
 
 /**
- * The four top-level routes plus list, task and search. The graph always starts on
+ * Goes to a top-level tab the way the bottom bar does: back to the graph start first, so tabs never
+ * pile up on the back stack, and each tab keeps the state it was left in.
+ */
+fun NavController.openTab(destination: Destination) {
+    navigate(destination.route) {
+        popUpTo(graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
+}
+
+/**
+ * The five top-level routes plus list, task and search. The graph always starts on
  * Today: a start that followed the restored tab would break popping to the start.
  */
 @Composable
@@ -108,9 +125,15 @@ fun AppNavHost(
         },
     ) {
         composable(Destination.Today.route) {
+            // The chip belongs to the focus screen's state, not Today's, so it has its own ViewModel and
+            // Today is only handed the slot it sits in.
+            val focus: FocusViewModel = viewModel(factory = AppViewModelProvider.Factory)
             TodayScreen(
                 viewModel = viewModel(factory = AppViewModelProvider.Factory),
                 onOpenTask = { navController.navigate(Routes.task(it)) },
+                focusChip = {
+                    RunningChipHost(focus, onClick = { navController.openTab(Destination.Focus) })
+                },
             )
         }
         composable(Destination.Upcoming.route) {
@@ -132,6 +155,11 @@ fun AppNavHost(
                 onOpenSearch = { navController.navigate(Routes.SEARCH) },
                 onOpenSettings = { navController.navigate(Routes.SETTINGS) },
             )
+        }
+        // Opened from the tab, the chip on Today, or (later) a task. A task that no longer exists is
+        // handled by the ViewModel: the start face names nothing and a start writes no task.
+        composable(Destination.Focus.route) {
+            FocusScreen(viewModel = viewModel(factory = AppViewModelProvider.Factory))
         }
         composable(
             Routes.LIST,

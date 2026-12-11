@@ -160,5 +160,27 @@ fun gridTilePop(progress: Float, tile: Int): Float {
  */
 private val GestureSpring = spring<Float>(dampingRatio = 0.85f, stiffness = 90f)
 
-/** The spring a tab's gesture runs on. One for all four; the shape of each gesture does the rest. */
+/** The spring a tab's gesture runs on. One for all five; the shape of each gesture does the rest. */
 fun tabIconSpring(destination: Destination): SpringSpec<Float> = GestureSpring
+
+/** How far the stopwatch's button goes down when it is pressed. */
+private const val ButtonPressDp = 2.2f
+
+/** Where the stopwatch's two moving parts are: the hand's turn in degrees and the button's dip in dp. */
+data class StopwatchPress(val handTurn: Float, val buttonDipDp: Float)
+
+/**
+ * The stopwatch being started: its button is pressed in the first quarter of the gesture and comes
+ * back up, and the hand - which winds back against the turn, as the clock's does - sweeps one whole
+ * circle and ends where it began. The button goes first because that is the order a stopwatch is
+ * used in, and what makes the hand's sweep read as a thing that was started rather than as a spin.
+ *
+ * Like every curve here, 0 and 1 are both rest, and a spring's overshoot past 1 is clamped.
+ */
+fun stopwatchPress(progress: Float): StopwatchPress {
+    val p = progress.coerceIn(0f, 1f)
+    return StopwatchPress(
+        handTurn = 360f * p - ClockWindUpDeg * sin(min(p / 0.3f, 1f) * PI).toFloat(),
+        buttonDipDp = ButtonPressDp * sin((p / 0.25f).coerceIn(0f, 1f) * PI).toFloat(),
+    )
+}

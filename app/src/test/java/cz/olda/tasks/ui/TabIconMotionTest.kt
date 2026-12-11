@@ -177,4 +177,36 @@ class TabIconMotionTest {
         assertEquals("the tray is squashed", 1f, tray.trayScaleY, 0.01f)
         assertEquals("something is hanging over the tray at rest", 0f, tray.itemAlpha, 0.01f)
     }
+
+    /** The stopwatch is the fifth icon, and it moves two parts: a hand that sweeps and a button that is pressed. */
+    @Test
+    fun theStopwatchIsAtRestBeforeAndAfterItsGesture() {
+        listOf(0f, 1f).forEach {
+            val press = stopwatchPress(it)
+            assertEquals("the hand is off true at $it", 0f, press.handTurn % 360f, 0.01f)
+            assertEquals("the button is held down at $it", 0f, press.buttonDipDp, 0.01f)
+        }
+    }
+
+    @Test
+    fun theStopwatchHandWindsBackAndThenSweepsAWholeTurn() {
+        assertTrue("the hand goes straight off", stopwatchPress(0.08f).handTurn < 0f)
+        assertEquals(360f, stopwatchPress(1f).handTurn, 0.01f)
+        assertTrue("the hand stops short of a turn", stopwatchPress(0.6f).handTurn in 90f..300f)
+    }
+
+    /** A stopwatch is started by pressing its button, so the button goes first and the hand follows. */
+    @Test
+    fun theStopwatchButtonIsPressedBeforeTheHandMovesFar() {
+        val deepest = (0..100).maxBy { stopwatchPress(it / 100f).buttonDipDp }
+        assertTrue("the button is pressed at $deepest%, which is late", deepest in 1..25)
+        assertTrue("the button never goes down", stopwatchPress(deepest / 100f).buttonDipDp > 0.5f)
+    }
+
+    @Test
+    fun theStopwatchSettlesWhereverTheSpringOvershoots() {
+        val past = stopwatchPress(1.2f)
+        assertEquals(360f, past.handTurn, 0.01f)
+        assertEquals(0f, past.buttonDipDp, 0.01f)
+    }
 }

@@ -109,9 +109,10 @@ class FocusViewModel(
 
     fun start(mode: String) = viewModelScope.launch {
         val planned = if (mode == FocusMode.POMODORO) readLong(SettingsRepository.FOCUS_POMODORO_MILLIS, FocusRun.DEFAULT_POMODORO_MILLIS) else null
-        val state = ui.value?.state
-        val onBreak = state?.session == null && state?.breakEndsAt != null
-        repository.start(if (onBreak) state?.breakTaskId else openedFor.value, mode, planned)
+        // The task the screen is showing, which is already the break's own task during a break and
+        // is null for a task that no longer exists - see [build]. Not `openedFor`, which is whatever
+        // the screen was asked for and can name a task that is gone.
+        repository.start(ui.value?.taskId, mode, planned)
     }
 
     fun pause() = viewModelScope.launch { repository.pause() }
@@ -144,8 +145,13 @@ class FocusViewModel(
 
     private suspend fun build(state: FocusState, opened: Long?): FocusUi {
         val session = state.session
-        val taskId = session?.taskId ?: if (state.breakEndsAt != null) state.breakTaskId else opened
-        val task = taskId?.let { tasks.getTaskWithList(it) }
+        val wanted = session?.taskId ?: if (state.breakEndsAt != null) state.breakTaskId else opened
+        val task = wanted?.let { tasks.getTaskWithList(it) }
+        // A task that is gone is no task: the start face names nothing and a start writes no task.
+        // The row's foreign key would refuse the id, and a screen opened for a task that was deleted
+        // in the meantime (a widget, a notification, a back stack) is not worth a crash. A session
+        // that is already running keeps its own id - the table sets it to null when its task goes.
+        val taskId = wanted.takeIf { task != null || session != null }
         val stopwatch = session?.mode == FocusMode.STOPWATCH
         val taskPlan = task?.task?.durationMinutes?.takeIf { it > 0 }?.let { it * 60_000L }
         val roundsDone = state.roundsDone

@@ -82,6 +82,9 @@ fun TodayScreen(
     // Threaded through so a test can fix the clock: the grid draws a now line only while the time
     // is inside the day, so a test that took the real time would pass by day and fail by night.
     now: LocalTime = LocalTime.now(),
+    // What sits above the week strip: the running-session chip, handed in so this screen knows
+    // nothing of focus sessions.
+    focusChip: @Composable () -> Unit = {},
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val gestures = rememberRowGestures(
@@ -138,6 +141,7 @@ fun TodayScreen(
             drag = drag,
             now = now,
             modifier = modifier,
+            focusChip = focusChip,
         )
     }
 }
@@ -163,6 +167,7 @@ fun TodayContent(
     gestures: RowGestures? = null,
     modifier: Modifier = Modifier,
     now: LocalTime = LocalTime.now(),
+    focusChip: @Composable () -> Unit = {},
 ) {
     val sections = state.sections
     // A peek at the hidden repeats lasts the visit and no longer: the screen's own state, not a
@@ -276,6 +281,7 @@ fun TodayContent(
                     modifier = Modifier.padding(horizontal = SideMargin).padding(top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    focusChip()
                     WeekStrip(
                         weekStart = state.weekStart,
                         shownDay = state.shownDay,

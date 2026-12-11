@@ -27,11 +27,12 @@ private val TrayMouth = 11.dp
 /**
  * A tab's icon, at [progress] through its tap gesture.
  *
- * Three of the four are drawn from parts rather than as one shape, because that is the whole
+ * Four of the five are drawn from parts rather than as one shape, because that is the whole
  * difference between an icon that answers a tap and one that merely wobbles: the calendar flicks
- * its page out and pulls the next one in, the inbox takes something that falls into it, and a
- * wave runs through the Lists tiles. The clock is the exception - it turns as a whole, winding
- * back first, which is exactly what a clock does.
+ * its page out and pulls the next one in, the inbox takes something that falls into it, a wave
+ * runs through the Lists tiles, and the stopwatch has its button pressed before its hand sweeps.
+ * The clock is the exception - it turns as a whole, winding back first, which is exactly what a
+ * clock does.
  *
  * At rest every one of them draws what it always drew.
  */
@@ -47,6 +48,7 @@ fun TabIcon(
         Destination.Upcoming -> ClockIcon(progress, tint, modifier)
         Destination.Inbox -> InboxIcon(progress, tint, modifier)
         Destination.Lists -> ListsIcon(progress, tint, modifier)
+        Destination.Focus -> StopwatchIcon(progress, tint, modifier)
     }
 }
 
@@ -143,6 +145,32 @@ private fun ListsIcon(progress: Float, tint: Color, modifier: Modifier) {
                     .background(tint),
             )
         }
+    }
+}
+
+/**
+ * The button is pressed, then the hand winds back and sweeps a whole turn about the ring's centre.
+ * The pivot is that centre (12, 13 of the icon's 24 units), which is not the middle of the box:
+ * a stopwatch's ring sits low to leave room for its button.
+ */
+@Composable
+private fun StopwatchIcon(progress: Float, tint: Color, modifier: Modifier) {
+    val press = stopwatchPress(progress)
+    Box(modifier = modifier.size(IconSize).clipToBounds(), contentAlignment = Alignment.Center) {
+        Part(AppIcons.StopwatchRing, tint)
+        Part(
+            AppIcons.StopwatchButton,
+            tint,
+            Modifier.graphicsLayer { translationY = press.buttonDipDp.dp.toPx() },
+        )
+        Part(
+            AppIcons.StopwatchHand,
+            tint,
+            Modifier.graphicsLayer {
+                rotationZ = press.handTurn
+                transformOrigin = TransformOrigin(0.5f, 13f / 24f)
+            },
+        )
     }
 }
 

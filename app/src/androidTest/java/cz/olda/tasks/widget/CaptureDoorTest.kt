@@ -21,6 +21,7 @@ import cz.olda.tasks.MainActivity
 import cz.olda.tasks.R
 import cz.olda.tasks.platform.Notifications
 import cz.olda.tasks.ui.Destination
+import cz.olda.tasks.ui.tabNamed
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -116,7 +117,7 @@ class CaptureDoorTest {
         rule.waitUntilScreen("Inbox")
 
         rule.onNode(
-            hasText(context.getString(R.string.today)) and hasAnyAncestor(hasTestTag("bottom-bar")),
+            tabNamed(context.getString(R.string.today)),
         ).performClick()
         rule.waitUntilScreen("Today")
 
