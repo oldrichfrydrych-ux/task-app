@@ -204,13 +204,19 @@ class PastSessionsTest {
 
     // --- correcting ---
 
-    @Test fun aSessionsStartAndEndCanBeCorrected() = runBlocking<Unit> {
+    /**
+     * A corrected span keeps the pauses the row really took, and the editor says it has them: he
+     * types a span, never a worked time, and a figure he cannot check must not grow on its own.
+     */
+    @Test fun aSessionsStartAndEndCanBeCorrectedAndItsPausesSurvive() = runBlocking<Unit> {
         val task = newTask("Write report")
         val id = closedSession(at(10, 9, 0), at(10, 9, 45), taskId = task, pausedMillis = 5 * minute)
         showFocusScreen()
 
         compose.onNodeWithTag("focus-past-length-$id").assertTextEquals("40 min")
         compose.onNodeWithTag("focus-past-row-$id").performClick()
+        compose.onNodeWithTag("focus-editor-pauses")
+            .assertTextEquals(text(R.string.focus_editor_pauses_kept, "5 min"))
         typeInto("focus-editor-start", "2026-12-10 08:30")
         typeInto("focus-editor-end", "2026-12-10 09:50")
         compose.onNodeWithTag("focus-editor-save").performClick()
@@ -219,9 +225,21 @@ class PastSessionsTest {
         val row = rows().single()
         assertEquals(at(10, 9, 50), row.endedAt)
         assertEquals("the task came along", task, row.taskId)
-        assertEquals("the typed span is the truth, so no pause is left in it", 0L, row.pausedMillis)
-        compose.onNodeWithTag("focus-past-length-$id").assertTextEquals("1 h 20")
+        assertEquals("the pause he took is not his to lose", 5 * minute, row.pausedMillis)
+        compose.onNodeWithTag("focus-past-length-$id").assertTextEquals("1 h 15")
         compose.onAllNodesWithTag("focus-editor-save").assertCountEquals(0)
+    }
+
+    /** The one case where the pauses cannot be kept is the one case the editor has to warn about. */
+    @Test fun aSpanTypedShorterThanThePausesWarnsBeforeSaving() = runBlocking<Unit> {
+        val id = closedSession(at(10, 9, 0), at(10, 9, 45), pausedMillis = 30 * minute)
+        showFocusScreen()
+
+        compose.onNodeWithTag("focus-past-row-$id").performClick()
+        typeInto("focus-editor-end", "2026-12-10 09:20")
+
+        compose.onNodeWithTag("focus-editor-pauses")
+            .assertTextEquals(text(R.string.focus_editor_pauses_dropped, "30 min"))
     }
 
     @Test fun anEndBeforeItsStartIsRefusedWithAReason() = runBlocking<Unit> {

@@ -445,6 +445,8 @@
     <string name="focus_editor_bad_time">Type the time like 2026-12-09 14:30.</string>
     <string name="focus_editor_end_before_start">The end has to be after the start.</string>
     <string name="focus_editor_end_in_future">That end has not happened yet.</string>
+    <string name="focus_editor_pauses_kept">Paused for %1$s, which stays out of the time this counts for.</string>
+    <string name="focus_editor_pauses_dropped">Shorter than the %1$s it was paused for, so the pauses will be dropped.</string>
     <!-- Task detail -->
     <string name="task_focus_label">Focus time</string>
     <string name="task_focus_none">Nothing tracked yet</string>

@@ -8,6 +8,7 @@ import cz.olda.tasks.data.focus.DiscardedSessions
 import cz.olda.tasks.data.focus.FocusRun
 import cz.olda.tasks.data.focus.isForgotten
 import cz.olda.tasks.data.focus.nextBooking
+import cz.olda.tasks.data.focus.pausesAfterCorrection
 import cz.olda.tasks.data.focus.runIsAbandoned
 import cz.olda.tasks.data.focus.TaskFocus
 import cz.olda.tasks.data.focus.TaskRun
@@ -182,9 +183,13 @@ class FocusRepository(
     }
 
     /**
-     * Rewrites a session's times and task, as the history screen's correction. The worked span is
-     * exactly [startedAt] to [endedAt]: pauses are not known for a hand-corrected row, so they are
-     * cleared rather than left to subtract from a span the user has just stated.
+     * Rewrites a session's times and task, as the history screen's correction, from [startedAt] to
+     * [endedAt].
+     *
+     * **His pauses come with it**, less whatever the new span has no room for; see
+     * [pausesAfterCorrection] for why, and for what the editor shows him so that neither outcome is
+     * silent. An open pause is folded up to the typed end first, exactly as closing a session folds
+     * it, so the stretch he spent paused is not handed back as worked time.
      *
      * Returns false and changes nothing when [endedAt] is not after [startedAt] (or the row is gone).
      * The statistics clamp a negative span to zero, so such a row would not crash anything; it would
@@ -194,10 +199,13 @@ class FocusRepository(
     suspend fun correct(id: Long, startedAt: Long, endedAt: Long, taskId: Long?): Boolean = lock.withLock {
         if (endedAt <= startedAt) return false
         val session = dao.get(id) ?: return false
+        val paused = session.pausedAt
+            ?.let { session.pausedMillis + (endedAt - it).coerceAtLeast(0) }
+            ?: session.pausedMillis
         dao.update(
             session.copy(
                 startedAt = startedAt, endedAt = endedAt, taskId = taskId,
-                pausedAt = null, pausedMillis = 0,
+                pausedAt = null, pausedMillis = pausesAfterCorrection(paused, startedAt, endedAt),
             ),
         )
         if (session.endedAt == null) endRun()

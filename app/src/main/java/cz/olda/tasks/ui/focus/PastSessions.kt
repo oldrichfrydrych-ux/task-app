@@ -34,6 +34,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import cz.olda.tasks.R
+import cz.olda.tasks.data.focus.pausesAfterCorrection
 import cz.olda.tasks.ui.AppIcons
 import cz.olda.tasks.ui.components.formatFocusTime
 import cz.olda.tasks.ui.theme.parseHex
@@ -203,6 +204,12 @@ data class SessionDraft(
     val taskTitle: String?,
     /** True for a forgotten open session: the one thing he is asked is when it ended. */
     val askingForEnd: Boolean = false,
+    /**
+     * What the row has already been paused for. The editor only *reads* it - a correction keeps the
+     * pauses - but it has to be here, because a span typed over a row with pauses in it is not the
+     * time that row is worth, and he is the one who has to know that before he saves.
+     */
+    val pausedMillis: Long = 0,
 )
 
 /** A task offered in the editor's search. */
@@ -214,8 +221,12 @@ data class TaskChoice(val id: Long, val title: String, val listName: String?)
  * opening and saving a row never trims its seconds.
  *
  * A span that cannot be a session is refused here, with the reason on screen and the editor still
- * open: see [checkSpan]. Nothing is saved and no pause is carried over: the repository clears
- * pauses on a correction because the span he types is the truth.
+ * open: see [checkSpan]. Nothing is saved until Save.
+ *
+ * A row with pauses in it says so, because the span he types is not what the row is worth: the
+ * pauses stay out of it (`pausesAfterCorrection`), and in the one case where the typed span has no
+ * room left for them the line says they will be dropped. Neither outcome is allowed to be silent -
+ * these are figures he cannot check against anything else.
  */
 @Composable
 fun SessionEditor(
@@ -271,6 +282,24 @@ fun SessionEditor(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.error,
                         modifier = Modifier.testTag("focus-editor-error"),
+                    )
+                }
+                if (draft.pausedMillis > 0) {
+                    // Read from whatever is typed right now, so the warning arrives before Save and
+                    // not as a number that quietly changed afterwards.
+                    val typed = checkSpan(startText, endText, draft.startedAt, draft.endedAt, zone, Long.MAX_VALUE)
+                    // The repository's own rule, asked rather than copied: two spellings of "has this
+                    // span room for its pauses" could disagree, and then the screen would lie.
+                    val dropped = typed is SpanCheck.Ok &&
+                        pausesAfterCorrection(draft.pausedMillis, typed.startedAt, typed.endedAt) == 0L
+                    Text(
+                        text = stringResource(
+                            if (dropped) R.string.focus_editor_pauses_dropped else R.string.focus_editor_pauses_kept,
+                            formatFocusTime(draft.pausedMillis),
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = if (dropped) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.testTag("focus-editor-pauses"),
                     )
                 }
                 Text(stringResource(R.string.focus_editor_task), style = MaterialTheme.typography.labelLarge)

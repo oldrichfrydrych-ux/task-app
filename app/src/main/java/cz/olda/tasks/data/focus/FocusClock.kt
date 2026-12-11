@@ -50,6 +50,20 @@ fun ringFraction(
     )
 }
 
+/**
+ * The `pausedMillis` a hand-corrected row keeps once its span is [startedAt] to [endedAt].
+ *
+ * **His pauses are not his to lose.** The editor asks for Started, Ended and Task and says nothing
+ * about pauses, so clearing them turned a nudged end into free minutes: a forty-minute record
+ * became forty-five, and typing only the end of a forgotten session converted two paused hours into
+ * worked time. He types a span, never a worked time; the pauses he really took keep coming out of it.
+ *
+ * They go only when the typed span has no room left for them, which would leave the row worth
+ * nothing or less - and that case is not silent either: the editor says so before he saves.
+ */
+fun pausesAfterCorrection(pausedMillis: Long, startedAt: Long, endedAt: Long): Long =
+    if (endedAt - startedAt > pausedMillis) pausedMillis else 0
+
 /** True past eight hours of elapsed time, so a session paused for a day is not forgotten. */
 fun isForgotten(session: FocusSessionEntity, now: Long): Boolean =
     elapsedMillis(session, now) > FORGOTTEN_AFTER_MILLIS

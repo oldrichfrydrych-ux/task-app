@@ -343,6 +343,54 @@ class FocusRepositoryTest {
         assertEquals(clock.ms + FORGOTTEN_AFTER_MILLIS - worked + 1, bells.booked)
     }
 
+    /**
+     * The editor asks for Started, Ended and Task and nothing about pauses, so a correction that
+     * threw them away handed him minutes he never worked. He types a span, not a worked time.
+     */
+    @Test fun correctingASessionKeepsThePausesItReallyTook() = runBlocking<Unit> {
+        val taskId = newTask()
+        val id = focus.addPast(taskId, startedAt = 5_000, endedAt = 5_000 + 45 * minute)
+        db.focusSessionDao().update(db.focusSessionDao().get(id)!!.copy(pausedMillis = 5 * minute))
+
+        // One minute later on the end, as a nudge in the editor would be.
+        assertTrue(focus.correct(id, startedAt = 5_000, endedAt = 5_000 + 46 * minute, taskId = taskId))
+
+        assertEquals("the pause he took is not his to lose", 5 * minute, allRows().single().pausedMillis)
+        assertEquals(41 * minute, db.focusSessionDao().closedMillisForTask(taskId))
+    }
+
+    /** The worst path: he supplies only the end, and two paused hours used to become worked time. */
+    @Test fun typingOnlyTheEndOfAPausedSessionKeepsThePauseAndFoldsTheOpenOne() = runBlocking<Unit> {
+        val taskId = newTask()
+        val id = focus.start(taskId, FocusMode.STOPWATCH, null)
+        val startedAt = allRows().single().startedAt
+        clock.ms += hour
+        focus.pause()
+        clock.ms += 2 * hour
+        focus.resume()
+        clock.ms += 20 * minute
+        focus.pause() // Still paused when he comes back to it and types the end.
+
+        assertTrue(focus.correct(id, startedAt = startedAt, endedAt = clock.ms + 10 * minute, taskId = taskId))
+
+        val row = allRows().single()
+        assertEquals("two hours taken plus the ten minutes it was still paused for", 2 * hour + 10 * minute, row.pausedMillis)
+        assertNull(row.pausedAt)
+        assertEquals(hour + 20 * minute, db.focusSessionDao().closedMillisForTask(taskId))
+    }
+
+    /** A span with no room left for its pauses cannot keep them; the editor warns before he saves. */
+    @Test fun aTypedSpanShorterThanItsPausesDropsThem() = runBlocking<Unit> {
+        val taskId = newTask()
+        val id = focus.addPast(taskId, startedAt = 5_000, endedAt = 5_000 + 45 * minute)
+        db.focusSessionDao().update(db.focusSessionDao().get(id)!!.copy(pausedMillis = 40 * minute))
+
+        assertTrue(focus.correct(id, startedAt = 5_000, endedAt = 5_000 + 30 * minute, taskId = taskId))
+
+        assertEquals(0L, allRows().single().pausedMillis)
+        assertEquals(30 * minute, db.focusSessionDao().closedMillisForTask(taskId))
+    }
+
     @Test fun correctingASessionWritesTheTimesItWasGiven() = runBlocking<Unit> {
         val taskId = newTask()
         val id = focus.start(null, FocusMode.STOPWATCH, null)

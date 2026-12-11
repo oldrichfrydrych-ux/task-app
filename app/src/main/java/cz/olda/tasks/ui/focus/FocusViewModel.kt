@@ -215,7 +215,12 @@ class FocusViewModel(
     /** Opens the editor on a past session. */
     fun edit(id: Long) {
         val session = past.value.firstOrNull { it.id == id } ?: return
-        openEditor(SessionDraft(id, session.startedAt, session.endedAt, session.taskId, session.taskTitle))
+        openEditor(
+            SessionDraft(
+                id, session.startedAt, session.endedAt, session.taskId, session.taskTitle,
+                pausedMillis = session.pausedMillis,
+            ),
+        )
     }
 
     private fun typeTheEnd() {
@@ -225,6 +230,9 @@ class FocusViewModel(
             SessionDraft(
                 id = session.id, startedAt = session.startedAt, endedAt = clock.millis(),
                 taskId = session.taskId, taskTitle = current.taskTitle, askingForEnd = true,
+                // The pauses it already took, so the one field he is asked for cannot quietly
+                // convert them into worked time.
+                pausedMillis = session.pausedMillis,
             ),
         )
     }

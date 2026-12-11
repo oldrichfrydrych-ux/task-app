@@ -96,4 +96,19 @@ class FocusClockTest {
         assertEquals(1 * hour, elapsedMillis(s, now))
         assertFalse(isForgotten(s, now))
     }
+
+    /**
+     * A correction rewrites the span he typed, not the pauses he took: the forty minutes a row is
+     * worth must not become forty-five because he nudged its end by a minute.
+     */
+    @Test fun aCorrectedSpanKeepsThePausesItStillHasRoomFor() {
+        assertEquals(5 * minute, pausesAfterCorrection(5 * minute, now, now + 45 * minute))
+        assertEquals(0L, pausesAfterCorrection(0L, now, now + 45 * minute))
+    }
+
+    /** A span with no room left for its pauses would be worth nothing; they go, and the editor says so. */
+    @Test fun aSpanShorterThanItsPausesDropsThem() {
+        assertEquals(0L, pausesAfterCorrection(45 * minute, now, now + 20 * minute))
+        assertEquals(0L, pausesAfterCorrection(20 * minute, now, now + 20 * minute))
+    }
 }
