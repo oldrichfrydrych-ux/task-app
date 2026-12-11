@@ -186,6 +186,19 @@ class FocusServiceTest {
         awaitThat("the service to come back with it") { serviceRunning() }
     }
 
+    @Test
+    fun aSessionOpenAfterAnInstallGetsItsBellBookedAgain() {
+        val id = startPomodoro(plannedMillis = 25 * 60_000L)
+        val startedAt = row(id)!!.startedAt
+        bell.booked.clear() // What the install took away: every installDebug cancels the app's alarms.
+
+        FocusBootReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
+
+        awaitThat("the bell to be booked again") { bell.booked.isNotEmpty() }
+        assertEquals(listOf(startedAt + 25 * 60_000L), bell.booked.toList())
+        awaitThat("the service to come back with it") { serviceRunning() }
+    }
+
     /** Presses the notification's button labelled [label], as the shade would. */
     private fun pressAction(id: Long, label: Int) {
         val notification = FocusNotifications.buildOngoing(context, row(id)!!, System.currentTimeMillis())

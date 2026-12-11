@@ -97,6 +97,19 @@ class FocusBellBookingTest {
     }
 
     @Test
+    fun theManifestDeliversBootAndReplaceToTheFocusReceiver() {
+        listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED).forEach { action ->
+            val receivers = context.packageManager.queryBroadcastReceivers(
+                Intent(action).setPackage(context.packageName), 0,
+            )
+            assertTrue(
+                "the focus receiver does not hear $action",
+                receivers.any { it.activityInfo.name == FocusBootReceiver::class.java.name },
+            )
+        }
+    }
+
+    @Test
     fun aRebootWithNothingOpenDoesNothingAtAll() {
         FocusBootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
         Thread.sleep(500) // Nothing to wait for, which is the point: give a wrong booking time to land.

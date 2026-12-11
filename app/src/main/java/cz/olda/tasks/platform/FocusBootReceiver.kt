@@ -14,7 +14,7 @@ import kotlinx.coroutines.launch
 import java.time.Clock
 
 /**
- * Puts the bell back after a restart, which takes the service **and** the alarm with it.
+ * Puts the bell back after a restart or a reinstall, which take the service **and** the alarm with it.
  *
  * The session is a row, so it is still there afterwards - and without this the bell would never
  * ring for it again. Split from the receiver so a test can drive it; see [ReminderDelivery].
@@ -50,13 +50,13 @@ internal class FocusRearm(
 }
 
 /**
- * `BOOT_COMPLETED`, on the permission the app already holds for its reminders. Not exported to
+ * `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED`, on the permission the app already holds for its reminders. Not exported to
  * anything but the system; see the manifest.
  */
 class FocusBootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        if (intent.action !in REARMS_ON) return
         val app = context.applicationContext
         val container = (app as TasksApplication).container
         val rearm = FocusRearm(container.focusRepository, container.focusBell, container.clock) {
@@ -71,5 +71,14 @@ class FocusBootReceiver : BroadcastReceiver() {
                 pending?.finish()
             }
         }
+    }
+
+    private companion object {
+        /**
+         * A restart takes the alarm, and so does a reinstall: every `installDebug` replaces the
+         * package and cancels its alarms, which for Olda - who installs builds constantly - is the
+         * common case, not the exotic one.
+         */
+        val REARMS_ON = setOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED)
     }
 }

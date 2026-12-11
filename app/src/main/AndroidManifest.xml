@@ -190,7 +190,8 @@
             android:exported="false" />
 
         <!--
-          Puts a running session's bell back after a restart, which cancels every alarm and stops
+          Puts a running session's bell back after a restart or a reinstall (every installDebug cancels
+          the app's alarms): either one cancels every alarm and stops
           the service. Exported because BOOT_COMPLETED comes from the system; the receiver ignores
           any other action, as BootReceiver does.
         -->
@@ -199,6 +200,7 @@
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
 
