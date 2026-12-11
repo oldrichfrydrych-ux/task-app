@@ -190,10 +190,11 @@
             android:exported="false" />
 
         <!--
-          Puts a running session's bell back after a restart or a reinstall (every installDebug cancels
-          the app's alarms): either one cancels every alarm and stops
-          the service. Exported because BOOT_COMPLETED comes from the system; the receiver ignores
-          any other action, as BootReceiver does.
+          Puts a running session's bell back, and the service that shows it. A restart or a reinstall
+          (every installDebug) makes the system cancel the app's alarms and stop its services, while
+          the session itself stays in the database; this is what brings the bell back for it.
+          Exported because both broadcasts come from the system; the receiver ignores any other
+          action, as BootReceiver does.
         -->
         <receiver
             android:name=".platform.FocusBootReceiver"

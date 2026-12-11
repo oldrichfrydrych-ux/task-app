@@ -97,6 +97,17 @@ class FocusBellBookingTest {
     }
 
     @Test
+    fun theManifestDeclaresTheBellReceiver() {
+        val receivers = context.packageManager.queryBroadcastReceivers(
+            Intent(context, FocusBellReceiver::class.java), 0,
+        )
+        assertTrue(
+            "an undeclared bell receiver would let the alarm fire into nothing",
+            receivers.any { it.activityInfo.name == FocusBellReceiver::class.java.name },
+        )
+    }
+
+    @Test
     fun theManifestDeliversBootAndReplaceToTheFocusReceiver() {
         listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_MY_PACKAGE_REPLACED).forEach { action ->
             val receivers = context.packageManager.queryBroadcastReceivers(

@@ -58,7 +58,7 @@ class FocusBellReceiver : BroadcastReceiver() {
             try {
                 bell.ring()
             } finally {
-                pending.finish()
+                pending?.finish()
             }
         }
     }

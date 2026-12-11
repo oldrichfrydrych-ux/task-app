@@ -1,11 +1,13 @@
 package cz.olda.tasks
 
 import android.app.Application
+import androidx.annotation.VisibleForTesting
 import cz.olda.tasks.platform.Notifications
 import cz.olda.tasks.widget.refreshWidgets
 
 class TasksApplication : Application() {
     private val shippedContainer: AppContainer by lazy { AppContainer(this) }
+    @Volatile
     private var containerForTest: AppContainer? = null
 
     val container: AppContainer get() = containerForTest ?: shippedContainer
@@ -14,7 +16,11 @@ class TasksApplication : Application() {
      * Lets a device test put a container of its own - its own database file - where the focus
      * service and receivers will find it, because they reach their repository through here and
      * would otherwise start and stop sessions in the real `tasks.db`. Null puts the shipped one back.
+     * It keeps focus *writes* away from `tasks.db`; `onCreate` still builds the shipped container and
+     * starts its collectors against the real database. Volatile because it is written on the test's
+     * thread and read on the main thread and on `Dispatchers.Default`.
      */
+    @VisibleForTesting
     fun useContainerForTest(container: AppContainer?) {
         containerForTest = container
     }

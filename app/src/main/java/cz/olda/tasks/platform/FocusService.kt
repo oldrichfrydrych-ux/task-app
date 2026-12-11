@@ -10,6 +10,7 @@ import androidx.core.content.ContextCompat
 import cz.olda.tasks.TasksApplication
 import cz.olda.tasks.data.FocusRepository
 import cz.olda.tasks.data.entity.FocusSessionEntity
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,9 +53,9 @@ class FocusService : Service() {
         // the bell asks for it, since that arrives as another start.
         show()
         when (intent?.action) {
-            ACTION_PAUSE -> scope.launch { repository.pause() }
-            ACTION_RESUME -> scope.launch { repository.resume() }
-            ACTION_STOP -> scope.launch { repository.stop() }
+            ACTION_PAUSE -> actions.launch { repository.pause() }
+            ACTION_RESUME -> actions.launch { repository.resume() }
+            ACTION_STOP -> actions.launch { repository.stop() }
         }
         if (collecting == null) collecting = scope.launch { follow(repository) }
         // A session outlives this service, so a service the system took away comes back for it.
@@ -63,26 +64,43 @@ class FocusService : Service() {
 
     /** Draws every change of the open session, and leaves when there is none. */
     private suspend fun follow(repository: FocusRepository) {
-        repository.observeState().map { it.session }.collect { open ->
-            session = open
-            if (open == null) {
-                FocusNotifications.cancel(this, FocusNotifications.BELL_ID)
-                stopForeground(STOP_FOREGROUND_REMOVE)
-                stopSelf()
-            } else {
-                show()
+        try {
+            repository.observeState().map { it.session }.collect { open ->
+                session = open
+                if (open == null) {
+                    FocusNotifications.cancel(this, FocusNotifications.BELL_ID)
+                    leave()
+                } else {
+                    show()
+                }
             }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failed: Exception) {
+            // A frozen notification over a session nobody is watching is worse than none: fail safe.
+            leave()
         }
+    }
+
+    private fun leave() {
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
     }
 
     private fun show() {
         val now = System.currentTimeMillis()
         val notification = session?.let { FocusNotifications.buildOngoing(this, it, now) }
             ?: FocusNotifications.buildStarting(this)
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(FocusNotifications.ONGOING_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(FocusNotifications.ONGOING_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(FocusNotifications.ONGOING_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(FocusNotifications.ONGOING_ID, notification)
+            }
+        } catch (refused: IllegalStateException) {
+            // Android refused to make this foreground (ForegroundServiceStartNotAllowedException is one).
+            // The session is a row and is safe; only its notification is lost.
+            stopSelf()
         }
     }
 
@@ -93,13 +111,30 @@ class FocusService : Service() {
     }
 
     companion object {
+        /**
+         * Where the buttons' writes run, **not** in the service's own scope. Ending a session closes
+         * the row, which makes the service stop itself, which cancels its scope - and `stop()` still
+         * has the bell to cancel and the run's settings to clear after that write. Found by a test:
+         * with the service's scope, End left the bell booked.
+         */
+        private val actions = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
         const val ACTION_PAUSE = "cz.olda.tasks.focus.PAUSE"
         const val ACTION_RESUME = "cz.olda.tasks.focus.RESUME"
         const val ACTION_STOP = "cz.olda.tasks.focus.STOP"
 
-        /** Starts the service, or re-draws it if it is running. Idempotent. */
+        /**
+         * Starts the service, or re-draws it if it is running. Idempotent, and safe from anywhere:
+         * Android refuses a foreground service to an app in the background
+         * (ForegroundServiceStartNotAllowedException is an IllegalStateException), and the session is
+         * a row that is safe without it, so a refusal loses the notification and nothing else.
+         */
         fun start(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, FocusService::class.java))
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, FocusService::class.java))
+            } catch (refused: IllegalStateException) {
+                // See above.
+            }
         }
     }
 }
@@ -118,14 +153,6 @@ class FocusServiceLauncher(
             .map { it.session != null }
             .distinctUntilChanged()
             .filter { it }
-            .collect {
-                try {
-                    FocusService.start(context)
-                } catch (refused: IllegalStateException) {
-                    // Android refuses a foreground service to an app in the background
-                    // (ForegroundServiceStartNotAllowedException is one). The session is a row and
-                    // is safe; only its notification is lost, and that must not take the app down.
-                }
-            }
+            .collect { FocusService.start(context) }
     }
 }

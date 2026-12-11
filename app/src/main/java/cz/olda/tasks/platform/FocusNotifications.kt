@@ -35,11 +35,15 @@ object FocusNotifications {
     /** Every id the focus channels had before the ones above. None yet; append, never replace. */
     private val RETIRED_CHANNEL_IDS = emptyList<String>()
 
+    // Both ids are NEGATIVE on purpose: Notifications.post uses a reminder's task id as its
+    // notification id, task ids start at 1 and only grow, so a positive id here would one day
+    // replace some task's reminder (or be replaced by it). The negative range can never be a task.
+
     /** The ongoing notification, and the one the service is foreground on. */
-    const val ONGOING_ID = 7101
+    const val ONGOING_ID = -7101
 
     /** The bell. Its own id, so ringing never replaces the ongoing one. */
-    const val BELL_ID = 7102
+    const val BELL_ID = -7102
 
     /** Creating a channel twice is a no-op in Android, so this can run on every start. */
     fun ensureChannels(context: Context) {
@@ -83,8 +87,8 @@ object FocusNotifications {
                     when {
                         paused -> R.string.focus_notification_paused
                         pomodoro && left != null && left <= 0 -> R.string.focus_round_done
-                        pomodoro -> R.string.focus_start_pomodoro
-                        else -> R.string.focus_stopwatch
+                        pomodoro -> R.string.focus_notification_pomodoro
+                        else -> R.string.focus_notification_stopwatch
                     },
                 ),
             )

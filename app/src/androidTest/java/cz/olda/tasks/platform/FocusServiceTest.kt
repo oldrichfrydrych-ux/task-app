@@ -125,9 +125,11 @@ class FocusServiceTest {
         FocusService.start(context)
         awaitThat("the service to start") { serviceRunning() }
 
+        val cancelsBefore = bell.cancels
         pressAction(id, R.string.focus_pause)
 
         awaitThat("the session to be paused") { row(id)?.pausedAt != null }
+        awaitThat("pausing to cancel the booked bell") { bell.cancels > cancelsBefore }
         assertNull("pausing is not stopping", row(id)!!.endedAt)
     }
 
@@ -137,9 +139,11 @@ class FocusServiceTest {
         FocusService.start(context)
         awaitThat("the service to start") { serviceRunning() }
 
+        val cancelsBefore = bell.cancels
         pressAction(id, R.string.focus_end)
 
         awaitThat("the session to be closed") { row(id)?.endedAt != null }
+        awaitThat("ending to cancel the booked bell") { bell.cancels > cancelsBefore }
         awaitThat("the service to stop with it") { serviceGone() }
     }
 
