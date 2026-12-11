@@ -8,7 +8,8 @@ import org.junit.Test
 /**
  * The focus start goes through the same gates as every other cue: the Zvuky setting, the ringer and
  * the samples having loaded. Only the start is a cue - the two end-of-round sounds belong to
- * notification channels, so Settings -> Sounds is not what silences them.
+ * notification channels, which Settings -> Sounds reaches differently: Off posts the bell to the
+ * silent channel (`FocusBellChannelTest`) instead of dropping a cue, and the ringer is Android's own.
  */
 class FocusCueTest {
 

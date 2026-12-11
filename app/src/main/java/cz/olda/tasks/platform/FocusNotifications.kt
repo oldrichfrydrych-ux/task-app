@@ -103,9 +103,18 @@ object FocusNotifications {
     }
 
     /**
-     * A channel that rings the app's own tone and **asks to bypass Do Not Disturb**, which is what
-     * lets the bell through the priority-only filter the quiet mode sets. The request is honoured
-     * or not by Android and by his settings; what it does in each case is in the task 7 report.
+     * A channel that rings the app's own tone. It also **asks** to bypass Do Not Disturb, but that
+     * request is not what gets the bell through the quiet mode, and must not be relied on: Android
+     * drops the flag on a channel created while the app lacks Do Not Disturb access (his to grant),
+     * and a channel's settings can never be changed afterwards. What lets the bell through
+     * priority-only Do Not Disturb is its ALARM category, see [buildBell].
+     *
+     * **The usage is USAGE_NOTIFICATION on purpose, and must not become USAGE_ALARM.** Paired with the
+     * alarm category it passes priority-only Do Not Disturb (measured), while notification usage
+     * still obeys the phone's ringer: a silenced phone stays silent (measured, no playback). That
+     * pairing is what satisfies both of the owner's approved designs at once - the sounds design
+     * ("silent means silent") and the focus design (the end of a round must sound, screen off).
+     * Alarm usage would ring through a silenced phone and break the first.
      *
      * The sound is named, not numbered: see `Notifications.reminderSound` for why a stored
      * resource id is a trap.
@@ -132,8 +141,7 @@ object FocusNotifications {
     }
 
     /**
-     * What the service shows
- before it has read the session, so it is foreground within the
+     * What the service shows before it has read the session, so it is foreground within the
      * seconds Android allows however slow the database is.
      */
     fun buildStarting(context: Context): Notification = base(context)

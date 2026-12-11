@@ -8,7 +8,8 @@ package cz.olda.tasks.ui.sound
  *
  * Reminders are not here at all. A notification's sound belongs to its channel, so Android's own
  * per-channel settings are where a reminder is silenced - setting this to [Off] quietens the app,
- * not the reminding.
+ * not the reminding. The focus bell is the one notification this setting does reach: with [Off] it
+ * is posted to the silent channel (`bellChannelId`), so it still shows but makes no sound.
  */
 enum class SoundLevel(val stored: String) {
     All("all"),

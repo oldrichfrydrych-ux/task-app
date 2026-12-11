@@ -32,9 +32,9 @@ class FocusChannelsTest {
 
     // Deliberately no assertion that the two sounding channels can bypass Do Not Disturb. The code asks
     // (`setBypassDnd(true)`), but Android keeps the flag only on a channel created while the app
-    // holds Do Not Disturb access, which is his to grant and which this phone has not granted - so
-    // what the phone holds is not what the code asked for, and a test of either would lie. What it
-    // means for the bell is in the task 7 report.
+    // holds Do Not Disturb access, which is his to grant, so what the phone holds is not what the code
+    // asked for and a test of either would lie. What carries the bell through his priority-only Do Not
+    // Disturb is the alarm category, pinned below; the reasoning is on `soundingChannel` and `buildBell`.
 
     @Before
     fun setUp() {
@@ -42,7 +42,7 @@ class FocusChannelsTest {
     }
 
     @Test
-    fun theFocusEndChannelRingsItsOwnToneByNameByName() {
+    fun theFocusEndChannelRingsItsOwnToneByName() {
         val channel = channel("focus_end_v1")
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
         assertEquals("android.resource://${context.packageName}/raw/snd_focus_end", channel.sound.toString())
@@ -56,6 +56,7 @@ class FocusChannelsTest {
         val channel = channel("break_end_v1")
         assertEquals(NotificationManager.IMPORTANCE_HIGH, channel.importance)
         assertEquals("android.resource://${context.packageName}/raw/snd_break_end", channel.sound.toString())
+        assertEquals(AudioAttributes.USAGE_NOTIFICATION, channel.audioAttributes.usage)
         assertArrayEquals(longArrayOf(0, 200, 150, 200), channel.vibrationPattern)
     }
 

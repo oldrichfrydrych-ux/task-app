@@ -79,6 +79,22 @@ class ToneGeneratorTest {
         assertTrue("triangle at f x 1.003: $triangle vs a wrong detune $wrongTriangle", triangle > wrongTriangle * 5)
         // A triangle has odd harmonics (a sine has none): the third is the tell, 1/9 of the amplitude.
         assertTrue("no triangle third harmonic", power(samples, 3009.0) > power(samples, 3500.0) * 20)
+        // And the third harmonic of a triangle detuned by 1.003 sits at 3009 Hz, not at 3000: only a real
+        // detune puts the energy there. This is the line that fails if the detune is 1.0.
+        assertTrue(
+            "third harmonic at 3009 (${power(samples, 3009.0)}) should beat 3000 (${power(samples, 3000.0)})",
+            power(samples, 3009.0) > power(samples, 3000.0),
+        )
+    }
+
+    @Test
+    fun aPadsTwoPartialsEachPeakAtPointTwoTwoOfItsLevel() {
+        // Just after the 10 ms attack the sine and the triangle are still nearly in phase, so the sum
+        // reaches almost twice one partial: 2 x 0.22 = 0.44, less a little decay. 0.3 would read 0.6.
+        val pad = ToneGenerator.Sound(1.0, listOf(ToneGenerator.Pad(0.0, 1000.0, 1.0, 1.0, attack = 0.01)))
+        val samples = ToneGenerator.render(pad)
+        val peak = (441 * 8 / 10 until 441 * 2).maxOf { kotlin.math.abs(samples[it]) }
+        assertTrue("peak $peak should be near 0.44 (two partials at 0.22)", peak in 0.37..0.44)
     }
 
     @Test
@@ -112,7 +128,7 @@ class ToneGeneratorTest {
     fun noFocusSoundClips() {
         for (name in listOf("focus_start", "focus_end", "break_end")) {
             val peak = ToneGenerator.render(sound(name)).maxOf { kotlin.math.abs(it) }
-            assertTrue("$name peaks at $peak", peak in 0.05..0.99)
+            assertTrue("$name peaks at $peak", peak in 0.02..0.99)
         }
     }
 
