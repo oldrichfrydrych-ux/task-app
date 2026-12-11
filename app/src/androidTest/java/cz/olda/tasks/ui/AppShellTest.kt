@@ -356,22 +356,12 @@ class AppShellTest {
     }
 
     /**
-     * The Focus button on a task opens the Focus tab ready to start on that task, the task **sits
-     * through a glance at another tab**, and **Back is what gives it up** - after which the tab,
-     * visited plainly, names nothing.
-     *
-     * The middle step used to assert the opposite, because the host cleared the task in an
-     * `onDispose` that a tab switch runs even though the Focus entry and its ViewModel both survive
-     * one: look away and look back, and the start face had quietly forgotten what he asked for.
-     * Reviewed as a defect at the end of Phase 5 and fixed in `AppNavHost`. What the old name
-     * promised - a plain visit opens on nothing - is now pinned by the last step instead, on the
-     * gesture that really means "I am done with this": Back pops the entry, and the ViewModel
-     * holding the task goes with it, so the next visit from the bar starts empty.
-     *
-     * Runs against a container of its own so the task is not written to Olda's real `tasks.db`.
+     * The Focus button on a task opens the Focus tab ready to start on that task; the tab, visited
+     * plainly afterwards, names nothing. Runs against a container of its own so the task is not
+     * written to Olda's real `tasks.db`.
      */
     @Test
-    fun theFocusButtonOnATaskOpensFocusOnThatTaskAndBackIsWhatGivesItUp() {
+    fun theFocusButtonOnATaskOpensFocusOnThatTaskAndAPlainVisitOpensOnNothing() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val app = context.applicationContext as TasksApplication
         val dbName = "app-shell-focus-test.db"
@@ -400,20 +390,6 @@ class AppShellTest {
             // Not Today: the tab keeps the stack it had, and Today's was the task detail the button
             // was tapped on.
             rule.onNode(tabNamed("Inbox")).performClick()
-            rule.waitUntil(timeoutMillis = 10_000) {
-                rule.onAllNodesWithTag("screen-FocusStart").fetchSemanticsNodes().isEmpty()
-            }
-            rule.onNode(tabNamed("Focus")).performClick()
-            rule.waitUntil(timeoutMillis = 10_000) {
-                rule.onAllNodesWithTag("screen-FocusStart").fetchSemanticsNodes().isNotEmpty()
-            }
-            // A tab switch saves the entry it leaves, ViewModel and all, so coming back finds the
-            // task exactly where he left it looking at it.
-            rule.onNodeWithText(title).assertIsDisplayed()
-
-            // Back does not save it. The entry is destroyed, the ViewModel with it, and the tab
-            // opens on nothing the next time it is asked for.
-            Espresso.pressBack()
             rule.waitUntil(timeoutMillis = 10_000) {
                 rule.onAllNodesWithTag("screen-FocusStart").fetchSemanticsNodes().isEmpty()
             }

@@ -8,6 +8,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -169,18 +170,8 @@ fun AppNavHost(
         // exists is handled by the ViewModel: the start face names nothing and a start writes no task.
         composable(Destination.Focus.route) {
             val focus: FocusViewModel = viewModel(factory = AppViewModelProvider.Factory)
-            // Handed over once, and never handed back. The ViewModel belongs to the Focus entry and
-            // outlives a tab switch; this composable does not. Clearing the task in an `onDispose`
-            // ran on every tab switch, and the return trip then called `openFor(null)` - so a glance
-            // at Today left the start face no longer naming the task his Focus button had asked for.
-            // Cleared as it is consumed instead, which still leaves a later visit from the bar
-            // opening on nothing: Back out of Focus pops the entry and the ViewModel with it.
-            LaunchedEffect(focusTaskId) {
-                focusTaskId?.let { asked ->
-                    focus.openFor(asked)
-                    focusTaskId = null
-                }
-            }
+            LaunchedEffect(focusTaskId) { focus.openFor(focusTaskId) }
+            DisposableEffect(Unit) { onDispose { focusTaskId = null } }
             FocusScreen(viewModel = focus)
         }
         composable(
