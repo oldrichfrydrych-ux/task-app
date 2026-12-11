@@ -42,6 +42,14 @@
         android:name="android.permission.SCHEDULE_EXACT_ALARM"
         android:maxSdkVersion="32" />
 
+    <!--
+      Phase 5's focus timer: its two permissions, both normal and granted at install, so no dialog
+      and no refusal path. FOREGROUND_SERVICE lets the app run a foreground service at all; the
+      typed one is what Android 14+ demands for the type the service declares below.
+    -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <application
         android:name=".TasksApplication"
         android:allowBackup="true"
@@ -153,6 +161,45 @@
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/inbox_widget_info" />
+        </receiver>
+
+        <!--
+          What stands for a running focus session in the shade. Not exported: only this app starts
+          it, and the notification's own buttons reach it through its PendingIntents.
+
+          `specialUse`, because no other type is true of a timer. The types are for what a service
+          *does*: playing media, syncing data, location, a call. A Pomodoro round does none of them
+          - it shows a clock, for 25 minutes or for hours. `shortService` is capped at about three
+          minutes; `dataSync` is capped at six hours a day on Android 15 and may not be started from
+          `BOOT_COMPLETED`, which this must be able to do after a restart; `mediaPlayback` would
+          claim an audio session that is never there. `specialUse` has no time limit and no such
+          restriction, and asks only for the reason below, which is what a store review would read.
+        -->
+        <service
+            android:name=".platform.FocusService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="focus_timer_ongoing_notification" />
+        </service>
+
+        <!-- The bell: where the exact alarm lands. Not exported: only this app's own alarm starts it. -->
+        <receiver
+            android:name=".platform.FocusBellReceiver"
+            android:exported="false" />
+
+        <!--
+          Puts a running session's bell back after a restart, which cancels every alarm and stops
+          the service. Exported because BOOT_COMPLETED comes from the system; the receiver ignores
+          any other action, as BootReceiver does.
+        -->
+        <receiver
+            android:name=".platform.FocusBootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
         </receiver>
 
         <!--

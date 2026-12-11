@@ -1,0 +1,65 @@
+package cz.olda.tasks.platform
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import cz.olda.tasks.TasksApplication
+import cz.olda.tasks.data.FocusRepository
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+/**
+ * What the bell does: say so, and **nothing else**.
+ *
+ * A round that reaches its planned length is not ended. The session keeps running into the
+ * overrun, no row is closed and no break is started; only Olda's acknowledgement does that, from
+ * the screen. So there is nothing here to write to the database, and nothing to start from the
+ * background either - the service is already running for a session that is.
+ *
+ * What the bell is for is read from the state, not carried by the alarm: an open session means a
+ * round ended, a break and no session means the break did. A session that was paused or closed
+ * since the booking rings nothing; the repository cancels the alarm in those cases, so this is the
+ * second lock on the same door.
+ *
+ * Split from the receiver so a test can drive it; see [ReminderDelivery].
+ */
+internal class FocusBell(
+    private val repository: FocusRepository,
+    private val post: (Kind) -> Unit,
+) {
+    enum class Kind { ROUND, BREAK }
+
+    suspend fun ring() {
+        val state = repository.observeState().first()
+        val session = state.session
+        when {
+            session != null && session.pausedAt == null -> post(Kind.ROUND)
+            session == null && state.breakEndsAt != null -> post(Kind.BREAK)
+        }
+    }
+}
+
+/** The alarm's landing point. It can run with no app process alive. */
+class FocusBellReceiver : BroadcastReceiver() {
+
+    override fun onReceive(context: Context, intent: Intent) {
+        val app = context.applicationContext
+        val container = (app as TasksApplication).container
+        val bell = FocusBell(container.focusRepository) { kind ->
+            FocusNotifications.ensureChannels(app)
+            FocusNotifications.post(app, FocusNotifications.BELL_ID, FocusNotifications.buildBell(app, kind))
+            // The ongoing notification counts down; past the bell it has to count up instead.
+            if (kind == FocusBell.Kind.ROUND) FocusService.start(app)
+        }
+        val pending = goAsync()
+        CoroutineScope(Dispatchers.Default).launch {
+            try {
+                bell.ring()
+            } finally {
+                pending.finish()
+            }
+        }
+    }
+}

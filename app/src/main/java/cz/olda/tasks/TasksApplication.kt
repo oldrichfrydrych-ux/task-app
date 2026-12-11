@@ -5,7 +5,19 @@ import cz.olda.tasks.platform.Notifications
 import cz.olda.tasks.widget.refreshWidgets
 
 class TasksApplication : Application() {
-    val container: AppContainer by lazy { AppContainer(this) }
+    private val shippedContainer: AppContainer by lazy { AppContainer(this) }
+    private var containerForTest: AppContainer? = null
+
+    val container: AppContainer get() = containerForTest ?: shippedContainer
+
+    /**
+     * Lets a device test put a container of its own - its own database file - where the focus
+     * service and receivers will find it, because they reach their repository through here and
+     * would otherwise start and stop sessions in the real `tasks.db`. Null puts the shipped one back.
+     */
+    fun useContainerForTest(container: AppContainer?) {
+        containerForTest = container
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -20,6 +32,9 @@ class TasksApplication : Application() {
         container.inboxNotifier.start()
         // And from here the home screen does too, for the same reason and by the same mechanism.
         container.widgetNotifier.start()
+        // And from here a session that is open - now, or found open after a restart - has its
+        // notification, through a service that only shows it; see FocusService.
+        container.focusServiceLauncher.start()
         // A restore swaps the database file before Room ever opens it, so no tracker sees it
         // happen - and everything a widget shows may have just changed. One poke covers it.
         if (container.restoreOnStart == AppContainer.RestoreOnStart.Done) refreshWidgets(this)

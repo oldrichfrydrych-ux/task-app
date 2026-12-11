@@ -402,4 +402,13 @@
     <string name="focus_start_pomodoro_hint">Rounds with breaks between them</string>
     <string name="focus_start_stopwatch">Stopwatch</string>
     <string name="focus_start_stopwatch_hint">Counts up until you stop</string>
+    <!-- Focus notifications: the ongoing one and the bell -->
+    <string name="focus_channel_name">Focus timer</string>
+    <string name="focus_channel_description">Shows the running focus session</string>
+    <string name="focus_bell_channel_name">Focus bell</string>
+    <string name="focus_bell_channel_description">Rings when a round or a break ends</string>
+    <string name="focus_notification_paused">Paused</string>
+    <string name="focus_bell_round_text">Time is up. The session keeps running until you end the round.</string>
+    <string name="focus_break_over">Break over</string>
+    <string name="focus_bell_break_text">Ready for the next round</string>
 </resources>

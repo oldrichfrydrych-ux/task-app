@@ -1,0 +1,195 @@
+package cz.olda.tasks.platform
+
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import cz.olda.tasks.AppContainer
+import cz.olda.tasks.R
+import cz.olda.tasks.TasksApplication
+import cz.olda.tasks.data.FocusRepository
+import cz.olda.tasks.data.entity.FocusMode
+import cz.olda.tasks.data.entity.FocusSessionEntity
+import cz.olda.tasks.data.focus.BellBooking
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** Records what would have been booked, so no real alarm is waited for. */
+internal class RecordingBell : BellBooking {
+    val booked = CopyOnWriteArrayList<Long>()
+    @Volatile var cancels = 0
+
+    override fun book(atMillis: Long) {
+        booked += atMillis
+    }
+
+    override fun cancel() {
+        cancels++
+    }
+}
+
+/** Polls until [condition] holds, failing with [what] after [timeoutMillis]. */
+internal fun awaitThat(what: String, timeoutMillis: Long = 8_000, condition: () -> Boolean) {
+    val deadline = System.currentTimeMillis() + timeoutMillis
+    while (System.currentTimeMillis() < deadline) {
+        if (condition()) return
+        Thread.sleep(50)
+    }
+    throw AssertionError("timed out waiting for: $what")
+}
+
+/** Whether this app's [FocusService] is running, by asking Android rather than the service. */
+@Suppress("DEPRECATION") // Still answers for this app's own services, which is all this asks.
+internal fun focusServiceRunning(context: Context, foregroundOnly: Boolean = true): Boolean =
+    context.getSystemService(ActivityManager::class.java)
+        .getRunningServices(Int.MAX_VALUE)
+        .any { it.service.className == FocusService::class.java.name && (it.foreground || !foregroundOnly) }
+
+/**
+ * The service, the notification's buttons, the bell and the reboot, asserted through what they
+ * leave in the database - never through the notification's pixels, and never through the shade,
+ * since a post without POST_NOTIFICATIONS is dropped in silence.
+ *
+ * Everything runs against a **container of its own** with its own database file, swapped into
+ * the application for the test: the service and the receivers find their repository through the
+ * application, and without the swap a test would start and stop sessions in Olda's real tasks.
+ */
+@RunWith(AndroidJUnit4::class)
+class FocusServiceTest {
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val app = context.applicationContext as TasksApplication
+    private val dbName = "focus-service-test.db"
+    private val bell = RecordingBell()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private lateinit var container: AppContainer
+    private lateinit var focus: FocusRepository
+
+    @Before
+    fun setUp() {
+        context.deleteDatabase(dbName)
+        container = AppContainer(context, dbName, bell)
+        focus = container.focusRepository
+        app.useContainerForTest(container)
+    }
+
+    @After
+    fun tearDown() {
+        scope.cancel()
+        context.stopService(Intent(context, FocusService::class.java))
+        awaitThat("the service to be gone") { serviceGone() }
+        app.useContainerForTest(null)
+        container.database.close()
+        context.deleteDatabase(dbName)
+    }
+
+    private fun serviceRunning(): Boolean = focusServiceRunning(context)
+    private fun serviceGone(): Boolean = !focusServiceRunning(context, foregroundOnly = false)
+
+    private fun row(id: Long): FocusSessionEntity? =
+        runBlocking { container.database.focusSessionDao().get(id) }
+
+    private fun startPomodoro(plannedMillis: Long = 25 * 60_000L): Long = runBlocking {
+        focus.start(taskId = null, mode = FocusMode.POMODORO, plannedMillis = plannedMillis)
+    }.also { assertTrue("the session must start", it > 0) }
+
+    @Test
+    fun theServiceStartsWithASessionAndStopsWithIt() {
+        FocusServiceLauncher(context, focus, scope).start()
+        assertTrue("no session yet, no service", !serviceRunning())
+
+        startPomodoro()
+        awaitThat("the service to start with the session") { serviceRunning() }
+
+        runBlocking { focus.stop() }
+        awaitThat("the service to stop with the session") { serviceGone() }
+    }
+
+    @Test
+    fun theNotificationsPauseActionPausesTheSession() {
+        val id = startPomodoro()
+        FocusService.start(context)
+        awaitThat("the service to start") { serviceRunning() }
+
+        pressAction(id, R.string.focus_pause)
+
+        awaitThat("the session to be paused") { row(id)?.pausedAt != null }
+        assertNull("pausing is not stopping", row(id)!!.endedAt)
+    }
+
+    @Test
+    fun theNotificationsStopActionClosesTheSession() {
+        val id = startPomodoro()
+        FocusService.start(context)
+        awaitThat("the service to start") { serviceRunning() }
+
+        pressAction(id, R.string.focus_end)
+
+        awaitThat("the session to be closed") { row(id)?.endedAt != null }
+        awaitThat("the service to stop with it") { serviceGone() }
+    }
+
+    @Test
+    fun theBellLeavesTheSessionRunning() {
+        val id = startPomodoro(plannedMillis = 1)
+        Thread.sleep(30) // The round is now past its planned length, as it is when the bell fires.
+        val rung = mutableListOf<FocusBell.Kind>()
+
+        runBlocking { FocusBell(focus) { rung += it }.ring() }
+
+        assertEquals("the bell rang once, for a round", listOf(FocusBell.Kind.ROUND), rung)
+        val session = row(id)!!
+        assertNull("a bell is a prompt, not a cut-off", session.endedAt)
+        assertNull(session.pausedAt)
+        assertNull("no break is started by the bell", runBlocking { focus.observeState().first() }.breakEndsAt)
+    }
+
+    @Test
+    fun aSessionSurvivesTheServiceBeingStoppedByTheSystem() {
+        val id = startPomodoro()
+        FocusService.start(context)
+        awaitThat("the service to start") { serviceRunning() }
+
+        context.stopService(Intent(context, FocusService::class.java))
+        awaitThat("the service to go") { serviceGone() }
+
+        val session = row(id)
+        assertNotNull(session)
+        assertNull("the row is the session; the service only shows it", session!!.endedAt)
+        assertNull(session.pausedAt)
+    }
+
+    @Test
+    fun aSessionOpenAtRebootGetsItsBellBookedAgain() {
+        val id = startPomodoro(plannedMillis = 25 * 60_000L)
+        val startedAt = row(id)!!.startedAt
+        bell.booked.clear() // What the reboot took away: the booking made at start.
+
+        FocusBootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
+
+        awaitThat("the bell to be booked again") { bell.booked.isNotEmpty() }
+        assertEquals(listOf(startedAt + 25 * 60_000L), bell.booked.toList())
+        awaitThat("the service to come back with it") { serviceRunning() }
+    }
+
+    /** Presses the notification's button labelled [label], as the shade would. */
+    private fun pressAction(id: Long, label: Int) {
+        val notification = FocusNotifications.buildOngoing(context, row(id)!!, System.currentTimeMillis())
+        val action = notification.actions.first { it.title == context.getString(label) }
+        action.actionIntent.send()
+    }
+}

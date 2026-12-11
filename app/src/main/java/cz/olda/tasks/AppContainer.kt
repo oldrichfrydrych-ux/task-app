@@ -22,6 +22,8 @@ import cz.olda.tasks.data.sync.SyncEngine
 import cz.olda.tasks.data.sync.SyncReset
 import cz.olda.tasks.data.sync.TokenSource
 import cz.olda.tasks.platform.DatabaseBackup
+import cz.olda.tasks.platform.FocusAlarms
+import cz.olda.tasks.platform.FocusServiceLauncher
 import cz.olda.tasks.platform.GoogleAuth
 import cz.olda.tasks.platform.InboxNotifier
 import cz.olda.tasks.platform.ReminderScheduler
@@ -45,7 +47,7 @@ import cz.olda.tasks.widget.refreshWidgets
 import java.time.Clock
 
 /** Hand-wired dependencies, one instance for the life of the process. */
-class AppContainer(context: Context, dbName: String = "tasks.db") {
+class AppContainer(context: Context, dbName: String = "tasks.db", bell: BellBooking? = null) {
     private val appContext = context.applicationContext
 
     /** Backing up to a file Olda chose, and putting one back. */
@@ -92,12 +94,17 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
     }
 
     /**
+     * The one alarm a focus run needs, for the end of a round or a break: the real exact alarm, unless
+     * a test hands in a recorder. Public because the reboot receiver books through it as well.
+     */
+    val focusBell: BellBooking = bell ?: FocusAlarms(appContext)
+
+    /**
      * The one writer of focus sessions. [taskRepository] holds it so that completing a task ends the
-     * session on it. The bell is a stand-in until the alarm that rings it exists (a later task of
-     * the phase): until then a round runs on past its length, which is what it does anyway.
+     * session on it.
      */
     val focusRepository: FocusRepository by lazy {
-        FocusRepository(database.focusSessionDao(), settingsRepository, NoBell, clock)
+        FocusRepository(database.focusSessionDao(), settingsRepository, focusBell, clock)
     }
 
     /** The statistics screen's rows and the summary over them; see `ui/stats`. */
@@ -217,10 +224,12 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
             SyncScheduling.enqueueAfterEdit(appContext)
         }
     }
-}
 
-/** Books nothing; see [AppContainer.focusRepository]. */
-private object NoBell : BellBooking {
-    override fun book(atMillis: Long) = Unit
-    override fun cancel() = Unit
+    /**
+     * Starts the focus service whenever a session opens; started by [TasksApplication], in the
+     * process-long scope, so a session found open at process start gets its notification back.
+     */
+    val focusServiceLauncher: FocusServiceLauncher by lazy {
+        FocusServiceLauncher(appContext, focusRepository, appScope)
+    }
 }
