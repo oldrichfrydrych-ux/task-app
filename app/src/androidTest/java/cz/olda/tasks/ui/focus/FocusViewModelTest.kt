@@ -10,8 +10,11 @@ import cz.olda.tasks.data.FocusRepository
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.data.entity.FocusMode
+import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.data.focus.BellBooking
 import java.time.Clock
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -50,7 +53,12 @@ class FocusViewModelTest {
         viewModel = FocusViewModel(focus, TaskRepository(db.taskDao(), clock, focus), settings, clock)
     }
 
-    @After fun close() = db.close()
+    @After fun close() {
+        // The ViewModel's own scope is still reading when the test ends; closing the database under it
+        // crashed the process now and then ('connection is closed'), which looked like the code's fault.
+        viewModel.viewModelScope.cancel()
+        db.close()
+    }
 
     private suspend fun firstUi(): FocusUi = viewModel.ui.filterNotNull().first()
 
@@ -70,5 +78,22 @@ class FocusViewModelTest {
         assertNotNull("nothing was started", session)
         assertNull(session!!.taskId)
         assertEquals(FocusMode.STOPWATCH, session.mode)
+    }
+
+    /** The same input class as the crash on the phone, by the other path: the break remembers its task. */
+    @Test fun aBreakWhoseTaskWasDeletedStartsTheNextRoundWithNoTask() = runBlocking<Unit> {
+        val settings = SettingsRepository(db.settingDao())
+        val taskId = db.taskDao().insert(TaskEntity(title = "t", titleNormalised = "t", notesNormalised = "", listId = 1))
+        focus.start(taskId, FocusMode.POMODORO, 25 * 60_000L)
+        focus.acknowledge()
+        assertEquals(taskId, focus.observeState().first().breakTaskId)
+        db.taskDao().deleteHard(taskId)
+        // The break still names the deleted task on disk; the screen must not.
+        assertEquals(taskId.toString(), settings.getString(SettingsRepository.FOCUS_BREAK_TASK_ID))
+        assertNull(firstUi().taskId)
+        viewModel.start(FocusMode.POMODORO).join()
+        val session = db.focusSessionDao().observeRunning().first()
+        assertNotNull("nothing was started", session)
+        assertNull(session!!.taskId)
     }
 }

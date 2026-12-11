@@ -55,10 +55,10 @@ class AppShellTest {
     private fun todayTab() = rule.onNode(tabNamed("Today"))
 
     @Test
-    fun showsFourTabs() {
+    fun showsFiveTabs() {
         rule.setContent { AppTheme { AppShell() } }
         todayTab().assertIsDisplayed()
-        listOf("Upcoming", "Inbox", "Lists").forEach {
+        listOf("Upcoming", "Inbox", "Lists", "Focus").forEach {
             rule.onNode(tabNamed(it)).assertIsDisplayed()
         }
     }

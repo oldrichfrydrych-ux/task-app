@@ -81,14 +81,12 @@ class FocusTabTest {
         val nodes = tabs().fetchSemanticsNodes()
         assertEquals(5, nodes.size)
         val widths = (0 until nodes.size).map { tabs()[it].getUnclippedBoundsInRoot().width }
-        android.util.Log.i("FocusTab", "MEASURED tab widths: $widths")
-        widths.forEachIndexed { i, w -> assertTrue("tab $i is only $w wide", w >= 44.dp) }
+        widths.forEachIndexed { i, w -> assertTrue("tab $i is only $w wide (all: $widths)", w >= 44.dp) }
 
         // What the bar decided about its words: all of them under the icons, or none of them.
         val drawn = Destination.entries.map { destination ->
             rule.onAllNodes(hasText(destination.name) and inBar(), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
-        android.util.Log.i("FocusTab", "labels drawn per tab: $drawn")
         assertTrue("some tabs have a word and some have not: $drawn", drawn.all { it } || drawn.none { it })
         // Drawn or not, every tab has its name for a screen reader and for this test.
         Destination.entries.forEach { rule.onNode(tabNamed(it.name)).assertExists() }
