@@ -8,6 +8,7 @@ import cz.olda.tasks.R
 import cz.olda.tasks.data.entity.FocusMode
 import cz.olda.tasks.data.entity.TaskEntity
 import cz.olda.tasks.data.focus.BellBooking
+import cz.olda.tasks.data.focus.FORGOTTEN_AFTER_MILLIS
 import cz.olda.tasks.data.focus.FocusRun
 import cz.olda.tasks.data.focus.TaskFocus
 import cz.olda.tasks.data.focus.TaskRun
@@ -283,6 +284,63 @@ class FocusRepositoryTest {
         assertTrue(state.forgotten)
         assertNotNull("it is reported, not closed", state.session)
         assertEquals("an open row is in no total", 0L, db.focusSessionDao().closedMillisForTask(taskId))
+    }
+
+    /**
+     * The backstop: a run nobody came back to ends without him, and his record survives it.
+     *
+     * Ending the run is not closing the row. Stamping an end eight hours after a 25-minute round
+     * would invent focus time he never spent, in a total he cannot check against anything, so the
+     * row is left open for the forgotten panel to resolve.
+     */
+    @Test fun theBackstopEndsTheRunAndLeavesTheRowOpen() = runBlocking<Unit> {
+        val taskId = newTask()
+        val id = focus.start(taskId, FocusMode.POMODORO, 25 * minute)
+        settings.setString(SettingsRepository.FOCUS_ROUNDS_DONE, "2")
+        clock.ms += 9 * hour
+
+        assertTrue("a run nobody came back to is ended", focus.endForgottenRun())
+
+        val row = allRows().single()
+        assertEquals(id, row.id)
+        assertNull("the row is left for the forgotten panel, not closed", row.endedAt)
+        assertNull("the bell is cancelled with the run", bells.booked)
+        assertNull("the round count is cleared with the run", settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
+        assertEquals("an open row is in no total", 0L, db.focusSessionDao().closedMillisForTask(taskId))
+    }
+
+    /** A backstop and not a cut-off: a session still inside the threshold is left exactly as it is. */
+    @Test fun theBackstopLeavesASessionThatIsStillRunning() = runBlocking<Unit> {
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        clock.ms += 40 * minute
+        val booked = bells.booked
+
+        assertFalse("ninety minutes past the bell is still worked time", focus.endForgottenRun())
+        assertEquals("the booking survives", booked, bells.booked)
+        assertNotNull(running())
+    }
+
+    /** What the bell does once it has rung: the alarm slot it leaves goes to the backstop. */
+    @Test fun theBellBooksTheBackstopBehindTheRoundItRang() = runBlocking<Unit> {
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        val startedAt = allRows().single().startedAt
+        clock.ms += 25 * minute
+
+        focus.rebookBell()
+
+        assertEquals(startedAt + FORGOTTEN_AFTER_MILLIS + 1, bells.booked)
+    }
+
+    /** Resuming past the bell has no round left to book, and must not leave the run with nothing. */
+    @Test fun resumingAfterTheBellBooksTheBackstopInstead() = runBlocking<Unit> {
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        clock.ms += 30 * minute
+        focus.pause()
+        clock.ms += 5 * minute
+        focus.resume()
+
+        val worked = 30 * minute
+        assertEquals(clock.ms + FORGOTTEN_AFTER_MILLIS - worked + 1, bells.booked)
     }
 
     @Test fun correctingASessionWritesTheTimesItWasGiven() = runBlocking<Unit> {

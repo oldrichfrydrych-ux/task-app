@@ -6,7 +6,7 @@ import android.content.Intent
 import cz.olda.tasks.TasksApplication
 import cz.olda.tasks.data.FocusRepository
 import cz.olda.tasks.data.focus.BellBooking
-import cz.olda.tasks.data.focus.remainingMillis
+import cz.olda.tasks.data.focus.nextBooking
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -19,10 +19,10 @@ import java.time.Clock
  * The session is a row, so it is still there afterwards - and without this the bell would never
  * ring for it again. Split from the receiver so a test can drive it; see [ReminderDelivery].
  *
- * - An open session books the bell for what is left of its round, which is `startedAt` plus the
- *   planned length for one that was never paused, and starts the service to show it again. A
- *   paused one has no bell, and a round already past its length has none to ring, exactly as
- *   `FocusRepository.resume` treats them.
+ * - An open session books whatever it wants next (`nextBooking`, the same rule
+ *   `FocusRepository.resume` follows): what is left of its round, or - once that has rung - the
+ *   backstop that ends a run nobody came back to. Either way the service is started to show it
+ *   again. A paused session wants nothing, and nor does a stopwatch.
  * - A break that has not ended books its end. A break has no session, so no service.
  * - Otherwise nothing at all.
  */
@@ -37,10 +37,7 @@ internal class FocusRearm(
         val now = clock.millis()
         val session = state.session
         if (session != null) {
-            if (session.pausedAt == null) {
-                val left = remainingMillis(session, now)
-                if (left != null && left > 0) bells.book(now + left)
-            }
+            nextBooking(session, now)?.let { bells.book(it) }
             showSession()
             return
         }

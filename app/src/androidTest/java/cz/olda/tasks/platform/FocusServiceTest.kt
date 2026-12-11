@@ -9,6 +9,7 @@ import cz.olda.tasks.AppContainer
 import cz.olda.tasks.R
 import cz.olda.tasks.TasksApplication
 import cz.olda.tasks.data.FocusRepository
+import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.entity.FocusMode
 import cz.olda.tasks.data.entity.FocusSessionEntity
 import cz.olda.tasks.data.focus.BellBooking
@@ -153,13 +154,45 @@ class FocusServiceTest {
         Thread.sleep(30) // The round is now past its planned length, as it is when the bell fires.
         val rung = mutableListOf<FocusBell.Kind>()
 
-        runBlocking { FocusBell(focus) { rung += it }.ring() }
+        runBlocking { FocusBell(focus, container.clock) { rung += it }.ring() }
 
         assertEquals("the bell rang once, for a round", listOf(FocusBell.Kind.ROUND), rung)
         val session = row(id)!!
         assertNull("a bell is a prompt, not a cut-off", session.endedAt)
         assertNull(session.pausedAt)
         assertNull("no break is started by the bell", runBlocking { focus.observeState().first() }.breakEndsAt)
+        awaitThat("the backstop to be booked behind the round") { bell.booked.isNotEmpty() }
+    }
+
+    /**
+     * The backstop landing: the alarm the round's bell left behind finds a session nobody came back
+     * to. It says nothing - a second bell eight hours later is no use to anyone - ends the run so
+     * the quiet goes back, and leaves the row for the forgotten panel.
+     */
+    @Test
+    fun theBackstopEndsTheRunWithoutClosingTheRow() {
+        val startedAt = System.currentTimeMillis() - 9 * 60 * 60_000L
+        val id = runBlocking {
+            container.settingsRepository.setString(SettingsRepository.FOCUS_ROUNDS_DONE, "2")
+            container.database.focusSessionDao().insert(
+                FocusSessionEntity(
+                    taskId = null, startedAt = startedAt, endedAt = null, pausedAt = null,
+                    mode = FocusMode.POMODORO, plannedMillis = 25 * 60_000L,
+                ),
+            )
+        }
+        val rung = mutableListOf<FocusBell.Kind>()
+        val cancelsBefore = bell.cancels
+
+        runBlocking { FocusBell(focus, container.clock) { rung += it }.ring() }
+
+        assertEquals("a bell eight hours late is no use to anyone", emptyList<FocusBell.Kind>(), rung)
+        assertNull("the row is left for him to resolve, not closed", row(id)!!.endedAt)
+        assertTrue("the run's bell is cancelled with it", bell.cancels > cancelsBefore)
+        assertNull(
+            "the round count is cleared with the run",
+            runBlocking { container.settingsRepository.getString(SettingsRepository.FOCUS_ROUNDS_DONE) },
+        )
     }
 
     @Test

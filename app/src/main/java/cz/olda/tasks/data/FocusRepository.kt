@@ -7,9 +7,10 @@ import cz.olda.tasks.data.focus.BellBooking
 import cz.olda.tasks.data.focus.DiscardedSessions
 import cz.olda.tasks.data.focus.FocusRun
 import cz.olda.tasks.data.focus.isForgotten
+import cz.olda.tasks.data.focus.nextBooking
+import cz.olda.tasks.data.focus.runIsAbandoned
 import cz.olda.tasks.data.focus.TaskFocus
 import cz.olda.tasks.data.focus.TaskRun
-import cz.olda.tasks.data.focus.remainingMillis
 import java.time.Clock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,7 +40,8 @@ data class FocusState(
  *
  * **Nothing here closes a session because time ran out.** A Pomodoro round that passes its planned
  * length keeps running, and the ring shows the overrun, until [acknowledge] (or [stop]) is called:
- * the bell is a prompt, not a cut-off.
+ * the bell is a prompt, not a cut-off. That holds for the backstop too: [endForgottenRun] ends the
+ * *run* of a session nobody came back to and leaves its row open, so no figure is ever invented.
  *
  * Every write takes [lock], which is what makes two quick Start taps one row: the check for a
  * running session and the insert happen together, so the second tap sees the first one's row.
@@ -104,15 +106,17 @@ class FocusRepository(
         bells.cancel()
     }
 
-    /** Ends the open pause and books the bell for what is left of the round; none once it has rung. */
+    /**
+     * Ends the open pause and books what the round wants next: the rest of its length, or - once the
+     * bell has already rung - the backstop, so a resumed round is never left with nothing booked.
+     */
     suspend fun resume(): Unit = lock.withLock {
         val session = running() ?: return
         val now = clock.millis()
         val resumed = foldPause(session, now)
         if (resumed === session) return
         dao.update(resumed)
-        val left = remainingMillis(resumed, now)
-        if (left != null && left > 0) bells.book(now + left)
+        nextBooking(resumed, now)?.let { bells.book(it) }
     }
 
     /**
@@ -139,6 +143,34 @@ class FocusRepository(
         settings.setString(SettingsRepository.FOCUS_ROUNDS_DONE, step.roundsDoneAfter.toString())
         settings.setString(SettingsRepository.FOCUS_BREAK_TASK_ID, session.taskId?.toString())
         bells.book(breakEndsAt)
+    }
+
+    /**
+     * Books whatever the open session wants next, and nothing when it wants nothing; see
+     * [nextBooking]. What the bell calls after ringing a round: the alarm slot it has just emptied
+     * goes to the **backstop**, so a round he never comes back to is ended by
+     * [endForgottenRun] instead of leaving the phone quiet until he next opens the app.
+     */
+    suspend fun rebookBell(): Unit = lock.withLock {
+        val session = running() ?: return
+        nextBooking(session, clock.millis())?.let { bells.book(it) }
+    }
+
+    /**
+     * The backstop. Ends the **run** of a session nobody came back to - the bell cancelled, the
+     * break keys and the round count cleared - and **leaves the row open**, which is what releases
+     * the quiet: `QuietMode` reads the same [runIsAbandoned] and stops owing the phone its silence.
+     *
+     * Returns false and changes nothing while the session is still inside the threshold, or when
+     * none is open. It never closes a row: an `endedAt` stamped eight hours after a 25-minute round
+     * would invent focus time he never spent, so what the sitting was worth stays his to say,
+     * through the forgotten panel's Stop now / Type when it ended / Discard.
+     */
+    suspend fun endForgottenRun(): Boolean = lock.withLock {
+        val session = running() ?: return false
+        if (!runIsAbandoned(session, clock.millis())) return false
+        endRun()
+        true
     }
 
     /** Closes the open session, if any, and ends the run: no break, no round count, no bell. */
