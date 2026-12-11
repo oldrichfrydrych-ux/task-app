@@ -9,6 +9,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -57,6 +58,7 @@ data class UpcomingDay(
 class TaskRepository(
     private val taskDao: TaskDao,
     private val clock: Clock,
+    private val focus: FocusRepository? = null,
 ) {
     private fun today(): LocalDate = LocalDate.now(clock)
 
@@ -349,6 +351,7 @@ class TaskRepository(
             taskDao.setDone(id, false, now())
             return null
         }
+        stopFocusFor(id)
         val task = taskDao.getTask(id) ?: return null
         // Counted from where the series is, which is the due date until a gesture has slipped
         // this occurrence off it. That is the whole difference between a slip and a move.
@@ -362,6 +365,17 @@ class TaskRepository(
             return null
         }
         return taskDao.completeAndCreateNext(id, next.toEpochDay(), now, stamp).takeIf { it != 0L }
+    }
+
+    /**
+     * Ending a task ends the focus session on it, and on any subtask completed with it: a timer
+     * left running on a finished task is time that belongs to nothing. [setDone] is the one door
+     * every completion goes through, so this is the only call site.
+     */
+    private suspend fun stopFocusFor(id: Long) {
+        val focus = focus ?: return
+        focus.stopFor(id)
+        taskDao.observeSubtasks(id).first().forEach { focus.stopFor(it.id) }
     }
 
     /**

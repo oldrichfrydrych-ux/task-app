@@ -3,6 +3,7 @@ package cz.olda.tasks
 import android.content.Context
 import androidx.room.Room
 import cz.olda.tasks.data.AppDatabase
+import cz.olda.tasks.data.FocusRepository
 import cz.olda.tasks.data.ListRepository
 import cz.olda.tasks.data.MIGRATION_1_2
 import cz.olda.tasks.data.MIGRATION_2_3
@@ -12,6 +13,7 @@ import cz.olda.tasks.data.MIGRATION_5_6
 import cz.olda.tasks.data.MIGRATION_6_7
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.TagRepository
+import cz.olda.tasks.data.focus.BellBooking
 import cz.olda.tasks.data.liveZoneClock
 import cz.olda.tasks.data.TaskRepository
 import cz.olda.tasks.data.stats.StatsRepository
@@ -86,7 +88,16 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
     val clock: Clock = liveZoneClock()
 
     val taskRepository: TaskRepository by lazy {
-        TaskRepository(database.taskDao(), clock)
+        TaskRepository(database.taskDao(), clock, focusRepository)
+    }
+
+    /**
+     * The one writer of focus sessions. [taskRepository] holds it so that completing a task ends the
+     * session on it. The bell is a stand-in until the alarm that rings it exists (a later task of
+     * the phase): until then a round runs on past its length, which is what it does anyway.
+     */
+    val focusRepository: FocusRepository by lazy {
+        FocusRepository(database.focusSessionDao(), settingsRepository, NoBell, clock)
     }
 
     /** The statistics screen's rows and the summary over them; see `ui/stats`. */
@@ -206,4 +217,10 @@ class AppContainer(context: Context, dbName: String = "tasks.db") {
             SyncScheduling.enqueueAfterEdit(appContext)
         }
     }
+}
+
+/** Books nothing; see [AppContainer.focusRepository]. */
+private object NoBell : BellBooking {
+    override fun book(atMillis: Long) = Unit
+    override fun cancel() = Unit
 }

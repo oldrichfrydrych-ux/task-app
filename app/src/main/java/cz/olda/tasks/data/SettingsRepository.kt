@@ -83,6 +83,27 @@ class SettingsRepository(private val settingDao: SettingDao) {
         setString(priorityColourKey(priority), hex)
 
     companion object {
+        /**
+         * The focus run's memory, all as text. When the current break ends, as epoch millis; absent
+         * outside a break.
+         */
+        const val FOCUS_BREAK_ENDS_AT = "focusBreakEndsAt"
+
+        /** Pomodoro rounds finished in the current set; absent means none. Cleared by Stop. */
+        const val FOCUS_ROUNDS_DONE = "focusRoundsDone"
+
+        /**
+         * The do-not-disturb filter that was on before quiet mode changed it, so it can be put back.
+         * Written and cleared by the quiet mode, not by the run; Stop leaves it alone.
+         */
+        const val FOCUS_PREVIOUS_DND_FILTER = "focusPreviousDndFilter"
+
+        /** Olda's lengths for the Pomodoro round, the two breaks and the set, as text. Absent means the defaults in `FocusRun`. */
+        const val FOCUS_POMODORO_MILLIS = "focusPomodoroMillis"
+        const val FOCUS_SHORT_BREAK_MILLIS = "focusShortBreakMillis"
+        const val FOCUS_LONG_BREAK_MILLIS = "focusLongBreakMillis"
+        const val FOCUS_ROUNDS_PER_SET = "focusRoundsPerSet"
+
         /** Whether Today and Upcoming hide repeating tasks; one choice, shared by both screens. */
         const val HIDE_REPEATS = "hideRepeats"
 

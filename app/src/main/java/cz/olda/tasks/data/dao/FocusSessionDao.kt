@@ -41,6 +41,10 @@ abstract class FocusSessionDao {
     @Query("SELECT * FROM focus_session WHERE taskId = :taskId ORDER BY startedAt DESC")
     abstract fun observeForTask(taskId: Long): Flow<List<FocusSessionEntity>>
 
+    /** One row by id, or null; for the writes that change a row they did not just read. */
+    @Query("SELECT * FROM focus_session WHERE id = :id")
+    abstract suspend fun get(id: Long): FocusSessionEntity?
+
     /** Time already recorded for a task: closed sessions only, pauses left out. */
     @Query(
         "SELECT COALESCE(SUM(MAX(0, endedAt - startedAt - pausedMillis)), 0) FROM focus_session " +

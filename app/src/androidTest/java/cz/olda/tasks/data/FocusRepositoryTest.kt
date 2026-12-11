@@ -1,0 +1,290 @@
+package cz.olda.tasks.data
+
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import cz.olda.tasks.R
+import cz.olda.tasks.data.entity.FocusMode
+import cz.olda.tasks.data.entity.TaskEntity
+import cz.olda.tasks.data.focus.BellBooking
+import cz.olda.tasks.data.focus.FocusRun
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/** The only writer of `focus_session`: what a start, a pause, an acknowledgement and a stop mean. */
+@RunWith(AndroidJUnit4::class)
+class FocusRepositoryTest {
+
+    private val minute = 60_000L
+    private val hour = 60 * minute
+
+    private class MovingClock : Clock() {
+        var ms = 1_000_000_000_000L
+        override fun getZone(): ZoneId = ZoneId.of("UTC")
+        override fun withZone(zone: ZoneId): Clock = this
+        override fun instant(): Instant = Instant.ofEpochMilli(ms)
+        override fun millis(): Long = ms
+    }
+
+    /** Records what was booked; `booked` is empty again after a cancel, as a real alarm would be. */
+    private class RecordingBells : BellBooking {
+        var booked: Long? = null
+        var bookings = 0
+        override fun book(atMillis: Long) { booked = atMillis; bookings++ }
+        override fun cancel() { booked = null }
+    }
+
+    private lateinit var db: AppDatabase
+    private lateinit var clock: MovingClock
+    private lateinit var bells: RecordingBells
+    private lateinit var settings: SettingsRepository
+    private lateinit var focus: FocusRepository
+    private lateinit var tasks: TaskRepository
+
+    @Before fun open() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .addCallback(AppDatabase.seedInbox(context.getString(R.string.inbox)))
+            .build()
+        clock = MovingClock()
+        bells = RecordingBells()
+        settings = SettingsRepository(db.settingDao())
+        focus = FocusRepository(db.focusSessionDao(), settings, bells, clock)
+        tasks = TaskRepository(db.taskDao(), clock, focus)
+    }
+
+    @After fun close() = db.close()
+
+    private suspend fun newTask(): Long = db.taskDao().insert(
+        TaskEntity(title = "t", titleNormalised = "t", notesNormalised = "", listId = 1),
+    )
+
+    private suspend fun running() = db.focusSessionDao().observeRunning().first()
+
+    private suspend fun allRows() = db.focusSessionDao().observeBetween(0, Long.MAX_VALUE).first()
+
+    @Test fun startingWritesARunningSessionAndBooksTheBell() = runBlocking<Unit> {
+        val taskId = newTask()
+        val id = focus.start(taskId, FocusMode.POMODORO, 25 * minute)
+
+        val row = running()!!
+        assertEquals(id, row.id)
+        assertEquals(taskId, row.taskId)
+        assertEquals(clock.ms, row.startedAt)
+        assertNull(row.endedAt)
+        assertEquals(25 * minute, row.plannedMillis)
+        assertEquals(clock.ms + 25 * minute, bells.booked)
+    }
+
+    @Test fun aStopwatchBooksNoBell() = runBlocking<Unit> {
+        focus.start(null, FocusMode.STOPWATCH, null)
+        assertNotNull(running())
+        assertNull(bells.booked)
+    }
+
+    @Test fun aSecondStartIsRefusedAndLeavesOneRow() = runBlocking<Unit> {
+        val first = focus.start(null, FocusMode.STOPWATCH, null)
+        assertTrue(first > 0)
+        assertEquals("a refused start returns 0", 0L, focus.start(null, FocusMode.STOPWATCH, null))
+        assertEquals(1, allRows().size)
+
+        // Two taps landing together, from two threads, with nothing running yet.
+        focus.stop()
+        val results = (1..8).map {
+            async(Dispatchers.Default) { focus.start(null, FocusMode.STOPWATCH, null) }
+        }.awaitAll()
+        assertEquals("exactly one of the racing starts wins", 1, results.count { it > 0 })
+        assertEquals(1, allRows().count { it.endedAt == null })
+    }
+
+    @Test fun pausingCancelsTheBellAndResumingBooksItAgain() = runBlocking<Unit> {
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        clock.ms += 10 * minute
+        focus.pause()
+        assertNull("the bell is cancelled while paused", bells.booked)
+        assertEquals(clock.ms, running()!!.pausedAt)
+
+        clock.ms += 5 * minute
+        focus.resume()
+        val row = running()!!
+        assertNull(row.pausedAt)
+        assertEquals(5 * minute, row.pausedMillis)
+        assertEquals("15 minutes of the round are left", clock.ms + 15 * minute, bells.booked)
+    }
+
+    @Test fun acknowledgingClosesTheSessionAtThatMomentAndStartsTheBreak() = runBlocking<Unit> {
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        clock.ms += 31 * minute // the bell rang at 25; he comes back at 31
+        focus.acknowledge()
+
+        assertNull(running())
+        assertEquals("closed when he acknowledged, not when the bell rang", clock.ms, allRows().single().endedAt)
+        assertEquals(clock.ms + FocusRun.DEFAULT_SHORT_BREAK_MILLIS, bells.booked)
+        assertEquals((clock.ms + FocusRun.DEFAULT_SHORT_BREAK_MILLIS).toString(), settings.getString(SettingsRepository.FOCUS_BREAK_ENDS_AT))
+        assertEquals("1", settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
+        assertEquals(FocusRun.DEFAULT_SHORT_BREAK_MILLIS, focus.observeState().first().breakEndsAt!! - clock.ms)
+    }
+
+    @Test fun theFourthRoundAcknowledgedGetsTheLongBreakAndTheCountStartsAgain() = runBlocking<Unit> {
+        settings.setString(SettingsRepository.FOCUS_ROUNDS_DONE, "3")
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        clock.ms += 25 * minute
+        focus.acknowledge()
+        assertEquals(clock.ms + FocusRun.DEFAULT_LONG_BREAK_MILLIS, bells.booked)
+        assertEquals("0", settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
+    }
+
+    @Test fun acknowledgingAStopwatchClosesItWithNoBreak() = runBlocking<Unit> {
+        focus.start(null, FocusMode.STOPWATCH, null)
+        clock.ms += 20 * minute
+        focus.acknowledge()
+        assertNull(running())
+        assertNull(settings.getString(SettingsRepository.FOCUS_BREAK_ENDS_AT))
+        assertNull(bells.booked)
+    }
+
+    @Test fun aSessionRunsPastItsPlannedLengthUntilAcknowledged() = runBlocking<Unit> {
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        clock.ms += 90 * minute // an hour past the bell, and nobody touched anything
+
+        val state = focus.observeState().first()
+        assertNotNull("nothing closes a row when the bell rings", state.session)
+        assertNull(state.session!!.endedAt)
+        assertEquals(1, allRows().count { it.endedAt == null })
+
+        clock.ms += 5 * minute
+        focus.acknowledge()
+        assertEquals("the whole overrun is worked time", 95 * minute, allRows().single().let { it.endedAt!! - it.startedAt })
+    }
+
+    @Test fun stoppingClosesTheSessionAndClearsTheRunsKeys() = runBlocking<Unit> {
+        settings.setString(SettingsRepository.FOCUS_BREAK_ENDS_AT, "123")
+        settings.setString(SettingsRepository.FOCUS_ROUNDS_DONE, "2")
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        clock.ms += 12 * minute
+        focus.stop()
+
+        assertNull(running())
+        assertEquals(clock.ms, allRows().single().endedAt)
+        assertNull(settings.getString(SettingsRepository.FOCUS_BREAK_ENDS_AT))
+        assertNull(settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
+        assertNull("the bell is cancelled", bells.booked)
+    }
+
+    @Test fun stoppingWhilePausedFoldsThePauseSoItIsNotCountedAsWork() = runBlocking<Unit> {
+        val taskId = newTask()
+        focus.start(taskId, FocusMode.STOPWATCH, null)
+        clock.ms += 10 * minute
+        focus.pause()
+        clock.ms += 30 * minute
+        focus.stop()
+
+        val row = allRows().single()
+        assertNull(row.pausedAt)
+        assertEquals(30 * minute, row.pausedMillis)
+        assertEquals(10 * minute, db.focusSessionDao().closedMillisForTask(taskId))
+    }
+
+    @Test fun acknowledgingWhilePausedFoldsThePauseToo() = runBlocking<Unit> {
+        val taskId = newTask()
+        focus.start(taskId, FocusMode.POMODORO, 25 * minute)
+        clock.ms += 20 * minute
+        focus.pause()
+        clock.ms += 15 * minute
+        focus.acknowledge()
+
+        val row = allRows().single()
+        assertNull(row.pausedAt)
+        assertEquals(15 * minute, row.pausedMillis)
+        assertEquals(20 * minute, db.focusSessionDao().closedMillisForTask(taskId))
+    }
+
+    @Test fun completingTheTaskStopsItsRunningSession() = runBlocking<Unit> {
+        val taskId = newTask()
+        focus.start(taskId, FocusMode.STOPWATCH, null)
+        clock.ms += 10 * minute
+        tasks.setDone(taskId, true)
+
+        assertNull(running())
+        assertEquals(clock.ms, allRows().single().endedAt)
+    }
+
+    @Test fun completingAnotherTaskLeavesTheRunningSessionAlone() = runBlocking<Unit> {
+        val focused = newTask()
+        val other = newTask()
+        focus.start(focused, FocusMode.STOPWATCH, null)
+        tasks.setDone(other, true)
+        assertNotNull(running())
+    }
+
+    @Test fun completingAParentStopsASessionOnItsSubtask() = runBlocking<Unit> {
+        val parent = newTask()
+        val child = db.taskDao().insert(
+            TaskEntity(title = "c", titleNormalised = "c", notesNormalised = "", listId = 1, parentTaskId = parent),
+        )
+        focus.start(child, FocusMode.STOPWATCH, null)
+        tasks.setDone(parent, true)
+        assertNull(running())
+    }
+
+    @Test fun hardDeletingTheTaskKeepsTheSessionAndItsMinutes() = runBlocking<Unit> {
+        val taskId = newTask()
+        focus.start(taskId, FocusMode.STOPWATCH, null)
+        clock.ms += 40 * minute
+        focus.stop()
+        db.taskDao().deleteHard(taskId)
+
+        val row = allRows().single()
+        assertNull("it loses its name", row.taskId)
+        assertEquals("and keeps its minutes", 40 * minute, row.endedAt!! - row.startedAt)
+    }
+
+    @Test fun aForgottenSessionIsReportedAndCountedNowhere() = runBlocking<Unit> {
+        val taskId = newTask()
+        focus.start(taskId, FocusMode.STOPWATCH, null)
+        assertFalse(focus.observeState().first().forgotten)
+
+        clock.ms += 9 * hour
+        val state = focus.observeState().first()
+        assertTrue(state.forgotten)
+        assertNotNull("it is reported, not closed", state.session)
+        assertEquals("an open row is in no total", 0L, db.focusSessionDao().closedMillisForTask(taskId))
+    }
+
+    @Test fun correctingASessionWritesTheTimesItWasGiven() = runBlocking<Unit> {
+        val taskId = newTask()
+        val id = focus.start(null, FocusMode.STOPWATCH, null)
+        clock.ms += 5 * minute
+        focus.stop()
+
+        focus.correct(id, startedAt = 5_000, endedAt = 5_000 + 50 * minute, taskId = taskId)
+        val row = allRows().single()
+        assertEquals(5_000L, row.startedAt)
+        assertEquals(5_000 + 50 * minute, row.endedAt)
+        assertEquals(taskId, row.taskId)
+        assertEquals(50 * minute, db.focusSessionDao().closedMillisForTask(taskId))
+    }
+
+    @Test fun discardingARowRemovesIt() = runBlocking<Unit> {
+        val id = focus.start(null, FocusMode.STOPWATCH, null)
+        focus.stop()
+        focus.discard(id)
+        assertTrue(allRows().isEmpty())
+    }
+}
