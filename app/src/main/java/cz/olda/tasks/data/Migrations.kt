@@ -116,3 +116,25 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
         )
     }
 }
+
+/**
+ * Version 6 → 7: the table the focus timer writes its sittings to.
+ *
+ * Additive: `tasks` is untouched and `focus_session` arrives empty. The statements are copied from
+ * the `createSql` of the entity in `schemas/cz.olda.tasks.data.AppDatabase/7.json`, with
+ * `${TABLE_NAME}` filled in, because Room validates the schema it opens column by column.
+ */
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `focus_session` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `taskId` INTEGER, " +
+                "`startedAt` INTEGER NOT NULL, `endedAt` INTEGER, `pausedAt` INTEGER, " +
+                "`pausedMillis` INTEGER NOT NULL, `mode` TEXT NOT NULL, `plannedMillis` INTEGER, " +
+                "FOREIGN KEY(`taskId`) REFERENCES `tasks`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_session_startedAt` ON `focus_session` (`startedAt`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_session_taskId` ON `focus_session` (`taskId`)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_focus_session_endedAt` ON `focus_session` (`endedAt`)")
+    }
+}
