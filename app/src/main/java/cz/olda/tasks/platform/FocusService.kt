@@ -6,11 +6,13 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import androidx.core.content.ContextCompat
 import cz.olda.tasks.TasksApplication
 import cz.olda.tasks.data.FocusRepository
 import cz.olda.tasks.data.entity.FocusSessionEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -118,8 +120,16 @@ class FocusService : Service() {
          * the row, which makes the service stop itself, which cancels its scope - and `stop()` still
          * has the bell to cancel and the run's settings to clear after that write. Found by a test:
          * with the service's scope, End left the bell booked.
+         *
+         * The handler is what keeps a failed button press a failed button press. Without it a write
+         * that threw would reach the default handler and take the whole process down, which is how
+         * this app once got a bare "Process crashed" with no trace in it.
          */
-        private val actions = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        private val actions = CoroutineScope(
+            SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, failed ->
+                Log.e("Tasks", "a focus notification button failed", failed)
+            },
+        )
 
         const val ACTION_PAUSE = "cz.olda.tasks.focus.PAUSE"
         const val ACTION_RESUME = "cz.olda.tasks.focus.RESUME"

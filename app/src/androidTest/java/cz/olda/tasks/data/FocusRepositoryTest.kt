@@ -505,6 +505,24 @@ class FocusRepositoryTest {
         assertEquals(before, allRows().single())
     }
 
+    /**
+     * Undo after the task itself was deleted. The foreign key has nothing left to point at, so the
+     * insert would be refused and he would lose a record of real work because of something he did
+     * next to it - and the raised failure would have taken the process with it.
+     */
+    @Test fun aRowWhoseTaskWentInsideTheWindowIsRestoredWithoutIt() = runBlocking<Unit> {
+        val taskId = newTask()
+        val id = focus.addPast(taskId, startedAt = 5_000, endedAt = 5_000 + 45 * minute)
+        val removed = focus.discard(id)!!
+        db.taskDao().deleteHard(taskId)
+
+        focus.restore(removed)
+
+        val row = allRows().single()
+        assertNull("it loses its name", row.taskId)
+        assertEquals("and keeps its minutes", 45 * minute, row.endedAt!! - row.startedAt)
+    }
+
     // --- what task detail reads ---
 
     /** The open session is shown beside the total and never inside it. */

@@ -1,6 +1,7 @@
 package cz.olda.tasks
 
 import android.content.Context
+import android.util.Log
 import androidx.room.Room
 import cz.olda.tasks.data.AppDatabase
 import cz.olda.tasks.data.FocusRepository
@@ -37,6 +38,7 @@ import cz.olda.tasks.ui.sound.SoundCue
 import cz.olda.tasks.ui.sound.SoundLevel
 import io.ktor.client.HttpClient
 import cz.olda.tasks.platform.ReminderSync
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -98,8 +100,18 @@ class AppContainer(context: Context, dbName: String = "tasks.db", bell: BellBook
      * and the undo for a discarded focus session has to outlive the screen that discarded it.
      *
      * Declared before everything that is handed it, so no initialiser can ever read it as null.
+     *
+     * The handler is not decoration. `SupervisorJob` keeps one failed child from taking its
+     * siblings, but a child that fails with nothing to catch it still reaches the default handler
+     * and takes the **process** down - and this app has already paid once for a bare
+     * "Process crashed" with no trace in it. Every one of these is a background collector whose
+     * failure costs that collector alone, so it is logged and the rest keep running.
      */
-    private val appScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val appScope: CoroutineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { context, failed ->
+            Log.e("Tasks", "background work failed in $context", failed)
+        },
+    )
 
     val taskRepository: TaskRepository by lazy {
         TaskRepository(database.taskDao(), clock, focusRepository)

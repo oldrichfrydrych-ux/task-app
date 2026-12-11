@@ -13,6 +13,8 @@ import cz.olda.tasks.data.focus.runIsAbandoned
 import cz.olda.tasks.data.focus.TaskFocus
 import cz.olda.tasks.data.focus.TaskRun
 import java.time.Clock
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -64,6 +66,27 @@ class FocusRepository(
 ) {
     private val lock = Mutex()
 
+    /**
+     * Every write: under [lock], and **uncancellable once it has started**.
+     *
+     * Several of these are more than one step and the *later* steps are the promise. [acknowledge]
+     * closes the row and then books the break's bell and writes three keys; [stop] and a [correct]
+     * of the open session close the row and then [endRun]. The Focus screen's buttons run in
+     * `viewModelScope`, which dies with the navigation entry that Back out of Focus pops, and the
+     * notification's End makes the service stop itself - so a cancellation landing between two
+     * steps could record a round and never start the break he had just earned, or leave a bell
+     * booked for a session that was over.
+     *
+     * `FocusService` already pays for this with a scope of its own, which a test found the hard way:
+     * with the service's scope, End left the bell booked. Doing it here covers every caller at once
+     * - the screen, the service and the receivers - rather than once per caller.
+     *
+     * *Acquiring* the lock is still cancellable: a write that has not begun loses nothing by not
+     * beginning. These are all sub-millisecond writes to a local database, so nothing waits long.
+     */
+    private suspend fun <T> write(body: suspend () -> T): T =
+        lock.withLock { withContext(NonCancellable) { body() } }
+
     fun observeState(): Flow<FocusState> = combine(
         dao.observeRunning(),
         settings.observeString(SettingsRepository.FOCUS_BREAK_ENDS_AT, null),
@@ -84,8 +107,8 @@ class FocusRepository(
      * quick taps is refused and changes nothing. A Pomodoro books the bell for the end of its round;
      * a stopwatch has no bell. Starting also ends any break in progress.
      */
-    suspend fun start(taskId: Long?, mode: String, plannedMillis: Long?): Long = lock.withLock {
-        if (dao.countRunning() > 0) return 0
+    suspend fun start(taskId: Long?, mode: String, plannedMillis: Long?): Long = write {
+        if (dao.countRunning() > 0) return@write 0
         val now = clock.millis()
         settings.setString(SettingsRepository.FOCUS_BREAK_ENDS_AT, null)
         settings.setString(SettingsRepository.FOCUS_BREAK_TASK_ID, null)
@@ -100,9 +123,9 @@ class FocusRepository(
         id
     }
 
-    suspend fun pause(): Unit = lock.withLock {
-        val session = running() ?: return
-        if (session.pausedAt != null) return
+    suspend fun pause(): Unit = write {
+        val session = running() ?: return@write
+        if (session.pausedAt != null) return@write
         dao.update(session.copy(pausedAt = clock.millis()))
         bells.cancel()
     }
@@ -111,11 +134,11 @@ class FocusRepository(
      * Ends the open pause and books what the round wants next: the rest of its length, or - once the
      * bell has already rung - the backstop, so a resumed round is never left with nothing booked.
      */
-    suspend fun resume(): Unit = lock.withLock {
-        val session = running() ?: return
+    suspend fun resume(): Unit = write {
+        val session = running() ?: return@write
         val now = clock.millis()
         val resumed = foldPause(session, now)
-        if (resumed === session) return
+        if (resumed === session) return@write
         dao.update(resumed)
         nextBooking(resumed, now)?.let { bells.book(it) }
     }
@@ -125,13 +148,13 @@ class FocusRepository(
      * hour past its bell records that hour. For a Pomodoro it then starts the break (long after
      * the last round of a set) and counts the round; a stopwatch just closes.
      */
-    suspend fun acknowledge(): Unit = lock.withLock {
-        val session = running() ?: return
+    suspend fun acknowledge(): Unit = write {
+        val session = running() ?: return@write
         val now = clock.millis()
         dao.update(close(session, now))
         if (session.mode != FocusMode.POMODORO) {
             bells.cancel()
-            return
+            return@write
         }
         val step = FocusRun.next(
             roundsDone = readInt(SettingsRepository.FOCUS_ROUNDS_DONE, 0),
@@ -152,8 +175,8 @@ class FocusRepository(
      * goes to the **backstop**, so a round he never comes back to is ended by
      * [endForgottenRun] instead of leaving the phone quiet until he next opens the app.
      */
-    suspend fun rebookBell(): Unit = lock.withLock {
-        val session = running() ?: return
+    suspend fun rebookBell(): Unit = write {
+        val session = running() ?: return@write
         nextBooking(session, clock.millis())?.let { bells.book(it) }
     }
 
@@ -167,18 +190,18 @@ class FocusRepository(
      * would invent focus time he never spent, so what the sitting was worth stays his to say,
      * through the forgotten panel's Stop now / Type when it ended / Discard.
      */
-    suspend fun endForgottenRun(): Boolean = lock.withLock {
-        val session = running() ?: return false
-        if (!runIsAbandoned(session, clock.millis())) return false
+    suspend fun endForgottenRun(): Boolean = write {
+        val session = running() ?: return@write false
+        if (!runIsAbandoned(session, clock.millis())) return@write false
         endRun()
         true
     }
 
     /** Closes the open session, if any, and ends the run: no break, no round count, no bell. */
-    suspend fun stop(): Unit = lock.withLock { stopLocked() }
+    suspend fun stop(): Unit = write { stopLocked() }
 
     /** [stop], but only when the open session is on [taskId]; the hook for completing a task. */
-    suspend fun stopFor(taskId: Long): Unit = lock.withLock {
+    suspend fun stopFor(taskId: Long): Unit = write {
         if (running()?.taskId == taskId) stopLocked()
     }
 
@@ -196,9 +219,9 @@ class FocusRepository(
      * quietly count as nothing and nobody would know why a total was short. Correcting the **open**
      * session closes it, which ends the run exactly as [stop] does: bell, break and round count.
      */
-    suspend fun correct(id: Long, startedAt: Long, endedAt: Long, taskId: Long?): Boolean = lock.withLock {
-        if (endedAt <= startedAt) return false
-        val session = dao.get(id) ?: return false
+    suspend fun correct(id: Long, startedAt: Long, endedAt: Long, taskId: Long?): Boolean = write {
+        if (endedAt <= startedAt) return@write false
+        val session = dao.get(id) ?: return@write false
         val paused = session.pausedAt
             ?.let { session.pausedMillis + (endedAt - it).coerceAtLeast(0) }
             ?: session.pausedMillis
@@ -220,8 +243,8 @@ class FocusRepository(
      * It is not [start]: it does not look at the running session, book a bell or touch a break, so
      * adding to the past while something runs leaves that session as it was.
      */
-    suspend fun addPast(taskId: Long?, startedAt: Long, endedAt: Long): Long = lock.withLock {
-        if (endedAt <= startedAt) return 0
+    suspend fun addPast(taskId: Long?, startedAt: Long, endedAt: Long): Long = write {
+        if (endedAt <= startedAt) return@write 0
         dao.insert(
             FocusSessionEntity(
                 taskId = taskId, startedAt = startedAt, endedAt = endedAt, pausedAt = null,
@@ -231,18 +254,20 @@ class FocusRepository(
     }
 
     /** Removes the row and returns it, so a caller that offers an undo can [restore] it; null if it was gone. */
-    suspend fun discard(id: Long): FocusSessionEntity? = lock.withLock { remove(id) }
+    suspend fun discard(id: Long): FocusSessionEntity? = write { remove(id) }
 
     /**
      * [discard], and **holds the row for its Undo**: it leaves the table at once, so every total is
      * right the moment he taps, and it waits in [undoable] for a few seconds in case the tap was a
      * mistake. [undoDiscards] puts back everything still waiting.
      *
-     * The hold is taken inside the lock, with nothing that can suspend between the delete and it:
-     * a cancellation in that gap would leave the row deleted with nothing offering it back, which is
-     * the one outcome this screen must never have.
+     * The hold is taken inside the same uncancellable [write] as the delete - `remove` suspends on
+     * both `dao.get` and `dao.delete`, so "nothing can suspend in between" was never true, and what
+     * actually holds the promise is that nothing can *cancel* in between. A cancellation in that gap
+     * would leave the row deleted with nothing offering it back, which is the one outcome this
+     * screen must never have.
      */
-    suspend fun discardAndHold(id: Long): FocusSessionEntity? = lock.withLock {
+    suspend fun discardAndHold(id: Long): FocusSessionEntity? = write {
         remove(id)?.also { discards.hold(it) }
     }
 
@@ -269,18 +294,25 @@ class FocusRepository(
     /**
      * Puts a [discard]ed row back exactly as it was, id and pauses included. A row that was open is
      * not restored while another is: at most one open row is the rule the lock keeps.
+     *
+     * **Without its task, if the task went while the undo was being offered.** A hard delete inside
+     * that window leaves the foreign key with nothing to point at, and the insert would be refused -
+     * costing him a record of time he really worked because of something unrelated he did next to
+     * it. The table itself says the same thing a different way: the link is `ON DELETE SET NULL`,
+     * so a session keeps its minutes and loses its name.
      */
-    suspend fun restore(session: FocusSessionEntity): Unit = lock.withLock {
-        if (session.endedAt == null && dao.countRunning() > 0) return
-        dao.insert(session)
+    suspend fun restore(session: FocusSessionEntity): Unit = write {
+        if (session.endedAt == null && dao.countRunning() > 0) return@write
+        val taskId = session.taskId?.takeIf { dao.taskExists(it) }
+        dao.insert(session.copy(taskId = taskId))
     }
 
     /**
      * Changes only which task a session is on. Unlike [correct] it leaves the times and the pauses
      * alone, so naming a row differently cannot change how much time it is worth. False if it is gone.
      */
-    suspend fun setTask(id: Long, taskId: Long?): Boolean = lock.withLock {
-        val session = dao.get(id) ?: return false
+    suspend fun setTask(id: Long, taskId: Long?): Boolean = write {
+        val session = dao.get(id) ?: return@write false
         dao.update(session.copy(taskId = taskId))
         true
     }

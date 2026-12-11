@@ -60,7 +60,14 @@ class DiscardedSessions(
      * cancelled half way would lose rows that are already out of the table.
      *
      * One row at a time, each taken off the list as it goes, so a [putBack] that fails costs that
-     * row alone - the rest are still put back. The first failure is raised once they all have been.
+     * row alone - the rest are still put back. The first failure is raised once they all have been,
+     * **into [scope]**, so that scope has to carry a `CoroutineExceptionHandler`: raised with
+     * nothing to catch it, a failure here would reach the default handler and take the process
+     * down, which is not "that row alone" by any reading. `AppContainer`'s scope carries one.
+     *
+     * The one known way [putBack] can fail is a row whose task was hard-deleted inside the window,
+     * where the foreign key refuses the insert - and `FocusRepository.restore` now puts such a row
+     * back without its task instead, so the raise is the backstop rather than the expected path.
      */
     fun restoreEach(putBack: suspend (FocusSessionEntity) -> Unit) {
         scope.launch {

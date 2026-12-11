@@ -80,4 +80,13 @@ abstract class FocusSessionDao {
 
     @Query("SELECT COUNT(*) FROM focus_session WHERE endedAt IS NULL")
     abstract suspend fun countRunning(): Int
+
+    /**
+     * Whether [taskId] is still a row in `tasks`. A query about another table, and here rather than
+     * in the task DAO, because the one thing that asks is `FocusRepository.restore`: a session whose
+     * task was hard-deleted while its undo was being offered has to come back without the task,
+     * since the foreign key would refuse the insert and he would lose a record of real work.
+     */
+    @Query("SELECT EXISTS(SELECT 1 FROM tasks WHERE id = :taskId)")
+    abstract suspend fun taskExists(taskId: Long): Boolean
 }
