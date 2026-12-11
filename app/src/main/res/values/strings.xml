@@ -367,4 +367,39 @@
     <string name="search_hint">Search tasks</string>
     <string name="search_clear">Clear search</string>
     <string name="search_no_results">Nothing found</string>
+
+    <!-- Focus screen -->
+    <string name="focus_title">Focus</string>
+    <string name="focus_quiet_on">Do not disturb</string>
+    <string name="focus_quiet_off">Notifications on</string>
+    <string name="focus_remaining">left</string>
+    <string name="focus_paused">paused</string>
+    <string name="focus_of_plan">of %1$d min plan</string>
+    <string name="focus_over_plan">+%1$d min over plan</string>
+    <string name="focus_break_label">break</string>
+    <string name="focus_break_next">Next: %1$s</string>
+    <string name="focus_break_next_untitled">Next round</string>
+    <string name="focus_round">Round %1$d of %2$d</string>
+    <string name="focus_set_complete">Set complete</string>
+    <plurals name="focus_rounds_in_a_row">
+        <item quantity="one">%1$d round in a row</item>
+        <item quantity="other">%1$d rounds in a row</item>
+    </plurals>
+    <string name="focus_stopwatch">Stopwatch</string>
+    <string name="focus_no_task">No task</string>
+    <string name="focus_pause">Pause</string>
+    <string name="focus_resume">Resume</string>
+    <string name="focus_done">Done</string>
+    <string name="focus_round_done">Round done</string>
+    <string name="focus_skip_break">Skip break</string>
+    <string name="focus_end">End</string>
+    <string name="focus_forgotten_title">This has been running for hours. What should happen to it?</string>
+    <string name="focus_fix_stop_now">Stop it now</string>
+    <string name="focus_fix_type_end">Type when it ended</string>
+    <string name="focus_fix_discard">Discard it</string>
+    <string name="focus_start_title">Start focusing</string>
+    <string name="focus_start_pomodoro">Pomodoro</string>
+    <string name="focus_start_pomodoro_hint">Rounds with breaks between them</string>
+    <string name="focus_start_stopwatch">Stopwatch</string>
+    <string name="focus_start_stopwatch_hint">Counts up until you stop</string>
 </resources>

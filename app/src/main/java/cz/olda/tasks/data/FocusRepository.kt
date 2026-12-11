@@ -155,6 +155,9 @@ class FocusRepository(
         dao.delete(session)
     }
 
+    /** What the task has already earned: closed sessions only, so a ring can start from it. */
+    suspend fun closedMillisForTask(taskId: Long): Long = dao.closedMillisForTask(taskId)
+
     private suspend fun stopLocked() {
         running()?.let { dao.update(close(it, clock.millis())) }
         settings.setString(SettingsRepository.FOCUS_BREAK_ENDS_AT, null)
