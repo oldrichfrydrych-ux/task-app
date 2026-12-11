@@ -53,6 +53,7 @@ object AppViewModelProvider {
                 container().taskRepository,
                 container().settingsRepository,
                 container().clock,
+                allowedThrough = { container().quietMode.allowedThrough() },
             )
         }
         // The notification switch is Android's, not ours, so it is read when asked for.
@@ -74,6 +75,7 @@ object AppViewModelProvider {
                 onSyncNow = { SyncScheduling.enqueueNow(application) },
                 onSyncStop = { SyncScheduling.cancelAll(application) },
                 notificationsEnabled = { notificationsEnabled(application) },
+                quietGranted = { container().quietMode.granted() },
             )
         }
         initializer { ListsViewModel(container().listRepository, container().taskRepository) }

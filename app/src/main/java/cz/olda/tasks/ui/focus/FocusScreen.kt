@@ -35,6 +35,7 @@ import cz.olda.tasks.data.entity.FocusMode
 import cz.olda.tasks.data.focus.RingState
 import cz.olda.tasks.data.focus.elapsedMillis
 import cz.olda.tasks.data.focus.isForgotten
+import cz.olda.tasks.platform.QuietAllowances
 import cz.olda.tasks.ui.theme.parseHex
 import java.util.Locale
 import androidx.compose.runtime.getValue
@@ -49,6 +50,7 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val now by viewModel.now.collectAsStateWithLifecycle()
     val quietOn by viewModel.quietOn.collectAsStateWithLifecycle()
+    val allowed by viewModel.quietAllowed.collectAsStateWithLifecycle()
     val current = ui ?: return
 
     // The state's `forgotten` was worked out when it was read; the tick has moved on since.
@@ -75,6 +77,7 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
             listName = current.listName,
             listColor = listColor,
             quietOn = quietOn,
+            allowed = allowed,
             onPause = { viewModel.pause() },
             onResume = { viewModel.resume() },
             onAcknowledge = { viewModel.acknowledge() },
@@ -116,6 +119,8 @@ fun FocusContent(
     onAcknowledge: () -> Unit,
     onStop: () -> Unit,
     onFix: (FocusFix) -> Unit,
+    /** What his own policy lets through while quiet is on; null before it is known, which says only that it is on. */
+    allowed: QuietAllowances? = null,
     modifier: Modifier = Modifier,
 ) {
     val session = state.session
@@ -131,7 +136,7 @@ fun FocusContent(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween,
     ) {
-        FocusHeader(quietOn)
+        FocusHeader(quietOn, allowed)
 
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -259,7 +264,7 @@ private fun ModeCard(mode: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun FocusHeader(quietOn: Boolean) {
+private fun FocusHeader(quietOn: Boolean, allowed: QuietAllowances?) {
     Row(
         modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -270,12 +275,24 @@ private fun FocusHeader(quietOn: Boolean) {
             style = MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.Bold,
         )
-        Text(
-            text = stringResource(if (quietOn) R.string.focus_quiet_on else R.string.focus_quiet_off),
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag("focus-quiet"),
-        )
+        Column(horizontalAlignment = Alignment.End, modifier = Modifier.weight(1f, fill = false)) {
+            Text(
+                text = stringResource(if (quietOn) R.string.focus_quiet_on else R.string.focus_quiet_off),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("focus-quiet"),
+            )
+            // Read from his own policy, not promised: it says what he set up in Android.
+            if (quietOn && allowed != null) {
+                Text(
+                    text = allowedLine(allowed),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.testTag("focus-quiet-allowed"),
+                )
+            }
+        }
     }
 }
 
@@ -466,4 +483,15 @@ internal fun formatClock(millis: Long): String {
     val m = (total % 3600) / 60
     val s = total % 60
     return if (h > 0) "%d:%02d:%02d".format(Locale.ROOT, h, m, s) else "%d:%02d".format(Locale.ROOT, m, s)
+}
+
+/** "Still through: alarms, repeat callers", or that nothing is. */
+@Composable
+private fun allowedLine(allowed: QuietAllowances): String {
+    val names = listOfNotNull(
+        stringResource(R.string.focus_quiet_alarms).takeIf { allowed.alarms },
+        stringResource(R.string.focus_quiet_starred).takeIf { allowed.starredCalls },
+        stringResource(R.string.focus_quiet_repeat).takeIf { allowed.repeatCallers },
+    )
+    return if (names.isEmpty()) stringResource(R.string.focus_quiet_nothing) else stringResource(R.string.focus_quiet_allows, names.joinToString(", "))
 }

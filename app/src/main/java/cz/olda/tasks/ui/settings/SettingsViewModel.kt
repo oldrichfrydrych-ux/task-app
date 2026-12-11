@@ -66,6 +66,10 @@ data class SettingsState(
     val soundLevel: SoundLevel = SoundLevel.Important,
     /** Which action each side of a task row carries. */
     val swipeMapping: SwipeMapping = SwipeMapping.Default,
+    /** The round, the breaks and the set, in minutes (and rounds). */
+    val focusLengths: FocusLengths = FocusLengths(),
+    /** Whether he has given the app Do Not Disturb access, which the quiet during focus needs. */
+    val quietGranted: Boolean = false,
 ) {
     val remindersBlocked: Boolean get() = asked && !notificationsEnabled
 
@@ -91,9 +95,28 @@ class SettingsViewModel(
     private val onSyncNow: () -> Unit,
     private val onSyncStop: () -> Unit,
     private val notificationsEnabled: () -> Boolean,
+    private val quietGranted: () -> Boolean = { false },
 ) : ViewModel() {
 
     private val enabled = MutableStateFlow(notificationsEnabled())
+
+    /** Android's own grant, so like [enabled] it is re-read when the screen comes back. */
+    private val quietAccess = MutableStateFlow(quietGranted())
+
+    private val focus = combine(
+        settings.observeString(SettingsRepository.FOCUS_POMODORO_MILLIS, default = null),
+        settings.observeString(SettingsRepository.FOCUS_SHORT_BREAK_MILLIS, default = null),
+        settings.observeString(SettingsRepository.FOCUS_LONG_BREAK_MILLIS, default = null),
+        settings.observeString(SettingsRepository.FOCUS_ROUNDS_PER_SET, default = null),
+        quietAccess,
+    ) { pomodoro, shortBreak, longBreak, rounds, granted ->
+        FocusLengths(
+            pomodoro = FocusLength.Pomodoro.fromStored(pomodoro),
+            shortBreak = FocusLength.ShortBreak.fromStored(shortBreak),
+            longBreak = FocusLength.LongBreak.fromStored(longBreak),
+            roundsPerSet = FocusLength.RoundsPerSet.fromStored(rounds),
+        ) to granted
+    }
 
     /**
      * Seeded with what a restore did while the app was starting, so one that refused the staged
@@ -132,6 +155,9 @@ class SettingsViewModel(
         Look(colours, message, theme, SoundLevel.fromStored(sounds), swipeMappingFrom(swipes.first, swipes.second))
     }
 
+    /** The two halves of the screen that are not about Google, as one value, to stay within five. */
+    private val lookAndFocus = combine(look, focus) { look, focus -> look to focus }
+
     private data class Look(
         val colours: PriorityColors,
         val backupMessage: String?,
@@ -150,8 +176,8 @@ class SettingsViewModel(
         google,
         counts,
         lists.observeLists(),
-        look,
-    ) { (asked, isEnabled), (account, lastRun, error), taskCount, allLists, look ->
+        lookAndFocus,
+    ) { (asked, isEnabled), (account, lastRun, error), taskCount, allLists, (look, focus) ->
         SettingsState(
             asked = asked,
             notificationsEnabled = isEnabled,
@@ -173,6 +199,8 @@ class SettingsViewModel(
             ),
             soundLevel = look.sounds,
             swipeMapping = look.swipes,
+            focusLengths = focus.first,
+            quietGranted = focus.second,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsState())
 
@@ -224,6 +252,16 @@ class SettingsViewModel(
         }
     }
 
+    /**
+     * Remembers a focus length, in minutes (or rounds). **A value outside the length's range is
+     * refused and nothing is written** - so a round of zero minutes, which would end the instant it
+     * began, cannot be stored whatever calls this.
+     */
+    fun pickFocusLength(length: FocusLength, value: Int) {
+        if (!length.accepts(value)) return
+        viewModelScope.launch { settings.setString(length.key, length.stored(value)) }
+    }
+
     /** Remembers the colour Olda picked for a priority; every task row follows at once. */
     fun setPriorityColour(priority: Int, hex: String) {
         viewModelScope.launch { settings.setPriorityColour(priority, hex) }
@@ -273,6 +311,7 @@ class SettingsViewModel(
 
     fun refresh() {
         enabled.value = notificationsEnabled()
+        quietAccess.value = quietGranted()
     }
 
     /**

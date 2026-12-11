@@ -55,6 +55,7 @@ import cz.olda.tasks.ui.components.ScreenHeader
 import cz.olda.tasks.data.backup.BackupCheck
 import cz.olda.tasks.platform.BackupOutcome
 import cz.olda.tasks.platform.openNotificationSettings
+import cz.olda.tasks.platform.openQuietAccessSettings
 import cz.olda.tasks.platform.restartApp
 import cz.olda.tasks.platform.suggestedBackupName
 import java.time.LocalDate
@@ -121,6 +122,8 @@ fun SettingsScreen(
         onPickPriorityColour = viewModel::setPriorityColour,
         onPickTheme = viewModel::pickTheme,
         onPickSoundLevel = viewModel::pickSoundLevel,
+        onPickFocusLength = viewModel::pickFocusLength,
+        onOpenQuietSettings = { openQuietAccessSettings(context) },
         onPickSwipeAction = viewModel::pickSwipeAction,
         onEditCustomTheme = onEditCustomTheme,
         onBack = onBack,
@@ -206,6 +209,8 @@ internal fun SettingsContent(
     onPickPriorityColour: (Int, String) -> Unit = { _, _ -> },
     onPickTheme: (ThemeId) -> Unit = {},
     onPickSoundLevel: (SoundLevel) -> Unit = {},
+    onPickFocusLength: (FocusLength, Int) -> Unit = { _, _ -> },
+    onOpenQuietSettings: () -> Unit = {},
     onPickSwipeAction: (SwipeSide, SwipeAction) -> Unit = { _, _ -> },
     onEditCustomTheme: () -> Unit = {},
     onBack: () -> Unit = {},
@@ -280,6 +285,13 @@ internal fun SettingsContent(
         )
 
         SoundSection(current = state.soundLevel, onPick = onPickSoundLevel)
+
+        FocusSection(
+            lengths = state.focusLengths,
+            quietGranted = state.quietGranted,
+            onOpenQuietSettings = onOpenQuietSettings,
+            onPick = onPickFocusLength,
+        )
 
         GestureSection(mapping = state.swipeMapping, onPick = onPickSwipeAction)
 

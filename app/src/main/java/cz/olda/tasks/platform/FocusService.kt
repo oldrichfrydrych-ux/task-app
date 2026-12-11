@@ -16,7 +16,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -147,8 +149,21 @@ class FocusServiceLauncher(
     private val context: Context,
     private val repository: FocusRepository,
     private val scope: CoroutineScope,
+    /**
+     * Quiet mode, kept in step with the run from here and not from the service: the service is gone
+     * during a break, and a break can be ended (End, or skipped) with no service alive to notice.
+     * This collects for as long as the process lives, and the process is what a button press or the
+     * bell wakes. Null in a test that has no use for it.
+     */
+    private val quiet: QuietMode? = null,
 ) {
+    @OptIn(FlowPreview::class)
     fun start(): Job = scope.launch {
+        // Debounced: starting a round clears the break a moment before it writes the session, and
+        // that gap is not "nothing is open" - releasing there would drop the quiet and put it back.
+        quiet?.let { quiet ->
+            launch { repository.observeState().debounce(QUIET_SETTLE_MILLIS).collect { quiet.follow(it) } }
+        }
         repository.observeState()
             .map { it.session != null }
             .distinctUntilChanged()
@@ -156,3 +171,5 @@ class FocusServiceLauncher(
             .collect { FocusService.start(context) }
     }
 }
+
+private const val QUIET_SETTLE_MILLIS = 300L

@@ -10,6 +10,7 @@ import cz.olda.tasks.data.entity.FocusMode
 import cz.olda.tasks.data.focus.FocusRun
 import cz.olda.tasks.data.focus.RingState
 import cz.olda.tasks.data.focus.ringFraction
+import cz.olda.tasks.platform.QuietAllowances
 import java.time.Clock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -79,6 +80,8 @@ class FocusViewModel(
     private val tasks: TaskRepository,
     private val settings: SettingsRepository,
     private val clock: Clock,
+    /** What his Do Not Disturb policy lets through; read when the screen needs it, not at start. */
+    private val allowedThrough: () -> QuietAllowances = { QuietAllowances(alarms = false, starredCalls = false, repeatCallers = false) },
 ) : ViewModel() {
 
     private val openedFor = MutableStateFlow<Long?>(null)
@@ -93,6 +96,11 @@ class FocusViewModel(
     val quietOn: StateFlow<Boolean> = settings.observeString(SettingsRepository.FOCUS_PREVIOUS_DND_FILTER, null)
         .map { it != null }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
+    /** While quiet is on, what his own policy still lets through; null when it is not on. */
+    val quietAllowed: StateFlow<QuietAllowances?> = quietOn
+        .map { on -> if (on) allowedThrough() else null }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Wall-clock millis, once a second while the screen is collecting. */
     val now: StateFlow<Long> = flow {

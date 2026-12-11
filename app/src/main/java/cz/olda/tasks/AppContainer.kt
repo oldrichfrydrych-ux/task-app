@@ -24,6 +24,7 @@ import cz.olda.tasks.data.sync.TokenSource
 import cz.olda.tasks.platform.DatabaseBackup
 import cz.olda.tasks.platform.FocusAlarms
 import cz.olda.tasks.platform.FocusServiceLauncher
+import cz.olda.tasks.platform.QuietMode
 import cz.olda.tasks.platform.GoogleAuth
 import cz.olda.tasks.platform.InboxNotifier
 import cz.olda.tasks.platform.ReminderScheduler
@@ -230,6 +231,9 @@ class AppContainer(context: Context, dbName: String = "tasks.db", bell: BellBook
      * process-long scope, so a session found open at process start gets its notification back.
      */
     val focusServiceLauncher: FocusServiceLauncher by lazy {
-        FocusServiceLauncher(appContext, focusRepository, appScope)
+        FocusServiceLauncher(appContext, focusRepository, appScope, quietMode)
     }
+
+    /** The phone going quiet during a focus run; see [QuietMode]. */
+    val quietMode: QuietMode by lazy { QuietMode(appContext, settingsRepository, clock) }
 }

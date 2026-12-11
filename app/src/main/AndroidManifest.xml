@@ -50,6 +50,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
+    <!--
+      Quiet mode: lets the app ask for priority-only Do Not Disturb while he focuses. Not granted by
+      declaring it - he gives Do Not Disturb access in system settings - and the timer works
+      without it. It is used to set the interruption filter only; his policy is never written.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
     <application
         android:name=".TasksApplication"
         android:allowBackup="true"

@@ -57,6 +57,9 @@ class FocusBellReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 bell.ring()
+                // A break that has run out is the one moment nothing else is watching: the service left
+                // when the round closed. This is what puts the sound back after a break.
+                container.quietMode.follow(container.focusRepository.observeState().first())
             } finally {
                 pending?.finish()
             }
