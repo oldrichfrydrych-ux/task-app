@@ -73,3 +73,25 @@ fun windowFor(period: StatsPeriod, clock: Clock, earliestMillis: Long?): StatsWi
 /** Shared with [dayOf], which is the public one-instant version of the same reading. */
 internal fun localDateOf(millis: Long, zone: ZoneId): LocalDate =
     Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+
+/**
+ * This window, reaching back to [earliestMillis] when that is earlier: how far the Focus panel
+ * looks under [StatsPeriod.All].
+ *
+ * [windowFor] starts All at the first **completion**, which is right for the panels that count
+ * completions and wrong for time worked: focus that began before his first tick, or with nothing
+ * ever ticked, would be missing from a total labelled "all". So the Focus panel gets this wider
+ * window of its own and the Done panel's average keeps its denominator. Only All reaches back, the
+ * same ten-year clamp applies, and the end of the window is the one [windowFor] already read, so
+ * this is not a second reading of the clock.
+ */
+fun StatsWindow.reachingBack(earliestMillis: Long?, zone: ZoneId): StatsWindow {
+    if (period != StatsPeriod.All || earliestMillis == null) return this
+    val from = localDateOf(earliestMillis, zone)
+        .coerceIn(LocalDate.ofEpochDay(toDay).minusDays(MAX_HISTORY_DAYS - 1L), LocalDate.ofEpochDay(toDay))
+    if (from.toEpochDay() >= fromDay) return this
+    return copy(
+        fromMillis = from.atStartOfDay(zone).toInstant().toEpochMilli(),
+        fromDay = from.toEpochDay(),
+    )
+}

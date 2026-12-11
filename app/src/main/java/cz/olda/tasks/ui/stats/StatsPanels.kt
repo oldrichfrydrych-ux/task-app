@@ -347,7 +347,7 @@ fun FocusPanel(summary: StatsSummary, modifier: Modifier = Modifier) {
         // Whole minutes, which is as fine as a column can show; a day under a minute is a tick.
         DayColumns(
             perDay = summary.focusPerDayMillis.map { (it / 60_000L).toInt() },
-            fromDay = summary.fromDay,
+            fromDay = summary.focusFromDay,
             tagPrefix = "stats-focus",
         )
         if (summary.focusByList.isNotEmpty()) {

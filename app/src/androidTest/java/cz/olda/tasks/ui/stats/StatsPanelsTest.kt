@@ -69,6 +69,7 @@ class StatsPanelsTest {
         completedPlannedMinutes = completedPlannedMinutes,
         focusMillis = 0,
         focusPerDayMillis = List(perDay.size) { 0L },
+        focusFromDay = LocalDate.of(2026, 12, 2).toEpochDay(),
         focusByList = emptyList(),
         focusBusiestTasks = emptyList(),
     )

@@ -53,6 +53,7 @@ class FocusPanelTest {
         completedPlannedMinutes = null,
         focusMillis = focusMillis,
         focusPerDayMillis = List(7) { if (it == 2) focusMillis else 0L },
+        focusFromDay = LocalDate.of(2026, 12, 2).toEpochDay(),
         focusByList = focusByList,
         focusBusiestTasks = focusBusiestTasks,
     )

@@ -67,6 +67,8 @@ data class StatsSummary(
     val focusMillis: Long,
     /** [focusMillis] per day of the window, on the day each session **started**; same days as [perDay]. */
     val focusPerDayMillis: List<Long>,
+    /** The epoch day [focusPerDayMillis]'s first entry stands for; earlier than [fromDay] under All when focus began before any completion. */
+    val focusFromDay: Long,
     /** Focus time by list, biggest first; a session with no task, or no list, is in [focusMillis] only. */
     val focusByList: List<FocusListTime>,
     /** The busiest tasks, biggest first, at most [FOCUS_BUSIEST_TASKS]. */
@@ -94,6 +96,7 @@ fun summarise(
     window: StatsWindow,
     clock: Clock,
     focus: List<FocusRow> = emptyList(),
+    focusWindow: StatsWindow = window,
 ): StatsSummary {
     val zone = clock.zone
     // Today comes from the window, not from a second reading of the clock. The window is built
@@ -128,14 +131,16 @@ fun summarise(
     // (the way `dayOf` reads an instant), so one that runs past midnight stays whole on that day.
     val focusTime = focus.mapNotNull { row ->
         val day = localDateOf(row.startedAt, zone).toEpochDay()
-        if (day !in window.fromDay..window.toDay) return@mapNotNull null
+        if (day !in focusWindow.fromDay..focusWindow.toDay) return@mapNotNull null
         row.workedMillis()?.let { FocusTime(row, day, it) }
     }
-    val focusPerDay = LongArray(window.dayCount).also { days ->
-        focusTime.forEach { days[(it.day - window.fromDay).toInt()] += it.millis }
+    val focusPerDay = LongArray(focusWindow.dayCount).also { days ->
+        focusTime.forEach { days[(it.day - focusWindow.fromDay).toInt()] += it.millis }
     }.toList()
     val focusByList = focusTime
-        .filter { it.row.listName.isNotEmpty() }
+        // By id, not by name: the query turns a missing list into 0, and a list whose name is blank
+        // is still a list - dropping it would leave the by-list figures short of the total.
+        .filter { it.row.listId != 0L }
         .groupBy { it.row.listId }
         .map { (_, times) -> FocusListTime(times.first().row.listName, times.first().row.listColorHex, times.sumOf { it.millis }) }
         .sortedWith(compareByDescending<FocusListTime> { it.millis }.thenBy { it.name })
@@ -167,6 +172,7 @@ fun summarise(
         completedPlannedMinutes = completedLengths.sum().takeIf { enoughLengths },
         focusMillis = focusTime.sumOf { it.millis },
         focusPerDayMillis = focusPerDay,
+        focusFromDay = focusWindow.fromDay,
         focusByList = focusByList,
         focusBusiestTasks = focusBusiestTasks,
     )

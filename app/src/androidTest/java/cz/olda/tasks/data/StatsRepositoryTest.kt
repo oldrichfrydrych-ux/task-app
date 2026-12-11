@@ -311,4 +311,29 @@ class StatsRepositoryTest {
         assertEquals(0L, stats.observe(StatsPeriod.Week).first().focusMillis)
         assertEquals(60 * 60_000L, stats.observe(StatsPeriod.Month).first().focusMillis)
     }
+
+    // --- All reaches back to the first focus, not only to the first completion ---
+
+    @Test
+    fun allCountsFocusThatStartedBeforeTheFirstCompletionInFull() = runBlocking {
+        completeOn(add("Hotovo"), today)
+        session(null, at(today.minusDays(20), 9), at(today.minusDays(20), 10))
+
+        val summary = stats.observe(StatsPeriod.All).first()
+
+        assertEquals(60 * 60_000L, summary.focusMillis)
+        assertEquals(today.minusDays(20).toEpochDay(), summary.focusFromDay)
+        // The Done panel's own window is still the first completion: focus must not stretch its average.
+        assertEquals(today.toEpochDay(), summary.fromDay)
+    }
+
+    @Test
+    fun allCountsFocusWhenNothingWasEverCompleted() = runBlocking {
+        session(null, at(today.minusDays(3), 9), at(today.minusDays(3), 9, 45))
+        session(null, at(today, 8), at(today, 8, 15))
+
+        val summary = stats.observe(StatsPeriod.All).first()
+
+        assertEquals(60 * 60_000L, summary.focusMillis)
+    }
 }

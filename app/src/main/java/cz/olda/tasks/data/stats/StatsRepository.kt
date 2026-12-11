@@ -43,14 +43,20 @@ class StatsRepository(
     fun observe(period: StatsPeriod): Flow<StatsSummary> = flow {
         val inboxListId = listRepository.inboxId()
         emitAll(
-            taskDao.earliestCompletion().flatMapLatest { earliest ->
+            combine(taskDao.earliestCompletion(), focusDao.earliestStart()) { completion, focusStart ->
+                completion to focusStart
+            }.flatMapLatest { (earliest, earliestFocus) ->
                 val window = windowFor(period, clock, earliest)
+                // Time worked looks back to the first session as well, which may be before the
+                // first completion (or there may be no completion at all). Derived from [window], so
+                // the clock is still read once.
+                val focusWindow = window.reachingBack(earliestFocus, clock.zone)
                 combine(
                     taskDao.observeCompletions(window.fromMillis, window.toMillis),
                     taskDao.observeOpenForStats(),
-                    focusDao.observeFocusRows(window.fromMillis, window.toMillis),
+                    focusDao.observeFocusRows(focusWindow.fromMillis, focusWindow.toMillis),
                 ) { completions, open, focus ->
-                    summarise(completions, open, inboxListId, window, clock, focus)
+                    summarise(completions, open, inboxListId, window, clock, focus, focusWindow)
                 }
             },
         )

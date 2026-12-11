@@ -126,4 +126,31 @@ class FocusStatsTest {
         assertTrue(summary.focusByList.isEmpty())
         assertTrue(summary.focusBusiestTasks.isEmpty())
     }
+
+    @Test
+    fun aListWithABlankNameStillHasItsTimeInTheByListFigures() {
+        val blank = session(at(today, 9), at(today, 9, 20), taskId = 7, listId = 5, listName = "")
+        val named = session(at(today, 10), at(today, 10, 10), taskId = 8, title = "Call", listId = 2)
+
+        val summary = summaryOf(blank, named)
+
+        assertEquals(summary.focusMillis, summary.focusByList.sumOf { it.millis })
+    }
+
+    @Test
+    fun focusBeforeTheCompletionsWindowIsCountedWhenTheFocusWindowReachesBack() {
+        val early = today.minusDays(20)
+        val all = windowFor(StatsPeriod.All, clock, earliestMillis = at(today, 9))
+        val focusWindow = all.reachingBack(at(early, 9), zone)
+
+        val summary = summarise(
+            emptyList(), emptyList(), 1L, all, clock,
+            listOf(session(at(early, 9), at(early, 9, 40))), focusWindow,
+        )
+
+        assertEquals(40 * minute, summary.focusMillis)
+        assertEquals(early.toEpochDay(), summary.focusFromDay)
+        assertEquals(21, summary.focusPerDayMillis.size)
+        assertEquals(40 * minute, summary.focusPerDayMillis[0])
+    }
 }

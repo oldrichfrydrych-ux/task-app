@@ -24,9 +24,17 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.espresso.Espresso
+import cz.olda.tasks.AppContainer
+import cz.olda.tasks.TasksApplication
+import cz.olda.tasks.data.focus.BellBooking
+import kotlinx.coroutines.runBlocking
 import cz.olda.tasks.ui.nav.Routes
 import cz.olda.tasks.ui.theme.AppTheme
 import org.junit.Assert.assertEquals
@@ -340,5 +348,60 @@ class AppShellTest {
                 "${root.height - bar.bottom} above the bottom edge",
             bar.bottom <= root.height - systemBar,
         )
+    }
+
+    private val noBell = object : BellBooking {
+        override fun book(atMillis: Long) = Unit
+        override fun cancel() = Unit
+    }
+
+    /**
+     * The Focus button on a task opens the Focus tab ready to start on that task; the tab, visited
+     * plainly afterwards, names nothing. Runs against a container of its own so the task is not
+     * written to Olda's real `tasks.db`.
+     */
+    @Test
+    fun theFocusButtonOnATaskOpensFocusOnThatTaskAndAPlainVisitOpensOnNothing() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val app = context.applicationContext as TasksApplication
+        val dbName = "app-shell-focus-test.db"
+        context.deleteDatabase(dbName)
+        val container = AppContainer(context, dbName, noBell)
+        app.useContainerForTest(container)
+        try {
+            val title = "Write the annual report"
+            val id = runBlocking {
+                container.taskRepository.add(title, container.listRepository.inboxId(), null, null, 4)
+            }
+            lateinit var navController: NavHostController
+            rule.setContent {
+                navController = rememberNavController()
+                AppTheme { AppShell(navController = navController) }
+            }
+            rule.runOnUiThread { navController.navigate(Routes.task(id)) }
+            rule.onNodeWithTag("screen-TaskDetail").assertIsDisplayed()
+
+            rule.onNodeWithTag("task-focus-button").performScrollTo().performClick()
+            rule.waitUntil(timeoutMillis = 10_000) {
+                rule.onAllNodesWithTag("screen-FocusStart").fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText(title).assertIsDisplayed()
+
+            // Not Today: the tab keeps the stack it had, and Today's was the task detail the button
+            // was tapped on.
+            rule.onNode(tabNamed("Inbox")).performClick()
+            rule.waitUntil(timeoutMillis = 10_000) {
+                rule.onAllNodesWithTag("screen-FocusStart").fetchSemanticsNodes().isEmpty()
+            }
+            rule.onNode(tabNamed("Focus")).performClick()
+            rule.waitUntil(timeoutMillis = 10_000) {
+                rule.onAllNodesWithTag("screen-FocusStart").fetchSemanticsNodes().isNotEmpty()
+            }
+            rule.onNodeWithText(title).assertDoesNotExist()
+        } finally {
+            app.useContainerForTest(null)
+            container.database.close()
+            context.deleteDatabase(dbName)
+        }
     }
 }

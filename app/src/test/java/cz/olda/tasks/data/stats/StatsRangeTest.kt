@@ -114,4 +114,43 @@ class StatsRangeTest {
         assertEquals(30, StatsPeriod.Month.days)
         assertEquals(null, StatsPeriod.All.days)
     }
+
+    // --- how far back the Focus panel looks ---
+
+    private fun allFrom(date: LocalDate) =
+        windowFor(StatsPeriod.All, clock, earliestMillis = startOf(date) + 9 * 3_600_000L)
+
+    @Test
+    fun allReachesBackToFocusThatBeganBeforeTheFirstCompletion() {
+        val window = allFrom(today.minusDays(5)).reachingBack(startOf(today.minusDays(20)) + 1, zone)
+
+        assertEquals(today.minusDays(20).toEpochDay(), window.fromDay)
+        assertEquals(startOf(today.minusDays(20)), window.fromMillis)
+        assertEquals(today.toEpochDay(), window.toDay)
+        assertEquals(allFrom(today.minusDays(5)).toMillis, window.toMillis)
+    }
+
+    @Test
+    fun focusLaterThanTheFirstCompletionChangesNothing() {
+        val all = allFrom(today.minusDays(5))
+
+        assertEquals(all, all.reachingBack(startOf(today.minusDays(2)), zone))
+        assertEquals(all, all.reachingBack(null, zone))
+    }
+
+    @Test
+    fun aWeekAndAMonthNeverReachBack() {
+        val week = windowFor(StatsPeriod.Week, clock, earliestMillis = null)
+        val month = windowFor(StatsPeriod.Month, clock, earliestMillis = null)
+
+        assertEquals(week, week.reachingBack(startOf(today.minusDays(100)), zone))
+        assertEquals(month, month.reachingBack(startOf(today.minusDays(100)), zone))
+    }
+
+    @Test
+    fun aBrokenFocusStampIsClampedLikeACompletionOne() {
+        val window = allFrom(today).reachingBack(0L, zone)
+
+        assertEquals(MAX_HISTORY_DAYS, window.dayCount)
+    }
 }

@@ -47,6 +47,7 @@ class StatsScreenTest {
         completedPlannedMinutes = 375,
         focusMillis = 0,
         focusPerDayMillis = List(7) { 0L },
+        focusFromDay = LocalDate.of(2026, 12, 2).toEpochDay(),
         focusByList = emptyList(),
         focusBusiestTasks = emptyList(),
     )

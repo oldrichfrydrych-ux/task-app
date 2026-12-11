@@ -45,11 +45,12 @@ abstract class FocusSessionDao {
      * now**. Open rows come back too, with a null `endedAt`; `summarise` is where they are left out.
      *
      * Both joins are lenient, so a session whose task is gone (the foreign key nulls it) or whose
-     * list is gone still counts in the total, with empty names.
+     * list is gone still counts in the total, with empty names. `listId` is the **list's** id, 0 when
+     * there is no list row, so "has a list" is `listId != 0` whatever the list is called.
      */
     @Query(
         "SELECT focus_session.taskId AS taskId, COALESCE(tasks.title, '') AS taskTitle, " +
-            "COALESCE(tasks.listId, 0) AS listId, COALESCE(lists.name, '') AS listName, " +
+            "COALESCE(lists.id, 0) AS listId, COALESCE(lists.name, '') AS listName, " +
             "COALESCE(lists.colorHex, '') AS listColorHex, focus_session.startedAt AS startedAt, " +
             "focus_session.endedAt AS endedAt, focus_session.pausedMillis AS pausedMillis " +
             "FROM focus_session LEFT JOIN tasks ON tasks.id = focus_session.taskId " +
@@ -58,6 +59,10 @@ abstract class FocusSessionDao {
             "ORDER BY focus_session.startedAt",
     )
     abstract fun observeFocusRows(fromMillis: Long, toMillis: Long): Flow<List<FocusRow>>
+
+    /** The oldest session there is, or null before the first: where the Focus panel's "All" may start. */
+    @Query("SELECT MIN(startedAt) FROM focus_session")
+    abstract fun earliestStart(): Flow<Long?>
 
     @Query("SELECT * FROM focus_session WHERE taskId = :taskId ORDER BY startedAt DESC")
     abstract fun observeForTask(taskId: Long): Flow<List<FocusSessionEntity>>
