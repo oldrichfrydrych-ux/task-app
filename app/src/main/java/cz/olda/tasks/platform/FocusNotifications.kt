@@ -181,7 +181,18 @@ object FocusNotifications {
             .build()
     }
 
-    /** The bell: a round or a break has ended. It is a prompt; it closes nothing. */
+    /**
+     * The bell: a round or a break has ended. It is a prompt; it closes nothing.
+     *
+     * **The category is ALARM on purpose, and it is the line that lets the bell ring while the quiet
+     * mode is on.** Measured on his phone under priority-only Do Not Disturb: the same notification
+     * as CATEGORY_REMINDER was `intercepted ... new:!allowReminders` (his policy has
+     * allowReminders=false), as CATEGORY_ALARM it was `not_intercepted ... new:allowedAlarm`.
+     * `setBypassDnd(true)` on the channel does not cover this: Android drops it on a channel created
+     * while the app lacks Do Not Disturb access, which is his to grant. The bell is the design's
+     * "exact alarm", booked with `setAlarmClock`. Do not change this back to REMINDER because it
+     * looks like the natural category; the bell goes silent exactly when he is focusing.
+     */
     internal fun buildBell(context: Context, kind: FocusBell.Kind, level: SoundLevel): Notification {
         val round = kind == FocusBell.Kind.ROUND
         return NotificationCompat.Builder(context, bellChannelId(kind, level))
@@ -190,7 +201,7 @@ object FocusNotifications {
             .setContentText(context.getString(if (round) R.string.focus_bell_round_text else R.string.focus_bell_break_text))
             .setContentIntent(openFocusTab(context))
             .setAutoCancel(true)
-            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .build()
     }

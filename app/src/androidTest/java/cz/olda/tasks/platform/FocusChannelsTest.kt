@@ -87,6 +87,18 @@ class FocusChannelsTest {
         }
     }
 
+    /** What lets the bell through his own priority-only Do Not Disturb: see `buildBell`. */
+    @Test
+    fun everyBellIsAnAlarmCategoryNotificationSoItGetsThroughPriorityOnlyDoNotDisturb() {
+        for (kind in FocusBell.Kind.entries) for (level in SoundLevel.entries) {
+            assertEquals(
+                "$kind $level",
+                android.app.Notification.CATEGORY_ALARM,
+                FocusNotifications.buildBell(context, kind, level).category,
+            )
+        }
+    }
+
     private fun channel(id: String): NotificationChannel =
         manager.getNotificationChannel(id).also { assertNotNull("$id should exist", it) }
 }

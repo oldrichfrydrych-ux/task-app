@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
  * What a process start costs when nobody is looking at a screen.
  *
  * `TasksApplication.onCreate` runs on **every** process start - a widget broadcast included - and
- * building the player there means a `SoundPool` and eleven `load` calls before the widget's
+ * building the player there means a `SoundPool` and twelve `load` calls before the widget's
  * `onUpdate` is ever reached. The deadline `goAsync()` was meant to protect is spent before the
  * work begins. So the pre-warm belongs to the app being opened, not to the process existing.
  *

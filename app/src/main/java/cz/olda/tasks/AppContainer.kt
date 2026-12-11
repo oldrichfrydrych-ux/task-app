@@ -156,7 +156,7 @@ class AppContainer(context: Context, dbName: String = "tasks.db", bell: BellBook
     }
 
     /**
-     * The sounds. Built once, because `SoundPool` loads eleven samples and the first completion of
+     * The sounds. Built once, because `SoundPool` loads twelve samples and the first completion of
      * the day should not be the one that waits for them.
      */
     val soundCue: SoundCue by lazy { SoundPoolCues(appContext) { soundLevel.value } }
@@ -172,7 +172,7 @@ class AppContainer(context: Context, dbName: String = "tasks.db", bell: BellBook
      *
      * Called by the activity rather than by `TasksApplication`, which runs on every process start
      * - including the one a widget broadcast wakes. A widget has no sounds to play and a deadline
-     * to meet, and eleven `SoundPool.load` calls before `onUpdate` is reached spend exactly the
+     * to meet, and twelve `SoundPool.load` calls before `onUpdate` is reached spend exactly the
      * time `goAsync()` was there to buy.
      */
     fun prewarmSounds() {

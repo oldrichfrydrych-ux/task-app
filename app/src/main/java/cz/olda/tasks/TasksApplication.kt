@@ -45,7 +45,7 @@ class TasksApplication : Application() {
         // happen - and everything a widget shows may have just changed. One poke covers it.
         if (container.restoreOnStart == AppContainer.RestoreOnStart.Done) refreshWidgets(this)
         // The sounds are NOT built here any more: this runs on every process start, a widget's
-        // broadcast included, and eleven SoundPool.load calls would spend the deadline goAsync()
+        // broadcast included, and twelve SoundPool.load calls would spend the deadline goAsync()
         // exists to buy before the widget's own work began. MainActivity pre-warms them instead -
         // whoever is about to tick something is who pays for it.
     }
