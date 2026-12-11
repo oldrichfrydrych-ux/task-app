@@ -4,8 +4,9 @@ package cz.olda.tasks.data.focus
  * What quiet mode does with the phone's do-not-disturb filter, as two pure rules.
  *
  * The numbers are Android's `INTERRUPTION_FILTER_*` constants, copied here because `data/` may not
- * import `android.*`; `QuietMode` (in `platform/`) is the one place that talks to the system and it
- * checks them against the real constants.
+ * import `android.*`; `QuietMode` (in `platform/`) is the one place that talks to the system.
+ * Nothing in the app compares these against the real constants - it cannot, from here - so
+ * `QuietFiltersTest`, a device test, is what holds them to it.
  */
 object QuietRestore {
     const val FILTER_ALL = 1

@@ -77,14 +77,18 @@ class FocusStatsTest {
         val crossing = session(at(yesterday, 23, 40), at(today, 0, 10))
         // Started the day before the window and ended inside it: that is not this window's.
         val before = session(at(week.fromDay.let(LocalDate::ofEpochDay).minusDays(1), 23, 40), at(week.fromDay.let(LocalDate::ofEpochDay), 0, 10))
+        // The input that tells a zone-aware day apart from `millis / 86_400_000`: 00:30 in Prague is
+        // 23:30 UTC the day *before*, so a naive division files it under yesterday. 23:40 alone does
+        // not discriminate - in December that is 22:40 UTC on the same date either way.
+        val justAfterMidnight = session(at(today, 0, 30), at(today, 1, 0))
 
-        val summary = summaryOf(crossing, before)
+        val summary = summaryOf(crossing, before, justAfterMidnight)
 
         val yesterdayIndex = (yesterday.toEpochDay() - week.fromDay).toInt()
         val todayIndex = (today.toEpochDay() - week.fromDay).toInt()
         assertEquals(30 * minute, summary.focusPerDayMillis[yesterdayIndex])
-        assertEquals(0L, summary.focusPerDayMillis[todayIndex])
-        assertEquals(30 * minute, summary.focusMillis)
+        assertEquals("the half hour worked after local midnight counts today", 30 * minute, summary.focusPerDayMillis[todayIndex])
+        assertEquals(60 * minute, summary.focusMillis)
     }
 
     @Test

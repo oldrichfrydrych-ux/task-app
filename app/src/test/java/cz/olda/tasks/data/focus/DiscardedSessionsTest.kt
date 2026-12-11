@@ -36,11 +36,13 @@ class DiscardedSessionsTest {
         discards.hold(session(1))
         assertEquals(listOf(1L), discards.ids())
 
+        // Each message says what should be true, not what went wrong: a message naming the failure
+        // reads as its own opposite beside the values JUnit already prints.
         advanceTimeBy(4_999)
-        assertEquals("forgotten before the window was up", listOf(1L), discards.ids())
+        assertEquals("still offered until the window is up", listOf(1L), discards.ids())
 
         advanceTimeBy(2)
-        assertEquals("still offered after the window", emptyList<Long>(), discards.ids())
+        assertEquals("forgotten once the window is up", emptyList<Long>(), discards.ids())
     }
 
     /** Two bins in a row: the second must not lend the first its remaining seconds, or take them. */
@@ -68,7 +70,7 @@ class DiscardedSessionsTest {
         advanceTimeBy(1)
 
         assertEquals(listOf(1L, 2L), putBack)
-        assertEquals("they are still being offered back", emptyList<Long>(), discards.ids())
+        assertEquals("they are no longer offered back", emptyList<Long>(), discards.ids())
     }
 
     /**
@@ -91,7 +93,7 @@ class DiscardedSessionsTest {
         advanceTimeBy(1)
 
         assertEquals("the rows either side of the failure", listOf(1L, 3L), putBack)
-        assertEquals("the failure was swallowed", 1, raised.size)
+        assertEquals("the failure reached the scope's handler", 1, raised.size)
         assertEquals(emptyList<Long>(), discards.ids())
         scope.cancel()
     }

@@ -463,8 +463,10 @@ class FocusRepositoryTest {
 
         assertTrue(focus.correct(id, startedAt = started, endedAt = started + 30 * minute, taskId = null))
         assertNull(running())
-        assertNull("the bell is still booked", bells.booked)
-        assertNull("the round count survived the run", settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
+        // Both messages say what should be true, not what went wrong: a failure already prints the
+        // value, and a message naming the failure reads as its own opposite beside it.
+        assertNull("the bell is cancelled with the run", bells.booked)
+        assertNull("the round count is cleared with the run", settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
     }
 
     /** The running session has its own face; the list of what is over holds closed rows only, newest first. */
