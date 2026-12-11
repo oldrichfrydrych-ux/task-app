@@ -44,10 +44,10 @@ data class FocusUi(
     val breakMillis: Long,
 ) {
     /**
-     * What the ring is handed at [now]. A Pomodoro round and a break **drain** (the mockup's ring
-     * shows what is left), a stopwatch **fills** toward its plan, and past the plan any of them is
-     * the full overrun ring. `ringFraction` itself only knows the filling kind, so the draining is
-     * turned round here.
+     * What the ring is handed at [now]. One direction throughout: a Pomodoro round, a stopwatch and
+     * a break all **fill** toward their length, and past the plan a round or stopwatch is the full
+     * overrun ring, which is why the design calls it one display for two modes. A break that has
+     * run out is simply full; it is never an overrun.
      */
     fun ringAt(now: Long): RingState {
         val session = state.session
@@ -55,14 +55,9 @@ data class FocusUi(
             val ends = state.breakEndsAt ?: return RingState(0f, false, 0L)
             if (breakMillis <= 0) return RingState(0f, false, 0L)
             val left = (ends - now).coerceIn(0, breakMillis)
-            return RingState(left.toFloat() / breakMillis, false, 0L)
+            return RingState(1f - left.toFloat() / breakMillis, false, 0L)
         }
-        val ring = ringFraction(session, priorMillis, plannedMillis, now)
-        return if (session.mode == FocusMode.POMODORO && !ring.overPlan) {
-            ring.copy(fraction = 1f - ring.fraction)
-        } else {
-            ring
-        }
+        return ringFraction(session, priorMillis, plannedMillis, now)
     }
 }
 
@@ -75,8 +70,8 @@ data class FocusUi(
  * prompt, so the ring simply shows the overrun until [acknowledge].
  *
  * The task the next session is for comes from wherever the screen was opened ([openFor]). After a
- * round the break has no session to name it, so the ViewModel remembers the task it last saw; that
- * memory is the ViewModel's and does not survive the process.
+ * round the break has no session to name it, so the repository keeps the task with the break (see
+ * `FocusState.breakTaskId`) and it survives the process.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FocusViewModel(
@@ -87,7 +82,6 @@ class FocusViewModel(
 ) : ViewModel() {
 
     private val openedFor = MutableStateFlow<Long?>(null)
-    private var lastTaskId: Long? = null
 
     /** What the screen draws; null until the first read, which is not "nothing running". */
     val ui: StateFlow<FocusUi?> = combine(repository.observeState(), openedFor) { state, opened ->
@@ -115,7 +109,9 @@ class FocusViewModel(
 
     fun start(mode: String) = viewModelScope.launch {
         val planned = if (mode == FocusMode.POMODORO) readLong(SettingsRepository.FOCUS_POMODORO_MILLIS, FocusRun.DEFAULT_POMODORO_MILLIS) else null
-        repository.start(openedFor.value ?: lastTaskId, mode, planned)
+        val state = ui.value?.state
+        val onBreak = state?.session == null && state?.breakEndsAt != null
+        repository.start(if (onBreak) state?.breakTaskId else openedFor.value, mode, planned)
     }
 
     fun pause() = viewModelScope.launch { repository.pause() }
@@ -146,8 +142,7 @@ class FocusViewModel(
 
     private suspend fun build(state: FocusState, opened: Long?): FocusUi {
         val session = state.session
-        if (session?.taskId != null) lastTaskId = session.taskId
-        val taskId = session?.taskId ?: if (session == null && state.breakEndsAt != null) lastTaskId else opened
+        val taskId = session?.taskId ?: if (state.breakEndsAt != null) state.breakTaskId else opened
         val task = taskId?.let { tasks.getTaskWithList(it) }
         val stopwatch = session?.mode == FocusMode.STOPWATCH
         val taskPlan = task?.task?.durationMinutes?.takeIf { it > 0 }?.let { it * 60_000L }

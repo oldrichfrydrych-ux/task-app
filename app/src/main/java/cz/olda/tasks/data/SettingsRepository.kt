@@ -92,6 +92,9 @@ class SettingsRepository(private val settingDao: SettingDao) {
         /** Pomodoro rounds finished in the current set; absent means none. Cleared by Stop. */
         const val FOCUS_ROUNDS_DONE = "focusRoundsDone"
 
+        /** The task the next round continues, written with the break so a process death keeps it. */
+        const val FOCUS_BREAK_TASK_ID = "focusBreakTaskId"
+
         /**
          * The do-not-disturb filter that was on before quiet mode changed it, so it can be put back.
          * Written and cleared by the quiet mode, not by the run; Stop leaves it alone.

@@ -79,6 +79,22 @@ class FocusRepositoryTest {
 
     private suspend fun allRows() = db.focusSessionDao().observeBetween(0, Long.MAX_VALUE).first()
 
+    @Test fun aBreaksTaskIsKeptOnDiskAndClearedWhenTheRunEnds() = runBlocking<Unit> {
+        val taskId = newTask()
+        focus.start(taskId, FocusMode.POMODORO, 25 * minute)
+        focus.acknowledge()
+
+        assertEquals(taskId.toString(), settings.getString(SettingsRepository.FOCUS_BREAK_TASK_ID))
+        assertEquals(taskId, focus.observeState().first().breakTaskId)
+
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        assertNull("starting the next round ends the break", settings.getString(SettingsRepository.FOCUS_BREAK_TASK_ID))
+
+        focus.acknowledge()
+        focus.stop()
+        assertNull("stopping ends the run", settings.getString(SettingsRepository.FOCUS_BREAK_TASK_ID))
+    }
+
     @Test fun startingWritesARunningSessionAndBooksTheBell() = runBlocking<Unit> {
         val taskId = newTask()
         val id = focus.start(taskId, FocusMode.POMODORO, 25 * minute)

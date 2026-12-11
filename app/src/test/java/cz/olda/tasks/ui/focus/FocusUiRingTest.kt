@@ -8,7 +8,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** What the ring is handed for each face: a draining round, a filling stopwatch, a draining break. */
+/** What the ring is handed for each face: a round, a stopwatch and a break all fill, one direction. */
 class FocusUiRingTest {
 
     private val minute = 60_000L
@@ -32,10 +32,10 @@ class FocusUiRingTest {
         mode = mode, plannedMillis = plannedMillis,
     )
 
-    @Test fun aPomodoroRingDrainsAsTheRoundRunsDown() {
+    @Test fun aPomodoroRingFillsAsTheRoundRuns() {
         val ring = ui(session(FocusMode.POMODORO, 5 * minute, 25 * minute), plannedMillis = 25 * minute).ringAt(now)
 
-        assertEquals(0.8f, ring.fraction, 0.001f)
+        assertEquals(0.2f, ring.fraction, 0.001f)
         assertFalse(ring.overPlan)
     }
 
@@ -64,17 +64,17 @@ class FocusUiRingTest {
         assertFalse(ring.overPlan)
     }
 
-    @Test fun aBreakRingDrainsToItsEnd() {
+    @Test fun aBreakRingFillsTowardItsEnd() {
         val ring = ui(null, breakEndsAt = now + minute, breakMillis = 4 * minute).ringAt(now)
 
-        assertEquals(0.25f, ring.fraction, 0.001f)
+        assertEquals(0.75f, ring.fraction, 0.001f)
         assertFalse(ring.overPlan)
     }
 
-    @Test fun aBreakThatHasEndedIsAnEmptyRingAndNeverOverrun() {
+    @Test fun aBreakThatHasEndedIsAFullRingButNeverOverrun() {
         val ring = ui(null, breakEndsAt = now - minute, breakMillis = 4 * minute).ringAt(now)
 
-        assertEquals(0f, ring.fraction, 0f)
+        assertEquals(1f, ring.fraction, 0f)
         assertFalse(ring.overPlan)
     }
 }

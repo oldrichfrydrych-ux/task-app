@@ -26,6 +26,7 @@ data class FocusState(
     val breakEndsAt: Long?,
     val roundsDone: Int,
     val forgotten: Boolean,
+    val breakTaskId: Long? = null,
 )
 
 /**
@@ -53,12 +54,14 @@ class FocusRepository(
         dao.observeRunning(),
         settings.observeString(SettingsRepository.FOCUS_BREAK_ENDS_AT, null),
         settings.observeString(SettingsRepository.FOCUS_ROUNDS_DONE, null),
-    ) { session, breakEndsAt, roundsDone ->
+        settings.observeString(SettingsRepository.FOCUS_BREAK_TASK_ID, null),
+    ) { session, breakEndsAt, roundsDone, breakTaskId ->
         FocusState(
             session = session,
             breakEndsAt = breakEndsAt?.toLongOrNull(),
             roundsDone = roundsDone?.toIntOrNull() ?: 0,
             forgotten = session?.let { isForgotten(it, clock.millis()) } ?: false,
+            breakTaskId = breakTaskId?.toLongOrNull(),
         )
     }
 
@@ -71,6 +74,7 @@ class FocusRepository(
         if (dao.countRunning() > 0) return 0
         val now = clock.millis()
         settings.setString(SettingsRepository.FOCUS_BREAK_ENDS_AT, null)
+        settings.setString(SettingsRepository.FOCUS_BREAK_TASK_ID, null)
         val id = dao.insert(
             FocusSessionEntity(
                 taskId = taskId, startedAt = now, endedAt = null, pausedAt = null,
@@ -122,6 +126,7 @@ class FocusRepository(
         val breakEndsAt = now + step.breakMillis
         settings.setString(SettingsRepository.FOCUS_BREAK_ENDS_AT, breakEndsAt.toString())
         settings.setString(SettingsRepository.FOCUS_ROUNDS_DONE, step.roundsDoneAfter.toString())
+        settings.setString(SettingsRepository.FOCUS_BREAK_TASK_ID, session.taskId?.toString())
         bells.book(breakEndsAt)
     }
 
@@ -161,6 +166,7 @@ class FocusRepository(
     private suspend fun stopLocked() {
         running()?.let { dao.update(close(it, clock.millis())) }
         settings.setString(SettingsRepository.FOCUS_BREAK_ENDS_AT, null)
+        settings.setString(SettingsRepository.FOCUS_BREAK_TASK_ID, null)
         settings.setString(SettingsRepository.FOCUS_ROUNDS_DONE, null)
         bells.cancel()
     }
