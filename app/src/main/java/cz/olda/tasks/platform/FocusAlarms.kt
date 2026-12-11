@@ -34,6 +34,20 @@ class FocusAlarms(private val context: Context) : BellBooking {
     }
 
     /**
+     * The backstop, booked **without** the alarm-clock treatment: the same slot and the same token,
+     * so it still replaces and is still cancelled by [cancel], but no status-bar icon and no "next
+     * alarm" line for the eight hours it waits.
+     *
+     * `setAndAllowWhileIdle` and not `set`, because Doze defers a plain `set` indefinitely and this
+     * has to arrive eventually; and not the exact variants, because those are what Android dresses
+     * up as an alarm clock. Inexact is right on its own terms - the backstop only puts his phone
+     * back, and a cleanup that lands a quarter of an hour late lands just as well.
+     */
+    override fun bookLoosely(atMillis: Long) {
+        alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, atMillis, ring())
+    }
+
+    /**
      * Cancels the alarm and the token it was booked with. `AlarmManager.cancel` alone leaves the
      * `PendingIntent` alive, which is harmless to ringing but leaves "is a bell booked" with no
      * honest answer; this way a booked bell is exactly a live token.

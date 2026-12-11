@@ -22,10 +22,15 @@ object QuietRestore {
     /**
      * The filter to put back, or null for "leave the phone alone".
      *
-     * Nothing is restored while a session is open (paused counts) **or a break is**: a break is still
+     * Nothing is restored while a session is running **or a break is open**: a break is still
      * focusing, and putting the sound back in the middle of it is the bug this rule exists for. And
      * nothing is restored if the filter is no longer the one the app set: he changed it by hand
      * since, and the app does not undo his choice.
+     *
+     * [hasRunning] is `runHoldsTheQuiet`'s answer, so a **paused** session is not running for this
+     * purpose and its filter does go back - pause means he has stepped out. This used to say "paused
+     * counts", which left a session paused and never resumed holding his phone quiet for good, since
+     * a paused session's elapsed time is frozen and no threshold could ever free it.
      */
     fun decide(stored: Int?, current: Int, hasRunning: Boolean, hasOpenBreak: Boolean): Int? {
         if (hasRunning || hasOpenBreak) return null

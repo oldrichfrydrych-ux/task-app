@@ -7,7 +7,7 @@ import android.provider.Settings
 import cz.olda.tasks.data.FocusState
 import cz.olda.tasks.data.SettingsRepository
 import cz.olda.tasks.data.focus.QuietRestore
-import cz.olda.tasks.data.focus.runIsAbandoned
+import cz.olda.tasks.data.focus.runHoldsTheQuiet
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -102,7 +102,7 @@ class QuietMode(
                 // A run nobody came back to owes the phone nothing, even though its row is still
                 // open: the backstop fires, `FocusRepository.endForgottenRun` ends the run, and this
                 // reading of the same rule is what puts his filter back without him.
-                val running = state.session?.let { !runIsAbandoned(it, now) } ?: false
+                val running = runHoldsTheQuiet(state.session, now)
                 val openBreak = (state.breakEndsAt ?: 0L) > now
                 if (running) engageLocked() else releaseLocked(running, openBreak)
             }

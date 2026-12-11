@@ -7,6 +7,7 @@ import cz.olda.tasks.TasksApplication
 import cz.olda.tasks.data.FocusRepository
 import cz.olda.tasks.data.focus.BellBooking
 import cz.olda.tasks.data.focus.nextBooking
+import cz.olda.tasks.data.focus.place
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -37,7 +38,7 @@ internal class FocusRearm(
         val now = clock.millis()
         val session = state.session
         if (session != null) {
-            nextBooking(session, now)?.let { bells.book(it) }
+            nextBooking(session, now)?.let { bells.place(it) }
             showSession()
             return
         }

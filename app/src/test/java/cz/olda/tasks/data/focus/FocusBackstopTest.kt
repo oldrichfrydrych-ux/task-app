@@ -85,15 +85,77 @@ class FocusBackstopTest {
 
     @Test fun aRoundWithTimeLeftBooksItsBellAndOnceThatHasRungTheBackstop() {
         val fresh = session(startedAt = now - 10 * minute)
-        assertEquals(now + 15 * minute, nextBooking(fresh, now))
+        assertEquals(Booking(now + 15 * minute, punctual = true), nextBooking(fresh, now))
 
         val rung = session(startedAt = now - 25 * minute)
-        assertEquals(backstopAt(rung, now), nextBooking(rung, now))
+        assertEquals(Booking(backstopAt(rung, now), punctual = false), nextBooking(rung, now))
     }
 
-    /** A stopwatch has no bell to go unanswered, and a paused round's time does not move. */
-    @Test fun aStopwatchAndAPausedRoundBookNothing() {
-        assertNull(nextBooking(session(mode = FocusMode.STOPWATCH, plannedMillis = null), now))
+    /** A paused round's elapsed time does not move, so it is not heading anywhere to be booked for. */
+    @Test fun aPausedRoundBooksNothing() {
         assertNull(nextBooking(session(startedAt = now - 10 * minute, pausedAt = now), now))
+    }
+
+    /**
+     * **A stopwatch books its backstop the moment it starts.** It has no round and so no bell, which
+     * used to mean it booked nothing at all - and then a stopwatch left running held his phone quiet
+     * with nothing anywhere due to end it. The slot is free from the start for this mode, so the
+     * backstop simply takes it.
+     */
+    @Test fun aStopwatchBooksItsBackstopFromTheStart() {
+        val running = session(mode = FocusMode.STOPWATCH, plannedMillis = null)
+
+        assertEquals(Booking(now + 8 * hour + 1, punctual = false), nextBooking(running, now))
+    }
+
+    /** Still nothing while it is paused, for the same reason a round gets nothing. */
+    @Test fun aPausedStopwatchBooksNothing() {
+        val shelved = session(mode = FocusMode.STOPWATCH, plannedMillis = null, pausedAt = now)
+
+        assertNull(nextBooking(shelved, now))
+    }
+
+    /**
+     * **Only the round's bell has to be punctual.** The backstop is a cleanup eight hours out, and
+     * booking it as an alarm clock - which is what punctuality costs on Android - would park the
+     * alarm icon in his status bar through every stopwatch session and every long overrun.
+     */
+    @Test fun theBellIsPunctualAndTheBackstopIsNot() {
+        assertTrue(nextBooking(session(startedAt = now - 10 * minute), now)!!.punctual)
+        assertFalse(nextBooking(session(startedAt = now - 25 * minute), now)!!.punctual)
+        assertFalse(nextBooking(session(mode = FocusMode.STOPWATCH, plannedMillis = null), now)!!.punctual)
+    }
+
+    /**
+     * **Pause gives his phone back.** A paused session owes the quiet nothing: pause means he has
+     * stepped out, and holding the phone silent while he is admittedly not focusing has nothing to
+     * be said for it. It is also what pause means everywhere else here - paused time is not worked
+     * time, in the SQL and in the arithmetic.
+     */
+    @Test fun aPausedSessionOwesThePhoneNoQuiet() {
+        assertFalse(runHoldsTheQuiet(session(startedAt = now - 10 * minute, pausedAt = now), now))
+    }
+
+    /**
+     * The hole this closes, written out: a session paused and never resumed outlives **any**
+     * threshold, because `elapsedMillis` subtracts the open pause, so its elapsed time is frozen and
+     * [isForgotten] can never trip. No backstop will ever fire for it - which is why the release has
+     * to be the pause itself and not a timer.
+     */
+    @Test fun aSessionPausedAndNeverResumedCouldNeverBeRescuedByABackstop() {
+        val shelved = session(startedAt = now - 30 * 24 * hour, pausedAt = now - 30 * 24 * hour + minute)
+
+        assertFalse("a month on the shelf never counts as forgotten", isForgotten(shelved, now))
+        assertFalse("and nothing else would end its run either", runIsAbandoned(shelved, now))
+        assertFalse("so pausing is what has to let the phone go", runHoldsTheQuiet(shelved, now))
+    }
+
+    @Test fun aRunningSessionHoldsTheQuietAndAnAbandonedOneDoesNot() {
+        assertTrue(runHoldsTheQuiet(session(startedAt = now - 10 * minute), now))
+        assertFalse(runHoldsTheQuiet(session(startedAt = now - 9 * hour), now))
+    }
+
+    @Test fun withNothingOpenNothingHoldsTheQuiet() {
+        assertFalse(runHoldsTheQuiet(null, now))
     }
 }

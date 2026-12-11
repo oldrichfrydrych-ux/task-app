@@ -1,6 +1,5 @@
 package cz.olda.tasks.data.focus
 
-import cz.olda.tasks.data.entity.FocusMode
 import cz.olda.tasks.data.entity.FocusSessionEntity
 
 /**
@@ -65,6 +64,26 @@ fun runIsAbandoned(session: FocusSessionEntity, now: Long): Boolean =
     session.pausedAt == null && isForgotten(session, now)
 
 /**
+ * Whether the run still owes his phone its silence: there is a session, it is **not paused**, and
+ * nobody has walked away from it.
+ *
+ * **Pause gives the phone back.** Pause means he has stepped out, and holding the phone silent
+ * while he is admittedly not focusing has nothing to be said for it; it is also what pause already
+ * means everywhere else here, where paused time is not worked time. Resume takes the quiet again,
+ * because `QuietMode.follow` runs on every change to the row.
+ *
+ * It has to be the pause itself and not a timer. A session paused and never resumed outlives **any**
+ * threshold: [elapsedMillis] subtracts the open pause, so its elapsed time is frozen and
+ * [isForgotten] can never trip, and no backstop would ever fire to rescue it. That was a hole, not a
+ * scope limit - his phone would have stayed on priority-only for good.
+ *
+ * A break is not here: whether an open break holds the quiet is `QuietRestore.decide`'s call, and it
+ * says yes, because a break is still focusing.
+ */
+fun runHoldsTheQuiet(session: FocusSessionEntity?, now: Long): Boolean =
+    session != null && session.pausedAt == null && !runIsAbandoned(session, now)
+
+/**
  * When the backstop for [session] is due: the moment its *elapsed* time passes the threshold, so a
  * session that spent two of its hours paused gets those two hours back before it is given up on.
  *
@@ -76,17 +95,25 @@ fun backstopAt(session: FocusSessionEntity, now: Long): Long =
 
 /**
  * The one alarm an open [session] wants at [now], or null for none: what is left of its Pomodoro
- * round, and once that has rung, the backstop.
+ * round, and otherwise the backstop.
  *
  * The single answer for every place that books for an open session - a start, a resume, the bell
  * itself, and the re-arm after a restart - so none of them can leave a run with nothing booked.
- * A paused session wants nothing: its bell is cancelled and its elapsed time does not move, so it
- * is never abandoned (the same rule the forgotten panel follows). Nor does a stopwatch, which has
- * no round and therefore no bell to go unacknowledged.
+ *
+ * **Otherwise covers a stopwatch as well as a rung round.** A stopwatch has no round and so no bell,
+ * which used to mean it booked nothing at all - and a stopwatch left running then held his phone
+ * quiet with nothing anywhere due to end it. The slot is free from its first second, so the backstop
+ * takes it, eight hours out.
+ *
+ * Only the round's bell is [Booking.punctual]. The backstop may arrive late, which is what keeps
+ * Android's alarm icon out of his status bar for the hours it is booked.
+ *
+ * A paused session wants nothing: its bell is cancelled and its elapsed time does not move. Nothing
+ * is owed for it either - pause releases the quiet; see [runHoldsTheQuiet].
  */
-fun nextBooking(session: FocusSessionEntity, now: Long): Long? {
+fun nextBooking(session: FocusSessionEntity, now: Long): Booking? {
     if (session.pausedAt != null) return null
-    if (session.mode != FocusMode.POMODORO || session.plannedMillis == null) return null
-    val left = remainingMillis(session, now) ?: return null
-    return if (left > 0) now + left else backstopAt(session, now)
+    val left = remainingMillis(session, now)
+    if (left != null && left > 0) return Booking(now + left, punctual = true)
+    return Booking(backstopAt(session, now), punctual = false)
 }

@@ -45,12 +45,18 @@ class FocusRepositoryTest {
         override fun millis(): Long = ms
     }
 
-    /** Records what was booked; `booked` is empty again after a cancel, as a real alarm would be. */
+    /**
+     * Records what was booked, and **which kind**; `booked` is empty again after a cancel, as a real
+     * alarm would be. `punctual` is what costs an icon in his status bar on the real phone, so it is
+     * worth pinning here rather than taking on trust.
+     */
     private class RecordingBells : BellBooking {
         var booked: Long? = null
         var bookings = 0
-        override fun book(atMillis: Long) { booked = atMillis; bookings++ }
-        override fun cancel() { booked = null }
+        var punctual: Boolean? = null
+        override fun book(atMillis: Long) { booked = atMillis; punctual = true; bookings++ }
+        override fun bookLoosely(atMillis: Long) { booked = atMillis; punctual = false; bookings++ }
+        override fun cancel() { booked = null; punctual = null }
     }
 
     private lateinit var db: AppDatabase
@@ -111,10 +117,51 @@ class FocusRepositoryTest {
         assertEquals(clock.ms + 25 * minute, bells.booked)
     }
 
-    @Test fun aStopwatchBooksNoBell() = runBlocking<Unit> {
+    /**
+     * A stopwatch has no bell, but it still holds the quiet, so **something has to be due to end
+     * it**. It used to book nothing at all: a stopwatch left running kept his phone on priority-only
+     * with no alarm anywhere that would ever free it.
+     *
+     * And not as an alarm clock. Eight hours of status-bar alarm icon for a cleanup nobody waits for
+     * is a worse bargain than the cleanup arriving a few minutes late.
+     */
+    @Test fun aStopwatchBooksItsBackstopAndNotAnAlarmClock() = runBlocking<Unit> {
         focus.start(null, FocusMode.STOPWATCH, null)
         assertNotNull(running())
-        assertNull(bells.booked)
+        assertEquals(clock.ms + FORGOTTEN_AFTER_MILLIS + 1, bells.booked)
+        assertEquals("an eight-hour cleanup is no alarm clock", false, bells.punctual)
+    }
+
+    /** And the round's bell is punctual, which is the whole reason the two kinds are told apart. */
+    @Test fun aRoundsOwnBellIsBookedPunctually() = runBlocking<Unit> {
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        assertEquals(clock.ms + 25 * minute, bells.booked)
+        assertEquals("a bell that may arrive late is not a bell", true, bells.punctual)
+    }
+
+    /** Pause takes the booking away with the quiet; resume brings both back. */
+    @Test fun pausingAStopwatchDropsItsBackstopAndResumingBooksItAgain() = runBlocking<Unit> {
+        focus.start(null, FocusMode.STOPWATCH, null)
+        assertNotNull("the backstop is booked while it runs", bells.booked)
+
+        focus.pause()
+        assertNull("a paused stopwatch is going nowhere, and owes the phone nothing", bells.booked)
+
+        clock.ms += 20 * minute
+        focus.resume()
+        assertEquals(clock.ms + FORGOTTEN_AFTER_MILLIS + 1, bells.booked)
+        assertEquals(false, bells.punctual)
+    }
+
+    /** The backstop is mode-blind: a stopwatch nobody came back to ends the same way a round does. */
+    @Test fun theBackstopEndsAnAbandonedStopwatchToo() = runBlocking<Unit> {
+        val id = focus.start(null, FocusMode.STOPWATCH, null)
+
+        clock.ms += FORGOTTEN_AFTER_MILLIS + minute
+        assertTrue("the run is given up on", focus.endForgottenRun())
+
+        assertNull("but the row is left for him to resolve", db.focusSessionDao().get(id)?.endedAt)
+        assertNull("and the alarm is gone", bells.booked)
     }
 
     @Test fun aSecondStartIsRefusedAndLeavesOneRow() = runBlocking<Unit> {

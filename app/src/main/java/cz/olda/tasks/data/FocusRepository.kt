@@ -8,6 +8,7 @@ import cz.olda.tasks.data.focus.DiscardedSessions
 import cz.olda.tasks.data.focus.FocusRun
 import cz.olda.tasks.data.focus.isForgotten
 import cz.olda.tasks.data.focus.nextBooking
+import cz.olda.tasks.data.focus.place
 import cz.olda.tasks.data.focus.pausesAfterCorrection
 import cz.olda.tasks.data.focus.runIsAbandoned
 import cz.olda.tasks.data.focus.TaskFocus
@@ -105,21 +106,24 @@ class FocusRepository(
     /**
      * Starts a session and returns its id, or **0 when one is already open**: the second of two
      * quick taps is refused and changes nothing. A Pomodoro books the bell for the end of its round;
-     * a stopwatch has no bell. Starting also ends any break in progress.
+     * a stopwatch has no bell and books the **backstop** instead, because it too holds the quiet and
+     * something has to be due to end it. Starting also ends any break in progress.
      */
     suspend fun start(taskId: Long?, mode: String, plannedMillis: Long?): Long = write {
         if (dao.countRunning() > 0) return@write 0
         val now = clock.millis()
         settings.setString(SettingsRepository.FOCUS_BREAK_ENDS_AT, null)
         settings.setString(SettingsRepository.FOCUS_BREAK_TASK_ID, null)
-        val id = dao.insert(
-            FocusSessionEntity(
-                taskId = taskId, startedAt = now, endedAt = null, pausedAt = null,
-                mode = mode, plannedMillis = plannedMillis,
-            ),
+        val started = FocusSessionEntity(
+            taskId = taskId, startedAt = now, endedAt = null, pausedAt = null,
+            mode = mode, plannedMillis = plannedMillis,
         )
-        val round = plannedMillis?.takeIf { mode == FocusMode.POMODORO && it > 0 }
-        if (round != null) bells.book(now + round) else bells.cancel()
+        val id = dao.insert(started)
+        // Cancelled first because a break's bell may still be booked and [nextBooking] has no
+        // cancel to give; then the slot goes to whatever this row wants, by the one rule every
+        // other booking here follows.
+        bells.cancel()
+        nextBooking(started, now)?.let { bells.place(it) }
         id
     }
 
@@ -140,7 +144,7 @@ class FocusRepository(
         val resumed = foldPause(session, now)
         if (resumed === session) return@write
         dao.update(resumed)
-        nextBooking(resumed, now)?.let { bells.book(it) }
+        nextBooking(resumed, now)?.let { bells.place(it) }
     }
 
     /**
@@ -177,7 +181,7 @@ class FocusRepository(
      */
     suspend fun rebookBell(): Unit = write {
         val session = running() ?: return@write
-        nextBooking(session, clock.millis())?.let { bells.book(it) }
+        nextBooking(session, clock.millis())?.let { bells.place(it) }
     }
 
     /**
