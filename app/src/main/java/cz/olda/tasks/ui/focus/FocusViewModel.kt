@@ -23,10 +23,12 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
@@ -257,13 +259,29 @@ class FocusViewModel(
         editing.value = null
     }
 
-    /**
-     * Removes a past session: the list and every total lose it. Returns the removed row so the
-     * screen can offer an undo, which hands it to [restore].
-     */
-    suspend fun discardForUndo(id: Long): FocusSessionEntity? = repository.discard(id)
+    private val discarded = MutableStateFlow<List<FocusSessionEntity>>(emptyList())
 
-    fun restore(session: FocusSessionEntity) = viewModelScope.launch { repository.restore(session) }
+    /**
+     * Past sessions discarded in the last [UNDO_WINDOW_MILLIS], still offered back. They are held here
+     * and not by the screen, so leaving the screen inside the window (a tab, a rotation) costs the
+     * snackbar and nothing else; the screen shows one snackbar for all of them and Undo returns every one.
+     */
+    val undoable: StateFlow<List<FocusSessionEntity>> = discarded
+
+    /** Removes a past session: the list and every total lose it at once, and it is offered back for a few seconds. */
+    fun discard(id: Long) = viewModelScope.launch {
+        val removed = repository.discard(id) ?: return@launch
+        discarded.update { it + removed }
+        launch {
+            delay(UNDO_WINDOW_MILLIS)
+            discarded.update { held -> held.filterNot { it === removed } }
+        }
+    }
+
+    /** Puts back every session discarded inside the window, exactly as it was. */
+    fun undoDiscards() = viewModelScope.launch {
+        discarded.getAndUpdate { emptyList() }.forEach { repository.restore(it) }
+    }
 
 
     private suspend fun build(state: FocusState, opened: Long?): FocusUi {
@@ -304,3 +322,6 @@ private const val MAX_TASK_CHOICES = 6
 
 /** A session added by hand starts out as the last half hour, which he types over. */
 private const val DEFAULT_ADDED_MILLIS = 30 * 60_000L
+
+/** Longer than the snackbar that offers the undo, so the offer never outlives the row it is for. */
+private const val UNDO_WINDOW_MILLIS = 5_000L

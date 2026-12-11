@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
@@ -124,13 +125,16 @@ class PastSessionsTest {
     private suspend fun rows() = db.focusSessionDao().observeBetween(0, Long.MAX_VALUE).first()
 
     /** The screen with the shell's snackbar host beside it, which the discard's Undo is shown in. */
+    /** Flipped by a test to take the screen out of composition, as a tab switch or a rotation does. */
+    private val onScreen = mutableStateOf(true)
+
     private fun showContent() {
         val snackbars = SnackbarHostState()
         compose.setContent {
             AppTheme {
                 CompositionLocalProvider(LocalSnackbarHostState provides snackbars) {
                     Box {
-                        FocusScreen(viewModel)
+                        if (onScreen.value) FocusScreen(viewModel)
                         SnackbarHost(snackbars, Modifier.align(Alignment.BottomCenter))
                     }
                 }
@@ -307,13 +311,52 @@ class PastSessionsTest {
 
         compose.onNodeWithTag("focus-past-discard-$id").performClick()
         compose.waitUntil(5_000) {
-            compose.onAllNodesWithText(text(R.string.focus_past_discarded)).fetchSemanticsNodes().isNotEmpty()
+            compose.onAllNodesWithText(InstrumentationRegistry.getInstrumentation().targetContext.resources.getQuantityString(R.plurals.focus_past_discarded, 1, 1)).fetchSemanticsNodes().isNotEmpty()
         }
         compose.onNodeWithText(text(R.string.undo)).performClick()
 
         compose.waitUntil(5_000) { runBlocking { rows().size } == 1 }
         assertEquals("not the row it was", before, rows().single())
         compose.onNodeWithTag("focus-past-length-$id").assertTextEquals("40 min")
+    }
+
+    /**
+     * The row is gone from the table the moment the bin is tapped, so the way back must not hang on
+     * the screen staying up: a tab switch or a rotation inside the window costs the message, not the record.
+     */
+    @Test fun anUndoOutlivesTheScreenLeavingAndComingBack() = runBlocking<Unit> {
+        val id = closedSession(at(10, 9, 0), at(10, 9, 45), pausedMillis = 5 * minute)
+        val before = rows().single()
+        showFocusScreen()
+
+        compose.onNodeWithTag("focus-past-discard-$id").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
+        onScreen.value = false
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("screen-FocusStart").fetchSemanticsNodes().isEmpty() }
+        onScreen.value = true
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(text(R.string.undo)).performClick()
+
+        compose.waitUntil(5_000) { runBlocking { rows().size } == 1 }
+        assertEquals(before, rows().single())
+    }
+
+    /** Clearing two junk rows in a row is the obvious gesture; the second must not eat the first's undo. */
+    @Test fun twoDiscardsInARowCanBothBeUndone() = runBlocking<Unit> {
+        val first = closedSession(at(10, 9, 0), at(10, 9, 45))
+        val second = closedSession(at(10, 11, 0), at(10, 11, 30))
+        val before = rows()
+        showFocusScreen()
+
+        compose.onNodeWithTag("focus-past-discard-$first").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("focus-past-row-$first").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("focus-past-discard-$second").performClick()
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("focus-past-row-$second").fetchSemanticsNodes().isEmpty() }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText(text(R.string.undo)).fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText(text(R.string.undo)).performClick()
+
+        compose.waitUntil(5_000) { runBlocking { rows().size } == 2 }
+        assertEquals(before, rows())
     }
 
     // --- the forgotten session's third way out ---

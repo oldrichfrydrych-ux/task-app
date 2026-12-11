@@ -23,7 +23,7 @@ import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,7 +46,6 @@ import cz.olda.tasks.ui.sound.Cue
 import cz.olda.tasks.ui.sound.LocalSoundCue
 import cz.olda.tasks.ui.theme.parseHex
 import java.util.Locale
-import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -66,9 +65,25 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
     val current = ui ?: return
     val sounds = LocalSoundCue.current
     val snackbar = LocalSnackbarHostState.current
-    val scope = rememberCoroutineScope()
-    val discardedMessage = stringResource(R.string.focus_past_discarded)
+    val undoable by viewModel.undoable.collectAsStateWithLifecycle()
+    val discardedMessage = pluralStringResource(R.plurals.focus_past_discarded, undoable.size, undoable.size)
     val undoLabel = stringResource(R.string.undo)
+
+    // One snackbar for whatever was discarded lately. Keyed on how many, so a second discard replaces
+    // the message with "2 sessions" rather than dismissing the host's current snackbar, and Undo
+    // brings both back. Leaving the screen cancels only this message: the rows are held by the ViewModel.
+    LaunchedEffect(undoable.size) {
+        if (undoable.isEmpty()) return@LaunchedEffect
+        val result = snackbar.showSnackbar(
+            message = discardedMessage,
+            actionLabel = undoLabel,
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            sounds.play(Cue.Undo)
+            viewModel.undoDiscards()
+        }
+    }
 
     // The state's `forgotten` was worked out when it was read; the tick has moved on since.
     val state = current.state.copy(
@@ -88,21 +103,7 @@ fun FocusScreen(viewModel: FocusViewModel, modifier: Modifier = Modifier) {
                 PastSessions(
                     sessions = past,
                     onEdit = viewModel::edit,
-                    onDiscard = { id ->
-                        scope.launch {
-                            val removed = viewModel.discardForUndo(id) ?: return@launch
-                            snackbar.currentSnackbarData?.dismiss()
-                            val result = snackbar.showSnackbar(
-                                message = discardedMessage,
-                                actionLabel = undoLabel,
-                                duration = SnackbarDuration.Short,
-                            )
-                            if (result == SnackbarResult.ActionPerformed) {
-                                sounds.play(Cue.Undo)
-                                viewModel.restore(removed)
-                            }
-                        }
-                    },
+                    onDiscard = { viewModel.discard(it) },
                     onAdd = viewModel::addByHand,
                     zone = viewModel.zone,
                     modifier = Modifier.weight(1f),
