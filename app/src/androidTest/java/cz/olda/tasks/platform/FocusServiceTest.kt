@@ -31,13 +31,28 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
-/** Records what would have been booked, so no real alarm is waited for. */
+/**
+ * Records what would have been booked, so no real alarm is waited for - and **which kind**.
+ *
+ * `bookLoosely` has a default that delegates to `book`, so without this override every loose booking
+ * would arrive here indistinguishable from a punctual one: `FocusRearm` could start booking the
+ * round's bell loosely and every test here would still pass. That bell was measured at over two
+ * minutes late for a 25-minute booking when it is not an alarm clock, on the one thing Olda said
+ * must happen, so the kind is worth recording even though nothing reads it most of the time.
+ */
 internal class RecordingBell : BellBooking {
     val booked = CopyOnWriteArrayList<Long>()
+    val punctual = CopyOnWriteArrayList<Boolean>()
     @Volatile var cancels = 0
 
     override fun book(atMillis: Long) {
         booked += atMillis
+        punctual += true
+    }
+
+    override fun bookLoosely(atMillis: Long) {
+        booked += atMillis
+        punctual += false
     }
 
     override fun cancel() {
@@ -164,6 +179,11 @@ class FocusServiceTest {
         assertNull(session.pausedAt)
         assertNull("no break is started by the bell", runBlocking { focus.observeState().first() }.breakEndsAt)
         awaitThat("the backstop to be booked behind the round") { bell.booked.isNotEmpty() }
+        assertEquals(
+            "and the backstop is the loose kind: eight hours of alarm icon buys nothing",
+            false,
+            bell.punctual.last(),
+        )
     }
 
     /**
@@ -225,12 +245,39 @@ class FocusServiceTest {
         val id = startPomodoro(plannedMillis = 25 * 60_000L)
         val startedAt = row(id)!!.startedAt
         bell.booked.clear() // What the force-stop took away.
+        bell.punctual.clear()
 
         FocusServiceLauncher(context, focus, scope, bells = bell, clock = container.clock).start()
 
         awaitThat("the bell to be booked again") { bell.booked.isNotEmpty() }
         assertEquals(listOf(startedAt + 25 * 60_000L), bell.booked.toList())
+        assertEquals("a round's bell is no use late", listOf(true), bell.punctual.toList())
         awaitThat("the service to come back with it") { serviceRunning() }
+    }
+
+    /**
+     * **A re-arm that throws must not take the rest of the launcher with it.**
+     *
+     * The re-arm is awaited inline, in the same coroutine and ahead of both collectors, so a throw
+     * from Room or from an `AlarmManager` that an OEM rate-limits or simply refuses used to kill the
+     * whole launch body. For the rest of that process the quiet would then never be engaged **and
+     * never released** - his real phone left on priority-only, silently, until the next process
+     * start. The bell is a bonus by the time it has thrown; the quiet is not.
+     */
+    @Test
+    fun aReArmThatThrowsLeavesTheRestOfTheLauncherRunning() {
+        startPomodoro()
+        assertTrue("nothing starts the service but the launcher", !serviceRunning())
+        val refusing = object : BellBooking {
+            override fun book(atMillis: Long): Unit = throw IllegalStateException("this OEM refused the alarm")
+            override fun bookLoosely(atMillis: Long): Unit = throw IllegalStateException("this OEM refused the alarm")
+            override fun cancel() = Unit
+        }
+
+        val job = FocusServiceLauncher(context, focus, scope, bells = refusing, clock = container.clock).start()
+
+        awaitThat("the launcher to carry on past the failed re-arm") { serviceRunning() }
+        assertTrue("the launcher died with the re-arm, and the quiet dies with the launcher", job.isActive)
     }
 
     @Test
@@ -238,11 +285,13 @@ class FocusServiceTest {
         val id = startPomodoro(plannedMillis = 25 * 60_000L)
         val startedAt = row(id)!!.startedAt
         bell.booked.clear() // What the reboot took away: the booking made at start.
+        bell.punctual.clear()
 
         FocusBootReceiver().onReceive(context, Intent(Intent.ACTION_BOOT_COMPLETED))
 
         awaitThat("the bell to be booked again") { bell.booked.isNotEmpty() }
         assertEquals(listOf(startedAt + 25 * 60_000L), bell.booked.toList())
+        assertEquals("a round's bell is no use late", listOf(true), bell.punctual.toList())
         awaitThat("the service to come back with it") { serviceRunning() }
     }
 
@@ -251,11 +300,13 @@ class FocusServiceTest {
         val id = startPomodoro(plannedMillis = 25 * 60_000L)
         val startedAt = row(id)!!.startedAt
         bell.booked.clear() // What the install took away: every installDebug cancels the app's alarms.
+        bell.punctual.clear()
 
         FocusBootReceiver().onReceive(context, Intent(Intent.ACTION_MY_PACKAGE_REPLACED))
 
         awaitThat("the bell to be booked again") { bell.booked.isNotEmpty() }
         assertEquals(listOf(startedAt + 25 * 60_000L), bell.booked.toList())
+        assertEquals("a round's bell is no use late", listOf(true), bell.punctual.toList())
         awaitThat("the service to come back with it") { serviceRunning() }
     }
 

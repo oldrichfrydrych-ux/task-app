@@ -129,6 +129,22 @@ class PastSessionsTest {
         ),
     )
 
+    /**
+     * An **open** session, paused, old enough that the forgotten panel offers its three ways out.
+     * Forgotten and paused at once is reachable: `isForgotten` reads elapsed time, so eleven hours
+     * less a two-hour pause is still well past the threshold.
+     */
+    private suspend fun forgottenPausedSession(
+        startedAt: Long,
+        pausedAt: Long,
+        pausedMillis: Long,
+    ): Long = db.focusSessionDao().insert(
+        FocusSessionEntity(
+            taskId = null, startedAt = startedAt, endedAt = null, pausedAt = pausedAt,
+            pausedMillis = pausedMillis, mode = FocusMode.STOPWATCH, plannedMillis = null,
+        ),
+    )
+
     private suspend fun rows() = db.focusSessionDao().observeBetween(0, Long.MAX_VALUE).first()
 
     /** Flipped by a test to take the screen out of composition, as a rotation does. */
@@ -228,6 +244,28 @@ class PastSessionsTest {
         assertEquals("the pause he took is not his to lose", 5 * minute, row.pausedMillis)
         compose.onNodeWithTag("focus-past-length-$id").assertTextEquals("1 h 15")
         compose.onAllNodesWithTag("focus-editor-save").assertCountEquals(0)
+    }
+
+    /**
+     * **"Type when it ended" must name the pause it is really going to keep.**
+     *
+     * `typeTheEnd` showed `session.pausedMillis`, which leaves out the pause still **open**, while
+     * `correct` folds that open stretch in. So the dialog said "2 h" over a record that was about to
+     * keep 2 h 10 m. The saved figure was right either way - it is the number shown to him that was
+     * short, and a screen that disagrees with itself is how he learns not to trust the totals.
+     */
+    @Test fun typingTheEndOfAPausedSessionNamesThePauseItWillReallyKeep() = runBlocking<Unit> {
+        // Eleven hours old, two of them already paused, and paused again ten minutes ago.
+        forgottenPausedSession(at(10, 7, 0), pausedAt = at(10, 17, 50), pausedMillis = 2 * 60 * minute)
+        showContent()
+        compose.waitUntil(5_000) {
+            compose.onAllNodesWithTag("focus-forgotten").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        compose.onNodeWithTag("focus-fix-${FocusFix.TypeTheEnd.name}").performClick()
+
+        compose.onNodeWithTag("focus-editor-pauses")
+            .assertTextEquals(text(R.string.focus_editor_pauses_kept, "2 h 10"))
     }
 
     /** The one case where the pauses cannot be kept is the one case the editor has to warn about. */

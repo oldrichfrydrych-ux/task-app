@@ -287,10 +287,17 @@ class FocusRepository(
         discards.restoreEach { restore(it) }
     }
 
-    /** The delete itself, with the lock already held. */
+    /**
+     * The delete itself, with the lock already held.
+     *
+     * Throwing away the **open** session ends the run, exactly as [stop] does: not only its bell but
+     * its place in the set. Cancelling the bell alone left `FOCUS_ROUNDS_DONE` behind, so the next
+     * round he acknowledged counted as the discarded set continuing and handed him a long break
+     * early. A closed row is just a record, and removing one ends nothing.
+     */
     private suspend fun remove(id: Long): FocusSessionEntity? {
         val session = dao.get(id) ?: return null
-        if (session.endedAt == null) bells.cancel()
+        if (session.endedAt == null) endRun()
         dao.delete(session)
         return session
     }
@@ -304,11 +311,18 @@ class FocusRepository(
      * costing him a record of time he really worked because of something unrelated he did next to
      * it. The table itself says the same thing a different way: the link is `ON DELETE SET NULL`,
      * so a session keeps its minutes and loses its name.
+     *
+     * **An open row gets its alarm back too**, by the same rule [start] uses, since [remove] ended
+     * the run and cancelled it. Unreachable today - the past list holds closed rows only and the
+     * forgotten panel discards without an undo - but a restored open session with nothing booked is
+     * the hole [start] had for a stopwatch, waiting for the day that panel gains one.
      */
     suspend fun restore(session: FocusSessionEntity): Unit = write {
         if (session.endedAt == null && dao.countRunning() > 0) return@write
         val taskId = session.taskId?.takeIf { dao.taskExists(it) }
-        dao.insert(session.copy(taskId = taskId))
+        val restored = session.copy(taskId = taskId)
+        dao.insert(restored)
+        if (restored.endedAt == null) nextBooking(restored, clock.millis())?.let { bells.place(it) }
     }
 
     /**

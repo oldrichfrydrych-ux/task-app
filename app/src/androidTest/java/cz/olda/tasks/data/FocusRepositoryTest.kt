@@ -153,6 +153,61 @@ class FocusRepositoryTest {
         assertEquals(false, bells.punctual)
     }
 
+    /**
+     * **Discarding the open session ends the run, round count and all.**
+     *
+     * `remove` cancelled the bell but left `FOCUS_ROUNDS_DONE` behind, so the forgotten panel's
+     * Discard threw the sitting away and kept its place in the set: the next round he acknowledged
+     * was counted as the discarded set continuing, and he was handed a long break early. Discard is
+     * the path this wave hardened, so it should not have left that.
+     */
+    @Test fun discardingTheOpenSessionEndsTheRunAndItsRoundCount() = runBlocking<Unit> {
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        clock.ms += 25 * minute
+        focus.acknowledge()
+        assertEquals("one round of the set is done", "1", settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
+        val second = focus.start(null, FocusMode.POMODORO, 25 * minute)
+
+        focus.discard(second)
+
+        assertNull("the discarded sitting keeps no place in the set", settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
+        assertNull("nor a break", settings.getString(SettingsRepository.FOCUS_BREAK_ENDS_AT))
+        assertNull("nor a bell", bells.booked)
+    }
+
+    /** Discarding a **closed** row is not the end of anything: the open session carries on. */
+    @Test fun discardingAPastRowLeavesTheRunAlone() = runBlocking<Unit> {
+        val past = focus.addPast(null, clock.ms - 2 * hour, clock.ms - hour)
+        focus.start(null, FocusMode.POMODORO, 25 * minute)
+        settings.setString(SettingsRepository.FOCUS_ROUNDS_DONE, "2")
+
+        focus.discard(past)
+
+        assertNotNull("the open session is untouched", running())
+        assertEquals("2", settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
+        assertEquals("and its bell is still booked", clock.ms + 25 * minute, bells.booked)
+    }
+
+    /**
+     * **Restoring an open row books what it wants again.**
+     *
+     * Unreachable today - the past list holds closed rows only, and the forgotten panel discards
+     * without an undo - but `restore` putting an open session back with nothing booked is the same
+     * hole that `start` had for a stopwatch, waiting for the day that panel gains an undo.
+     */
+    @Test fun restoringAnOpenRowBooksItsBellAgain() = runBlocking<Unit> {
+        val id = focus.start(null, FocusMode.POMODORO, 25 * minute)
+        val startedAt = clock.ms
+        val row = focus.discard(id)!!
+        assertNull("the discard took the bell with it", bells.booked)
+
+        clock.ms += 5 * minute
+        focus.restore(row)
+
+        assertEquals("what is left of the round, from where it really started", startedAt + 25 * minute, bells.booked)
+        assertEquals(true, bells.punctual)
+    }
+
     /** The backstop is mode-blind: a stopwatch nobody came back to ends the same way a round does. */
     @Test fun theBackstopEndsAnAbandonedStopwatchToo() = runBlocking<Unit> {
         val id = focus.start(null, FocusMode.STOPWATCH, null)
@@ -202,6 +257,9 @@ class FocusRepositoryTest {
         assertNull(running())
         assertEquals("closed when he acknowledged, not when the bell rang", clock.ms, allRows().single().endedAt)
         assertEquals(clock.ms + FocusRun.DEFAULT_SHORT_BREAK_MILLIS, bells.booked)
+        // The break's bell is as punctual as the round's: a break that runs five minutes long is
+        // five minutes of focus he does not get back.
+        assertEquals("the break's bell is no use late either", true, bells.punctual)
         assertEquals((clock.ms + FocusRun.DEFAULT_SHORT_BREAK_MILLIS).toString(), settings.getString(SettingsRepository.FOCUS_BREAK_ENDS_AT))
         assertEquals("1", settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
         assertEquals(FocusRun.DEFAULT_SHORT_BREAK_MILLIS, focus.observeState().first().breakEndsAt!! - clock.ms)
@@ -213,6 +271,7 @@ class FocusRepositoryTest {
         clock.ms += 25 * minute
         focus.acknowledge()
         assertEquals(clock.ms + FocusRun.DEFAULT_LONG_BREAK_MILLIS, bells.booked)
+        assertEquals("the long break's bell is punctual too", true, bells.punctual)
         assertEquals("0", settings.getString(SettingsRepository.FOCUS_ROUNDS_DONE))
     }
 

@@ -226,13 +226,19 @@ class FocusViewModel(
     private fun typeTheEnd() {
         val current = ui.value ?: return
         val session = current.state.session ?: return
+        val endedAt = clock.millis()
         openEditor(
             SessionDraft(
-                id = session.id, startedAt = session.startedAt, endedAt = clock.millis(),
+                id = session.id, startedAt = session.startedAt, endedAt = endedAt,
                 taskId = session.taskId, taskTitle = current.taskTitle, askingForEnd = true,
                 // The pauses it already took, so the one field he is asked for cannot quietly
-                // convert them into worked time.
-                pausedMillis = session.pausedMillis,
+                // convert them into worked time - and **the pause still open folded in**, the same
+                // two lines `FocusRepository.correct` uses. Without the fold this said "2 h" over a
+                // record about to keep 2 h 10 m: the figure saved was right and the one he was shown
+                // was short, which is how he learns not to trust the totals.
+                pausedMillis = session.pausedAt
+                    ?.let { session.pausedMillis + (endedAt - it).coerceAtLeast(0) }
+                    ?: session.pausedMillis,
             ),
         )
     }

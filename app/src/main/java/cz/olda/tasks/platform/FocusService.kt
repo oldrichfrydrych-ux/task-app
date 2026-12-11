@@ -208,8 +208,15 @@ class FocusServiceLauncher(
         // round's bell never rang again until a reboot or a reinstall, and the bell is the one thing
         // Olda said must happen. FocusRearm is already self-contained, so calling it from here
         // collapses boot, reinstall, force-stop and any other lost alarm into one mechanism.
+        // Guarded, because it is awaited inline and ahead of both collectors: a throw from Room, or
+        // from an AlarmManager that an OEM rate-limits or refuses, used to take the whole body with
+        // it - and then the quiet was never engaged and, worse, never released, leaving his phone on
+        // priority-only until the next process start. By the time it has thrown, the bell is a bonus
+        // this process cannot have; the quiet is not.
         bells?.let { bells ->
-            FocusRearm(repository, bells, clock) { FocusService.start(context) }.rearm()
+            runCatching {
+                FocusRearm(repository, bells, clock) { FocusService.start(context) }.rearm()
+            }.onFailure { failed -> Log.e("Tasks", "the focus bell could not be re-armed", failed) }
         }
         // Debounced: starting a round clears the break a moment before it writes the session, and
         // that gap is not "nothing is open" - releasing there would drop the quiet and put it back.
