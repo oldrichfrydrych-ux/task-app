@@ -12,8 +12,8 @@ import kotlinx.coroutines.flow.Flow
  * The focus_session table's reads and writes. An `abstract class`, like every DAO here, so the JVM
  * tests can subclass it.
  *
- * Every statistics-style read sums **closed** rows only; the running session is shown live where
- * it is being watched and never folded into a total.
+ * [observeBetween] and [observeForTask] return open rows too: a consumer that sums time must filter
+ * on `endedAt != null`, because the running session is shown live and never folded into a total.
  */
 @Dao
 abstract class FocusSessionDao {
@@ -43,7 +43,7 @@ abstract class FocusSessionDao {
 
     /** Time already recorded for a task: closed sessions only, pauses left out. */
     @Query(
-        "SELECT COALESCE(SUM(endedAt - startedAt - pausedMillis), 0) FROM focus_session " +
+        "SELECT COALESCE(SUM(MAX(0, endedAt - startedAt - pausedMillis)), 0) FROM focus_session " +
             "WHERE taskId = :taskId AND endedAt IS NOT NULL",
     )
     abstract suspend fun closedMillisForTask(taskId: Long): Long

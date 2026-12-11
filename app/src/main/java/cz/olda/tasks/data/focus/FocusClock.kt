@@ -18,7 +18,7 @@ data class RingState(val fraction: Float, val overPlan: Boolean, val overMillis:
  * shows nothing rather than a negative time.
  */
 fun elapsedMillis(session: FocusSessionEntity, now: Long): Long {
-    val openPause = session.pausedAt?.let { now - it } ?: 0L
+    val openPause = session.pausedAt?.let { (now - it).coerceAtLeast(0) } ?: 0L
     return (now - session.startedAt - session.pausedMillis - openPause).coerceAtLeast(0)
 }
 

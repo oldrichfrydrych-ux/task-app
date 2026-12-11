@@ -69,6 +69,18 @@ class FocusClockTest {
         assertEquals(7 * minute, ring.overMillis)
     }
 
+    @Test fun theRingIsFullButNotOverPlanExactlyAtThePlannedLength() {
+        val ring = ringFraction(session(now - 20 * minute), 20 * minute, 40 * minute, now)
+        assertEquals(1f, ring.fraction, 0f)
+        assertFalse(ring.overPlan)
+        assertEquals(0L, ring.overMillis)
+    }
+
+    @Test fun anOpenPauseStartedInTheFutureDoesNotInflateElapsed() {
+        val s = session(now - 10 * minute, pausedAt = now + 5 * minute)
+        assertEquals(10 * minute, elapsedMillis(s, now))
+    }
+
     @Test fun theRingIsABareTrackForATaskWithNoPlannedLength() {
         val ring = ringFraction(session(now - 20 * minute), 20 * minute, null, now)
         assertEquals(RingState(0f, false, 0L), ring)
