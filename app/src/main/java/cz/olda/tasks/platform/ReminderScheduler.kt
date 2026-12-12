@@ -15,9 +15,26 @@ import cz.olda.tasks.data.reminder.Ring
  * get right — and because every booking uses the same request code, re-booking replaces what was
  * there rather than adding to it, so doing it twice is the same as doing it once.
  *
- * `setExactAndAllowWhileIdle` is what fires at the minute even in Doze, and it needs no permission
- * check here: `USE_EXACT_ALARM` is in the manifest and granted at install, which is the route Olda
- * chose on 28 Nov precisely so there is no refusal to handle.
+ * `setExactAndAllowWhileIdle` needs no permission check here: `USE_EXACT_ALARM` is in the manifest
+ * and granted at install, which is the route Olda chose on 28 Nov precisely so there is no refusal
+ * to handle.
+ *
+ * **It does not fire at the minute, and that is Olda's decision, not an oversight.** Measured on
+ * his phone on 12 Dec 2026 (Android 16, two 25-minute bookings, each timed off `logcat -b system`'s
+ * `AlarmManager: sending alarm` line): 1 min 48 s late one time, 2 min 02 s **early** the other -
+ * early because ColorOS rewrote the alarm's `whenElapsed` backwards onto the instant another app's
+ * alarm was due and sent the two together. `dumpsys alarm` gives the booking a window of three
+ * quarters of the wait, capped at an hour, and says `exactAllowReason=policy_permission` while
+ * doing it, so the granted permission is not what would buy the minute.
+ *
+ * The only call that books at window 0 is `setAlarmClock`, which [FocusAlarms] uses for the focus
+ * bell; its price is an alarm-clock icon in the status bar for as long as the alarm is booked, and
+ * for reminders that would be permanent rather than for the length of a round. Olda weighed that on
+ * 28 Nov and chose the icon-free version, and the 12 Dec re-measurement did not disturb that
+ * choice: two minutes either side is the same order as the 74 s he accepted then, so the call was
+ * left standing rather than re-decided. See `docs/design.md`, "Reminders".
+ * **So do not quietly promote this to `setAlarmClock` to make a test or a dump look tidier - it
+ * changes what his status bar looks like every day, and it is his call to make.**
  */
 class ReminderScheduler(private val context: Context) : AlarmBooking {
 

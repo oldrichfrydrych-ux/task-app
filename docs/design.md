@@ -154,16 +154,38 @@ A notification at the due time, with Done and Snooze buttons.
 - **A reminder missed while the phone was off does not arrive late.** The task is on Today, overdue,
   which is where the app shows it anyway. Firing a just-missed one needs a column to remember what
   has already been shown, and that is written down as a later addition.
-- **On Olda's phone a reminder arrives about a minute after its minute, and that is accepted.**
-  Measured on 28 November: 74 seconds late, and 49 after the app was exempted from battery
-  optimisation. ColorOS attaches a window to the alarm whatever the app asks for — the booking is
-  made at the exact second with `setExactAndAllowWhileIdle` and `USE_EXACT_ALARM` granted, and
-  `dumpsys alarm` still shows `window=+2m23s` while the app is warm and `+1h` once it has been
-  closed, because Android defers allow-while-idle alarms past a handful an hour. The app no longer
-  spends that allowance on every keystroke, which is what the alarm is re-booked on now.
-  **The way to make it exact is `setAlarmClock()`**, which no policy may delay; its price is a
-  permanent alarm-clock icon in the status bar, and Olda's call on 28 November was that a minute is
-  not worth that. If the 08:00 nudge ever drifts far enough to annoy him, that is the lever.
+- **On Olda's phone a reminder arrives within about two minutes of its minute, either side, and
+  that is accepted.** Measured on 28 November: 74 seconds late, and 49 after the app was exempted
+  from battery optimisation. Re-measured on 12 December 2026 on Android 16, two 25-minute bookings
+  through the shipped scheduler, each timed off `logcat -b system`'s `AlarmManager: sending alarm`
+  line: **1 min 48 s late one time and 2 min 02 s early the other.** Early is not a slip of the
+  pen, and the 28 November note did not contemplate it: the early booking's `whenElapsed` was
+  rewritten *backwards* onto the very instant another app's alarm was due, and the two were sent in
+  the same millisecond. ColorOS coalesces an alarm into a neighbouring batch in either direction.
+  The late one landed within a second of where the dump's `policyWhenElapsed: ... adjustment=`
+  entry had said it would, which is where to look next time rather than guessing.
+  Worth knowing which direction matters: for the 08:00 nudge, two minutes either way is nothing. For
+  a reminder meaning "leave now", early is a worse kind of wrong than late, and that is the case
+  that would make the lever below worth its price.
+- ColorOS attaches a window to the alarm whatever the app asks for. The booking is made at the
+  exact second with `setExactAndAllowWhileIdle` and `USE_EXACT_ALARM` granted, and `dumpsys alarm`
+  still shows a window: on Android 16 it is **three quarters of the wait, capped at an hour** -
+  `windowLength 1124992` for a booking 25 minutes out and `3600000` for one 12 hours out, warm or
+  cold alike, which is not the `+2m23s` warm / `+1h` closed this note recorded in November. The
+  same entry reads `exactAllowReason=policy_permission`: Android acknowledges this app's
+  exact-alarm permission and windows the alarm anyway, so the permission is not what buys the
+  minute. **A window is permission to drift, not a measurement of drift** - both timings above
+  landed about two minutes out, nowhere near the 18 minutes their window allowed, so the window is
+  not a number to quote to him as lateness.
+- **The way to make it exact is `setAlarmClock()`**, which no policy may delay - documented, and
+  not re-tested on 16, so whether backwards coalescing can reach an alarm-clock alarm is an open
+  question. Its price is a permanent alarm-clock icon in the status bar, and Olda's call on
+  28 November was that a minute is not worth that. The 12 December re-measurement did not disturb
+  that call: two minutes either side is the same order as the 74 seconds he accepted, so the
+  behaviour was left alone. If the 08:00 nudge ever drifts far enough to annoy him, that is still
+  the lever - and it need not be all or nothing, since only a reminder he gave a time to is a
+  promise about a minute, while the 08:00 nudge for tasks dated with no time could stay loose and
+  keep the icon off his status bar most of the time. Not built, and his call if he wants it.
 - One alarm is booked at a time, re-armed after a restart, a clock or time-zone change, and a
   reinstall — the last because every `installDebug` cancels an app's alarms.
 
