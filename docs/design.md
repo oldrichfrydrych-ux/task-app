@@ -180,9 +180,10 @@ A notification at the due time, with Done and Snooze buttons.
 - **The way to make it exact is `setAlarmClock()`**, which no policy may delay - documented, and
   not re-tested on 16, so whether backwards coalescing can reach an alarm-clock alarm is an open
   question. Its price is a permanent alarm-clock icon in the status bar, and Olda's call on
-  28 November was that a minute is not worth that. The 12 December re-measurement did not disturb
-  that call: two minutes either side is the same order as the 74 seconds he accepted, so the
-  behaviour was left alone. If the 08:00 nudge ever drifts far enough to annoy him, that is still
+  28 November was that a minute is not worth that. **He was asked again on 12 December, with the two
+  timings above in hand, and chose the same thing** - two minutes either side being the same order as
+  the 74 seconds he accepted first, so this is a decision made twice, and on better numbers the
+  second time. If the 08:00 nudge ever drifts far enough to annoy him, that is still
   the lever - and it need not be all or nothing, since only a reminder he gave a time to is a
   promise about a minute, while the 08:00 nudge for tasks dated with no time could stay loose and
   keep the icon off his status bar most of the time. Not built, and his call if he wants it.

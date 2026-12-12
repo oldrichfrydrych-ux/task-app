@@ -30,9 +30,9 @@ import cz.olda.tasks.data.reminder.Ring
  * The only call that books at window 0 is `setAlarmClock`, which [FocusAlarms] uses for the focus
  * bell; its price is an alarm-clock icon in the status bar for as long as the alarm is booked, and
  * for reminders that would be permanent rather than for the length of a round. Olda weighed that on
- * 28 Nov and chose the icon-free version, and the 12 Dec re-measurement did not disturb that
- * choice: two minutes either side is the same order as the 74 s he accepted then, so the call was
- * left standing rather than re-decided. See `docs/design.md`, "Reminders".
+ * 28 Nov and chose the icon-free version, and when he was asked again on 12 Dec with the two
+ * timings above in hand he chose the same thing: two minutes either side is the same order as the
+ * 74 s he accepted then. It is a decision he has now made twice. See `docs/design.md`, "Reminders".
  * **So do not quietly promote this to `setAlarmClock` to make a test or a dump look tidier - it
  * changes what his status bar looks like every day, and it is his call to make.**
  */
