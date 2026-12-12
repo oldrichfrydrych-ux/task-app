@@ -515,7 +515,7 @@ put the sheet back up with yesterday's share.
 | 4 · Google Tasks sync | Cloud project, sign-in, import, two-way sync, time in notes | A week, nothing lost or duplicated; tasks in Calendar | 2–4 weekends · **built 29 Nov as 0.4; Cloud project and first sync 2 Dec, released as 0.8; the week still to run** |
 | 4b · Share with Do-day | Tasks and the Inbox shared with Do-day; Inbox goals (every week or month, N times, with a length) | Do-day shows today's tasks, and a task ticked in either app is done in both | 1–2 weekends |
 | 5 · Focus timer and time tracking | Pomodoro and stopwatch, sessions per task and list, stats | A week of focus time tracked in the app | 1–2 weekends |
-| 6 · Switch and polish | TickTick import, backups, widget, quick-add from anywhere, sound, customisable swipe actions | TickTick uninstalled | ongoing · **gestures on a task row built 4 Dec, released as 0.12; the pill settled in 0.13** |
+| 6 · Switch and polish | ~~TickTick import~~, backups, widget, quick-add from anywhere, sound, customisable swipe actions | TickTick uninstalled | **everything built; the TickTick import dropped 12 Dec on Olda's call** — his tasks came into the app through Google sync instead (277 of them, the 31 undone ones included), so an importer had nothing left to carry · gestures on a task row built 4 Dec, released as 0.12; the pill settled in 0.13 |
 | 7 · Long-term planning | Yearly goals and big projects, local only; tasks link to them | Scope set once Phase 6 is in use | later |
 | 8 · Windows app | Shared Kotlin Multiplatform module, desktop screens, browser sign-in, sync while open, Windows notifications | The same tasks on the PC as on the phone for a week | 3–5 weekends |
 
