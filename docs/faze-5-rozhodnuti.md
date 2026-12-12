@@ -6,7 +6,8 @@ Rozhodoval jsem sám, abych tě nebudil u každé maličkosti — ale rozhodnut�
 takže tady jsou všechna, s cenou za to, kdyby bylo špatně. Hvězdičkou jsou ty, které bych
 ti ukázal, i kdyby šel seznam zkrátit na pět.
 
-Tenhle soubor je jen záznam. Kterékoliv z nich můžeš jednou větou zvrátit.
+Tenhle soubor je jen záznam. Kterékoliv z nich můžeš jednou větou zvrátit. Bod 9 už jsi
+zvrátil, takže je přepsaný na to, co jsi rozhodl ty.
 
 ## Co uvidíš při používání
 
@@ -48,11 +49,13 @@ Tenhle soubor je jen záznam. Kterékoliv z nich můžeš jednou větou zvrátit
    „Napsat konec", a může to být skutečná práce. Používá stejný potvrzovací dialog jako
    mazání úkolů. (U seznamu minulých sezení je naopak koš s možností Vrátit.)
    *Cena:* jedno klepnutí navíc.
-9. **\* Fokus tab po přepnutí jinam zapomene úkol, na kterém jsi ho otevřel.** Tady jsem
-   udělal chybu: nechal jsem to „opravit", přitom to byl záměr podložený testem. Vrátil
-   jsem to zpátky, protože opačné chování nabízí na startovní obrazovce úkol z doby před
-   půl hodinou a zve tě spustit měření na špatném úkolu. *Cena:* po pohledu na Dnes si
-   úkol vybereš znovu. **Tohle je otázka pro tebe, obě varianty jsou obhajitelné.**
+9. **\* Fokus tab si pamatuje úkol, na kterém jsi ho otevřel, i po přepnutí jinam.**
+   Tohle jsi rozhodl ty 12. 12., a tak to teď je. Nejdřív to tak postavené bylo, pak jsem
+   to vrátil — a to byla moje chyba: nechal jsem „opravit" něco, co byl záměr podložený
+   testem, takže to správně byla otázka pro tebe, ne oprava. *Cena:* riziko, které jsem
+   zmiňoval, platí dál a nese ho tvoje pozornost — po půl hodině ti startovní obrazovka
+   pořád nabízí ten úkol a zve tě spustit měření na starém. Je tam napsaný, takže si toho
+   můžeš všimnout; kdyby to vadilo, jedna věta a vrátím to.
 10. **Kolečko se plní, neubývá** — i u Pomodora a i u pauzy. Spec to říká výslovně, mockup
     ukazoval opak. *Cena:* žádná, pokud ti to na telefonu sedí.
 11. **Zvuk `snd_focus_start` je nejtišší z dvanácti, schválně.** Je to „pad" na 22 %
